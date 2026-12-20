@@ -1,11 +1,18 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
 
-client = TestClient(app)
+
+@pytest.fixture()
+def client():
+    # TestClientのコンテキスト内でFastAPI lifespan/startupを実行し、
+    # テスト用DBのテーブルを初期化する。
+    with TestClient(app) as test_client:
+        yield test_client
 
 
-def test_dataset_api_saves_and_searches_shared_data():
+def test_dataset_api_saves_and_searches_shared_data(client):
     payload = {
         "symbol": "API-TEST-DATA",
         "market": "US",
@@ -29,7 +36,7 @@ def test_dataset_api_saves_and_searches_shared_data():
     assert body["results"][0]["payload"]["records"][0]["close"] == 123.45
 
 
-def test_dataset_api_rejects_unknown_dataset():
+def test_dataset_api_rejects_unknown_dataset(client):
     response = client.post(
         "/api/v1/data/not-a-dataset",
         json={"source": "ci-test", "payload": {}},
@@ -37,7 +44,7 @@ def test_dataset_api_rejects_unknown_dataset():
     assert response.status_code == 400
 
 
-def test_dataset_api_rejects_reversed_date_range():
+def test_dataset_api_rejects_reversed_date_range(client):
     response = client.get(
         "/api/v1/data/market",
         params={
@@ -48,7 +55,7 @@ def test_dataset_api_rejects_reversed_date_range():
     assert response.status_code == 400
 
 
-def test_data_source_api_registers_and_filters_inactive_sources():
+def test_data_source_api_registers_and_filters_inactive_sources(client):
     name = "ci-test-inactive-source"
     registered = client.post(
         "/api/v1/data/sources",
@@ -71,7 +78,7 @@ def test_data_source_api_registers_and_filters_inactive_sources():
     assert name not in [item["source_name"] for item in active_sources.json()["results"]]
 
 
-def test_dashboard_overview_reports_database_and_order_safety():
+def test_dashboard_overview_reports_database_and_order_safety(client):
     response = client.get("/api/v1/dashboard/overview")
     assert response.status_code == 200
     body = response.json()
