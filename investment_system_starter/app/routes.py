@@ -5,7 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from investment_system.common.schemas import AnalysisRequest
+from investment_system.common.schemas import (
+    AnalysisRequest, DatasetSnapshot, DataQuality, DataStatus,
+)
 from investment_system.engines.integrator import IntegratedDecisionEngine
 from investment_system.engines.risk import RiskManagementEngine
 from investment_system.backtesting.metrics import (
@@ -42,6 +44,16 @@ class SourceWriteRequest(BaseModel):
     description: str | None = None
     source_type: str = "api"
     is_active: bool = True
+
+
+class AnalysisFromDatabaseRequest(BaseModel):
+    symbol: str = Field(..., min_length=1, max_length=32)
+    market: str = "unknown"
+    timeframe: str = "1d"
+    datasets: list[str] = Field(
+        default_factory=lambda: ["market", "fundamental", "macro", "flows"],
+        min_length=1,
+    )
 
 
 class PortfolioAllocationRequest(BaseModel):
@@ -174,6 +186,82 @@ def run_and_store_analysis(request: AnalysisRequest, db: Session = Depends(get_d
         db.rollback()
         raise HTTPException(status_code=500, detail="分析履歴の保存に失敗しました。")
     return {"decision": decision, "saved_records": len(rows)}
+
+
+@router.post("/analysis/run-from-db")
+def run_analysis_from_database(
+    request: AnalysisFromDatabaseRequest,
+    db: Session = Depends(get_db),
+):
+    """DBに保存済みの最新データを読み込み、統合分析して履歴保存する。"""
+    service = DataService(db)
+    model_by_dataset = {
+        "market": MarketDataRecord,
+        "fundamental": FundamentalDataRecord,
+        "macro": MacroDataRecord,
+        "flow": FlowDataRecord,
+        "flows": FlowDataRecord,
+    }
+    snapshots = {}
+    for dataset in request.datasets:
+        model = model_by_dataset.get(dataset)
+        if model is None:
+            raise HTTPException(status_code=400, detail=f"Unsupported dataset: {dataset}")
+        records = service.search_dataset(
+            dataset=dataset, symbol=request.symbol, limit=1
+        )
+        if not records:
+            continue
+        item = records[0]
+        payload = item.payload if isinstance(item.payload, dict) else {}
+        rows = payload.get("records", [])
+        if not isinstance(rows, list):
+            rows = []
+        canonical_name = "flows" if dataset in ("flow", "flows") else dataset
+        try:
+            quality = DataQuality(item.quality)
+        except (ValueError, TypeError):
+            quality = DataQuality.unavailable
+        try:
+            status = DataStatus(item.status)
+        except (ValueError, TypeError):
+            status = DataStatus.unavailable
+        snapshots[canonical_name] = DatasetSnapshot(
+            dataset=canonical_name, symbol=item.symbol, market=item.market,
+            timeframe=item.timeframe, records=rows, source=item.source,
+            fetched_at=item.fetched_at, data_as_of=item.data_as_of,
+            quality=quality, status=status, warnings=item.warnings or [],
+        )
+
+    analysis_request = AnalysisRequest(
+        symbol=request.symbol, market=request.market,
+        timeframe=request.timeframe, datasets=snapshots,
+    )
+    decision = engine.analyze(analysis_request)
+    rows_to_save = [
+        AnalysisRecord(
+            symbol=result.symbol, department=result.department,
+            signal=result.signal.value, score=result.score,
+            confidence=result.confidence, payload=result.model_dump(mode="json"),
+        )
+        for result in decision.department_results
+    ]
+    rows_to_save.append(AnalysisRecord(
+        symbol=decision.symbol, department="integrated",
+        signal=decision.signal.value, score=decision.score,
+        confidence=decision.confidence, payload=decision.model_dump(mode="json"),
+    ))
+    try:
+        db.add_all(rows_to_save)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="分析履歴の保存に失敗しました。")
+    return {
+        "decision": decision,
+        "loaded_datasets": sorted(snapshots.keys()),
+        "saved_records": len(rows_to_save),
+    }
 
 
 @router.post("/risk/assess")
