@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -38,7 +39,7 @@ def test_backtest_api_returns_metrics():
     body = response.json()
     assert body["observations"] == 3
     assert body["total_return"] < 0
-    assert body["max_drawdown"] == -0.2
+    assert body["max_drawdown"] == pytest.approx(-0.2)
 
 
 def test_backtest_api_rejects_invalid_returns():
