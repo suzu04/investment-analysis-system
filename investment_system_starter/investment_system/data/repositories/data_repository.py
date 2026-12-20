@@ -18,6 +18,7 @@ DATASET_MODELS = {
     "fundamental": FundamentalDataRecord,
     "macro": MacroDataRecord,
     "flow": FlowDataRecord,
+    "flows": FlowDataRecord,
 }
 
 
