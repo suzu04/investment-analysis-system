@@ -1,0 +1,67 @@
+from datetime import datetime, timezone
+
+import pytest
+
+from investment_system.common.schemas import (
+    AnalysisRequest, DataQuality, DataStatus, DatasetSnapshot, Signal,
+)
+from investment_system.departments.flows import FlowAnalysis
+from investment_system.departments.quant import QuantAnalysis
+from investment_system.engines.integrator import IntegratedDecisionEngine
+from investment_system.engines.risk import RiskManagementEngine
+from investment_system.portfolio.allocator import capped_equal_weight
+from investment_system.backtesting.metrics import (
+    total_return, annualized_return, annualized_volatility, sharpe_ratio, max_drawdown,
+)
+
+
+def test_flow_analysis_uses_flow_dataset():
+    snapshot = DatasetSnapshot(
+        dataset="flows", symbol="TEST",
+        records=[{"net_flow": 2_000_000_000, "flow_pct": 1.2, "positioning_change": 3}],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FlowAnalysis().analyze(AnalysisRequest(symbol="TEST", datasets={"flows": snapshot}))
+    assert result.signal == Signal.bullish
+    assert result.confidence > 0
+    assert "net_flow" in result.metrics
+
+
+def test_quant_analysis_requires_real_history():
+    result = QuantAnalysis().analyze(AnalysisRequest(symbol="TEST"))
+    assert result.signal == Signal.unavailable
+    assert result.confidence == 0
+
+
+def test_integrator_returns_unavailable_when_no_department_has_data():
+    result = IntegratedDecisionEngine().analyze(AnalysisRequest(symbol="TEST"))
+    assert result.signal == Signal.unavailable
+    assert result.confidence == 0
+    assert len(result.department_results) == 6
+
+
+def test_risk_engine_flags_concentration_and_invalid_weight():
+    engine = RiskManagementEngine(max_single_weight=.1)
+    concentration = engine.assess("TEST", .15)
+    assert concentration.approved_for_review
+    assert concentration.flags
+    invalid = engine.assess("TEST", 1.5)
+    assert not invalid.approved_for_review
+
+
+def test_capped_equal_weight_respects_cap_and_budget():
+    weights = capped_equal_weight(["A", "B", "C"], max_weight=.4)
+    assert weights == {"A": pytest.approx(1/3), "B": pytest.approx(1/3), "C": pytest.approx(1/3)}
+    capped = capped_equal_weight(["A", "B", "C"], max_weight=.2)
+    assert all(value <= .2 for value in capped.values())
+    assert sum(capped.values()) == pytest.approx(.6)
+
+
+def test_backtest_metrics():
+    returns = [0.1, -0.2, 0.05]
+    assert total_return(returns) == pytest.approx(1.1 * .8 * 1.05 - 1)
+    assert max_drawdown(returns) == pytest.approx(-.2)
+    assert annualized_volatility(returns) > 0
+    assert isinstance(annualized_return(returns), float)
+    assert isinstance(sharpe_ratio(returns), float)
