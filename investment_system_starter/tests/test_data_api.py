@@ -1,0 +1,83 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+
+def test_dataset_api_saves_and_searches_shared_data():
+    payload = {
+        "symbol": "API-TEST-DATA",
+        "market": "US",
+        "timeframe": "1d",
+        "source": "ci-test",
+        "quality": "high",
+        "status": "available",
+        "payload": {"records": [{"close": 123.45}]},
+    }
+    saved = client.post("/api/v1/data/market", json=payload)
+    assert saved.status_code == 200
+    assert saved.json()["symbol"] == "API-TEST-DATA"
+
+    found = client.get(
+        "/api/v1/data/market",
+        params={"symbol": "API-TEST-DATA", "source": "ci-test"},
+    )
+    assert found.status_code == 200
+    body = found.json()
+    assert body["count"] >= 1
+    assert body["results"][0]["payload"]["records"][0]["close"] == 123.45
+
+
+def test_dataset_api_rejects_unknown_dataset():
+    response = client.post(
+        "/api/v1/data/not-a-dataset",
+        json={"source": "ci-test", "payload": {}},
+    )
+    assert response.status_code == 400
+
+
+def test_dataset_api_rejects_reversed_date_range():
+    response = client.get(
+        "/api/v1/data/market",
+        params={
+            "start": "2026-12-31T00:00:00",
+            "end": "2026-01-01T00:00:00",
+        },
+    )
+    assert response.status_code == 400
+
+
+def test_data_source_api_registers_and_filters_inactive_sources():
+    name = "ci-test-inactive-source"
+    registered = client.post(
+        "/api/v1/data/sources",
+        json={
+            "source_name": name,
+            "provider": "CI",
+            "source_type": "test",
+            "is_active": False,
+        },
+    )
+    assert registered.status_code == 200
+    assert registered.json()["is_active"] is False
+
+    all_sources = client.get("/api/v1/data/sources")
+    active_sources = client.get(
+        "/api/v1/data/sources",
+        params={"active_only": True},
+    )
+    assert name in [item["source_name"] for item in all_sources.json()["results"]]
+    assert name not in [item["source_name"] for item in active_sources.json()["results"]]
+
+
+def test_dashboard_overview_reports_database_and_order_safety():
+    response = client.get("/api/v1/dashboard/overview")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["database_status"] == "connected"
+    assert body["automatic_order_execution"] is False
+    assert set(body["dataset_record_counts"]) == {
+        "market", "fundamental", "macro", "flows"
+    }
+    assert "integrated_decision" in body["modules"]
