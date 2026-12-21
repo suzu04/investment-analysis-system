@@ -38,6 +38,35 @@ class FakeProvider:
         ]
 
 
+class MixedQualityProvider:
+    name = "mixed_quality_provider"
+    last_warnings = []
+
+    def fetch_prices(self, symbol, start, end, interval="1d"):
+        return [
+            {
+                "date": "2026-01-02", "open": 100.0, "high": 110.0,
+                "low": 95.0, "close": 105.0, "adjusted_close": 105.0,
+                "volume": 1000,
+            },
+            {
+                "date": "2026-01-02", "open": 101.0, "high": 112.0,
+                "low": 96.0, "close": 108.0, "adjusted_close": 108.0,
+                "volume": 1200,
+            },
+            {
+                "date": "2026-01-03", "open": 100.0, "high": 90.0,
+                "low": 95.0, "close": 105.0, "adjusted_close": 105.0,
+                "volume": 1000,
+            },
+            {
+                "date": "2026-01-05", "open": 100.0, "high": 110.0,
+                "low": 95.0, "close": 105.0, "adjusted_close": 105.0,
+                "volume": 1000,
+            },
+        ]
+
+
 @pytest.fixture()
 def client():
     with TestClient(app) as test_client:
@@ -89,6 +118,35 @@ def test_market_fetch_persists_to_shared_database(client, monkeypatch):
     assert analyzed.json()["loaded_datasets"] == ["market"]
 
 
+def test_market_fetch_filters_invalid_out_of_range_and_duplicate_rows(client, monkeypatch):
+    monkeypatch.setattr(
+        market_data_service,
+        "get_provider",
+        lambda name: MixedQualityProvider(),
+    )
+    response = client.post(
+        "/api/v1/data/fetch/market",
+        json={
+            "symbol": "7203.T",
+            "market": "JP",
+            "start": "2026-01-01",
+            "end": "2026-01-04",
+            "provider": "yahoo_finance",
+            "interval": "1d",
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    rows = body["dataset"]["payload"]["records"]
+    assert len(rows) == 1
+    assert rows[0]["date"] == "2026-01-02"
+    assert rows[0]["close"] == 108.0
+    assert body["dataset"]["status"] == "partial"
+    assert any("除外しました" in warning for warning in body["warnings"])
+    assert any("重複データ" in warning for warning in body["warnings"])
+
+
 def test_market_fetch_rejects_reversed_dates(client):
     response = client.post(
         "/api/v1/data/fetch/market",
@@ -114,7 +172,6 @@ def test_market_fetch_rejects_unknown_provider(client):
         },
     )
     assert response.status_code == 400
-
 
 
 def test_provider_registry_is_exposed(client):
