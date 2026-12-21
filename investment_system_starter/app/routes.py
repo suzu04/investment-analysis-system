@@ -1,8 +1,8 @@
 from typing import Any
-from datetime import datetime
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
 from investment_system.common.schemas import (
@@ -19,6 +19,8 @@ from investment_system.data.models import (
     AnalysisRecord, MarketDataRecord, FundamentalDataRecord, MacroDataRecord, FlowDataRecord,
 )
 from investment_system.data.services.data_service import DataService
+from investment_system.data.services.market_data_service import MarketDataService
+from investment_system.data.providers.registry import list_providers
 
 
 router = APIRouter()
@@ -36,6 +38,23 @@ class DatasetWriteRequest(BaseModel):
     status: str = "available"
     payload: dict[str, Any]
     warnings: list[str] = Field(default_factory=list)
+
+
+class MarketDataFetchRequest(BaseModel):
+    symbol: str = Field(..., min_length=1, max_length=32)
+    market: str = Field(..., min_length=1, max_length=32)
+    start: date
+    end: date
+    provider: str = "yahoo_finance"
+    interval: str = "1d"
+
+    @model_validator(mode="after")
+    def validate_date_range(self):
+        if self.start >= self.end:
+            raise ValueError("startはendより前の日付を指定してください。")
+        if self.interval != "1d":
+            raise ValueError("現バージョンで取得できるintervalは1dのみです。")
+        return self
 
 
 class SourceWriteRequest(BaseModel):
@@ -109,6 +128,38 @@ def get_modules():
         ],
         "status": "modular_analysis_v1",
     }
+
+
+@router.get("/data/providers")
+def get_data_providers():
+    return {"providers": list_providers()}
+
+
+@router.post("/data/fetch/market")
+def fetch_market_data(
+    request: MarketDataFetchRequest,
+    db: Session = Depends(get_db),
+):
+    service = MarketDataService(db)
+    try:
+        item, saved_records, warnings = service.fetch_and_store(
+            symbol=request.symbol,
+            market=request.market,
+            start=request.start,
+            end=request.end,
+            provider_name=request.provider,
+            interval=request.interval,
+        )
+        return {
+            "dataset": serialize_dataset(item),
+            "saved_records": saved_records,
+            "warnings": warnings,
+            "automatic_order_execution": False,
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
 
 
 @router.post("/data/sources")
