@@ -2,7 +2,7 @@ from typing import Any
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
 from investment_system.common.schemas import (
@@ -50,6 +50,35 @@ class MarketDataFetchRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_date_range(self):
+        if self.start >= self.end:
+            raise ValueError("startはendより前の日付を指定してください。")
+        if self.interval != "1d":
+            raise ValueError("現バージョンで取得できるintervalは1dのみです。")
+        return self
+
+
+class MarketDataBatchFetchRequest(BaseModel):
+    symbols: list[str] = Field(..., min_length=1, max_length=50)
+    market: str = Field(..., min_length=1, max_length=32)
+    start: date
+    end: date
+    provider: str = "yahoo_finance"
+    interval: str = "1d"
+
+    @field_validator("symbols")
+    @classmethod
+    def normalize_symbols(cls, values):
+        normalized = [value.strip() for value in values if isinstance(value, str)]
+        if len(normalized) != len(values) or any(not value for value in normalized):
+            raise ValueError("symbolsに空欄または文字列以外の値は指定できません。")
+        if any(len(value) > 32 for value in normalized):
+            raise ValueError("symbolは32文字以内で指定してください。")
+        if len({value.upper() for value in normalized}) != len(normalized):
+            raise ValueError("symbolsに重複した銘柄コードは指定できません。")
+        return normalized
+
+    @model_validator(mode="after")
+    def validate_batch_request(self):
         if self.start >= self.end:
             raise ValueError("startはendより前の日付を指定してください。")
         if self.interval != "1d":
@@ -160,6 +189,67 @@ def fetch_market_data(
         raise HTTPException(status_code=400, detail=str(e))
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
+
+
+@router.post("/data/fetch/market/batch")
+def fetch_market_data_batch(
+    request: MarketDataBatchFetchRequest,
+    db: Session = Depends(get_db),
+):
+    """複数銘柄を独立して取得する。一部銘柄の失敗で全体を中断しない。"""
+    service = MarketDataService(db)
+    results = []
+
+    for symbol in request.symbols:
+        try:
+            item, saved_records, warnings = service.fetch_and_store(
+                symbol=symbol,
+                market=request.market,
+                start=request.start,
+                end=request.end,
+                provider_name=request.provider,
+                interval=request.interval,
+            )
+            results.append({
+                "symbol": symbol,
+                "status": "success",
+                "dataset": serialize_dataset(item),
+                "saved_records": saved_records,
+                "warnings": warnings,
+                "error": None,
+            })
+        except (ValueError, RuntimeError) as exc:
+            results.append({
+                "symbol": symbol,
+                "status": "failed",
+                "dataset": None,
+                "saved_records": 0,
+                "warnings": [],
+                "error": str(exc),
+            })
+        except Exception:
+            # 銘柄単位で失敗を隔離し、内部スタックトレースはAPIへ返さない。
+            db.rollback()
+            results.append({
+                "symbol": symbol,
+                "status": "failed",
+                "dataset": None,
+                "saved_records": 0,
+                "warnings": [],
+                "error": "予期しないエラーにより取得・保存に失敗しました。",
+            })
+
+    succeeded = sum(result["status"] == "success" for result in results)
+    failed = len(results) - succeeded
+    return {
+        "requested": len(request.symbols),
+        "succeeded": succeeded,
+        "failed": failed,
+        "saved_records": sum(result["saved_records"] for result in results),
+        "results": results,
+        "automatic_order_execution": False,
+        "notice": "銘柄ごとに独立して保存します。失敗した銘柄以外の取得結果は保持されます。",
+    }
 
 
 @router.post("/data/sources")

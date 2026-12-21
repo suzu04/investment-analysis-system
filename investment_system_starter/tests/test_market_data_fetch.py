@@ -179,3 +179,78 @@ def test_provider_registry_is_exposed(client):
     assert response.status_code == 200
     providers = response.json()["providers"]
     assert any(item["name"] == "yahoo_finance" for item in providers)
+
+
+class BatchProvider:
+    name = "batch_provider"
+
+    def fetch_prices(self, symbol, start, end, interval="1d"):
+        if symbol == "BAD":
+            raise ValueError("価格データがありません。")
+        return [{
+            "date": "2026-01-02",
+            "open": 100.0,
+            "high": 110.0,
+            "low": 95.0,
+            "close": 105.0,
+            "adjusted_close": 105.0,
+            "volume": 1000,
+        }]
+
+
+def test_market_batch_fetch_saves_successes_and_continues_after_failure(client, monkeypatch):
+    monkeypatch.setattr(
+        market_data_service,
+        "get_provider",
+        lambda name: BatchProvider(),
+    )
+    response = client.post(
+        "/api/v1/data/fetch/market/batch",
+        json={
+            "symbols": ["7203.T", "BAD", "AAPL"],
+            "market": "MIXED",
+            "start": "2026-01-01",
+            "end": "2026-01-04",
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["requested"] == 3
+    assert body["succeeded"] == 2
+    assert body["failed"] == 1
+    assert body["saved_records"] == 2
+    assert [item["status"] for item in body["results"]] == [
+        "success", "failed", "success"
+    ]
+    assert body["results"][1]["error"] == "価格データがありません。"
+
+    found = client.get("/api/v1/data/market", params={"market": "MIXED"})
+    assert found.status_code == 200
+    assert {item["symbol"] for item in found.json()["results"]} == {"7203.T", "AAPL"}
+
+
+def test_market_batch_fetch_rejects_duplicate_symbols(client):
+    response = client.post(
+        "/api/v1/data/fetch/market/batch",
+        json={
+            "symbols": ["7203.T", " 7203.T "],
+            "market": "JP",
+            "start": "2026-01-01",
+            "end": "2026-01-04",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_market_batch_fetch_rejects_more_than_50_symbols(client):
+    response = client.post(
+        "/api/v1/data/fetch/market/batch",
+        json={
+            "symbols": [f"SYM{i}" for i in range(51)],
+            "market": "US",
+            "start": "2026-01-01",
+            "end": "2026-01-04",
+        },
+    )
+    assert response.status_code == 422
