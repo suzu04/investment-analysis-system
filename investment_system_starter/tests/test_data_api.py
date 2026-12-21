@@ -36,6 +36,46 @@ def test_dataset_api_saves_and_searches_shared_data(client):
     assert body["results"][0]["payload"]["records"][0]["close"] == 123.45
 
 
+def test_dataset_search_prefers_latest_snapshot_when_data_as_of_matches(client):
+    common = {
+        "symbol": "SNAPSHOT-ORDER-TEST",
+        "market": "US",
+        "timeframe": "1d",
+        "data_as_of": "2026-12-20T00:00:00+00:00",
+        "source": "ci-snapshot-test",
+        "quality": "high",
+        "status": "available",
+    }
+    older = {
+        **common,
+        "fetched_at": "2026-12-20T01:00:00+00:00",
+        "payload": {"snapshot": "older"},
+    }
+    newer = {
+        **common,
+        "fetched_at": "2026-12-20T02:00:00+00:00",
+        "payload": {"snapshot": "newer"},
+    }
+
+    first = client.post("/api/v1/data/market", json=older)
+    second = client.post("/api/v1/data/market", json=newer)
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+
+    found = client.get(
+        "/api/v1/data/market",
+        params={
+            "symbol": "SNAPSHOT-ORDER-TEST",
+            "source": "ci-snapshot-test",
+            "limit": 1,
+        },
+    )
+    assert found.status_code == 200, found.text
+    results = found.json()["results"]
+    assert len(results) == 1
+    assert results[0]["payload"]["snapshot"] == "newer"
+
+
 def test_dataset_api_rejects_unknown_dataset(client):
     response = client.post(
         "/api/v1/data/not-a-dataset",
