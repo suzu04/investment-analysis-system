@@ -76,6 +76,18 @@ def test_market_fetch_persists_to_shared_database(client, monkeypatch):
     assert len(records) == 2
     assert records[-1]["close"] == 1040.0
 
+    analyzed = client.post(
+        "/api/v1/analysis/run-from-db",
+        json={
+            "symbol": "7203.T",
+            "market": "JP",
+            "timeframe": "1d",
+            "datasets": ["market"],
+        },
+    )
+    assert analyzed.status_code == 200
+    assert analyzed.json()["loaded_datasets"] == ["market"]
+
 
 def test_market_fetch_rejects_reversed_dates(client):
     response = client.post(
@@ -102,3 +114,11 @@ def test_market_fetch_rejects_unknown_provider(client):
         },
     )
     assert response.status_code == 400
+
+
+
+def test_provider_registry_is_exposed(client):
+    response = client.get("/api/v1/data/providers")
+    assert response.status_code == 200
+    providers = response.json()["providers"]
+    assert any(item["name"] == "yahoo_finance" for item in providers)
