@@ -1,0 +1,130 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+
+@pytest.fixture()
+def client():
+    # TestClientのコンテキスト内でFastAPI lifespan/startupを実行し、
+    # テスト用DBのテーブルを初期化する。
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def test_dataset_api_saves_and_searches_shared_data(client):
+    payload = {
+        "symbol": "API-TEST-DATA",
+        "market": "US",
+        "timeframe": "1d",
+        "source": "ci-test",
+        "quality": "high",
+        "status": "available",
+        "payload": {"records": [{"close": 123.45}]},
+    }
+    saved = client.post("/api/v1/data/market", json=payload)
+    assert saved.status_code == 200
+    assert saved.json()["symbol"] == "API-TEST-DATA"
+
+    found = client.get(
+        "/api/v1/data/market",
+        params={"symbol": "API-TEST-DATA", "source": "ci-test"},
+    )
+    assert found.status_code == 200
+    body = found.json()
+    assert body["count"] >= 1
+    assert body["results"][0]["payload"]["records"][0]["close"] == 123.45
+
+
+def test_dataset_search_prefers_latest_snapshot_when_data_as_of_matches(client):
+    common = {
+        "symbol": "SNAPSHOT-ORDER-TEST",
+        "market": "US",
+        "timeframe": "1d",
+        "data_as_of": "2026-12-20T00:00:00+00:00",
+        "source": "ci-snapshot-test",
+        "quality": "high",
+        "status": "available",
+    }
+    older = {
+        **common,
+        "fetched_at": "2026-12-20T01:00:00+00:00",
+        "payload": {"snapshot": "older"},
+    }
+    newer = {
+        **common,
+        "fetched_at": "2026-12-20T02:00:00+00:00",
+        "payload": {"snapshot": "newer"},
+    }
+
+    first = client.post("/api/v1/data/market", json=older)
+    second = client.post("/api/v1/data/market", json=newer)
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+
+    found = client.get(
+        "/api/v1/data/market",
+        params={
+            "symbol": "SNAPSHOT-ORDER-TEST",
+            "source": "ci-snapshot-test",
+            "limit": 1,
+        },
+    )
+    assert found.status_code == 200, found.text
+    results = found.json()["results"]
+    assert len(results) == 1
+    assert results[0]["payload"]["snapshot"] == "newer"
+
+
+def test_dataset_api_rejects_unknown_dataset(client):
+    response = client.post(
+        "/api/v1/data/not-a-dataset",
+        json={"source": "ci-test", "payload": {}},
+    )
+    assert response.status_code == 400
+
+
+def test_dataset_api_rejects_reversed_date_range(client):
+    response = client.get(
+        "/api/v1/data/market",
+        params={
+            "start": "2026-12-31T00:00:00",
+            "end": "2026-01-01T00:00:00",
+        },
+    )
+    assert response.status_code == 400
+
+
+def test_data_source_api_registers_and_filters_inactive_sources(client):
+    name = "ci-test-inactive-source"
+    registered = client.post(
+        "/api/v1/data/sources",
+        json={
+            "source_name": name,
+            "provider": "CI",
+            "source_type": "test",
+            "is_active": False,
+        },
+    )
+    assert registered.status_code == 200
+    assert registered.json()["is_active"] is False
+
+    all_sources = client.get("/api/v1/data/sources")
+    active_sources = client.get(
+        "/api/v1/data/sources",
+        params={"active_only": True},
+    )
+    assert name in [item["source_name"] for item in all_sources.json()["results"]]
+    assert name not in [item["source_name"] for item in active_sources.json()["results"]]
+
+
+def test_dashboard_overview_reports_database_and_order_safety(client):
+    response = client.get("/api/v1/dashboard/overview")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["database_status"] == "connected"
+    assert body["automatic_order_execution"] is False
+    assert set(body["dataset_record_counts"]) == {
+        "market", "fundamental", "macro", "flows"
+    }
+    assert "integrated_decision" in body["modules"]

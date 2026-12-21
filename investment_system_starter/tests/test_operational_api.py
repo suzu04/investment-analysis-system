@@ -1,0 +1,50 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+
+def test_risk_api_never_authorizes_execution():
+    response = client.post(
+        "/api/v1/risk/assess",
+        json={"symbol": "TEST", "proposed_weight": 0.15},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["approved_for_review"] is True
+    assert body["flags"]
+    assert body["execution_authorized"] is False
+
+
+def test_portfolio_api_reports_cash_and_respects_cap():
+    response = client.post(
+        "/api/v1/portfolio/allocate",
+        json={"symbols": ["AAA", "BBB", "CCC"], "max_weight": 0.2},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert max(body["weights"].values()) <= 0.2
+    assert body["invested_weight"] == 0.6
+    assert body["cash_weight"] == 0.4
+
+
+def test_backtest_api_returns_metrics():
+    response = client.post(
+        "/api/v1/backtesting/metrics",
+        json={"returns": [0.1, -0.2, 0.05]},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["observations"] == 3
+    assert body["total_return"] < 0
+    assert body["max_drawdown"] == pytest.approx(-0.2)
+
+
+def test_backtest_api_rejects_invalid_returns():
+    response = client.post(
+        "/api/v1/backtesting/metrics",
+        json={"returns": [0.1, -1.2]},
+    )
+    assert response.status_code == 400

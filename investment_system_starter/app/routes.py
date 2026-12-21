@@ -1,18 +1,31 @@
 from typing import Any
-from datetime import datetime
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
-from investment_system.common.schemas import AnalysisRequest
+from investment_system.common.schemas import (
+    AnalysisRequest, DatasetSnapshot, DataQuality, DataStatus,
+)
 from investment_system.engines.integrator import IntegratedDecisionEngine
+from investment_system.engines.risk import RiskManagementEngine
+from investment_system.backtesting.metrics import (
+    total_return, annualized_return, annualized_volatility, sharpe_ratio, max_drawdown,
+)
+from investment_system.portfolio.allocator import capped_equal_weight
 from investment_system.data.database import get_db
+from investment_system.data.models import (
+    AnalysisRecord, MarketDataRecord, FundamentalDataRecord, MacroDataRecord, FlowDataRecord,
+)
 from investment_system.data.services.data_service import DataService
+from investment_system.data.services.market_data_service import MarketDataService
+from investment_system.data.providers.registry import list_providers
 
 
 router = APIRouter()
 engine = IntegratedDecisionEngine()
+risk_engine = RiskManagementEngine()
 
 
 class DatasetWriteRequest(BaseModel):
@@ -27,12 +40,87 @@ class DatasetWriteRequest(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+class MarketDataFetchRequest(BaseModel):
+    symbol: str = Field(..., min_length=1, max_length=32)
+    market: str = Field(..., min_length=1, max_length=32)
+    start: date
+    end: date
+    provider: str = "yahoo_finance"
+    interval: str = "1d"
+
+    @model_validator(mode="after")
+    def validate_date_range(self):
+        if self.start >= self.end:
+            raise ValueError("startはendより前の日付を指定してください。")
+        if self.interval != "1d":
+            raise ValueError("現バージョンで取得できるintervalは1dのみです。")
+        return self
+
+
+class MarketDataBatchFetchRequest(BaseModel):
+    symbols: list[str] = Field(..., min_length=1, max_length=50)
+    market: str = Field(..., min_length=1, max_length=32)
+    start: date
+    end: date
+    provider: str = "yahoo_finance"
+    interval: str = "1d"
+
+    @field_validator("symbols")
+    @classmethod
+    def normalize_symbols(cls, values):
+        normalized = [value.strip() for value in values if isinstance(value, str)]
+        if len(normalized) != len(values) or any(not value for value in normalized):
+            raise ValueError("symbolsに空欄または文字列以外の値は指定できません。")
+        if any(len(value) > 32 for value in normalized):
+            raise ValueError("symbolは32文字以内で指定してください。")
+        if len({value.upper() for value in normalized}) != len(normalized):
+            raise ValueError("symbolsに重複した銘柄コードは指定できません。")
+        return normalized
+
+    @model_validator(mode="after")
+    def validate_batch_request(self):
+        if self.start >= self.end:
+            raise ValueError("startはendより前の日付を指定してください。")
+        if self.interval != "1d":
+            raise ValueError("現バージョンで取得できるintervalは1dのみです。")
+        return self
+
+
 class SourceWriteRequest(BaseModel):
     source_name: str
     provider: str | None = None
     description: str | None = None
     source_type: str = "api"
     is_active: bool = True
+
+
+class AnalysisFromDatabaseRequest(BaseModel):
+    symbol: str = Field(..., min_length=1, max_length=32)
+    market: str = "unknown"
+    timeframe: str = "1d"
+    datasets: list[str] = Field(
+        default_factory=lambda: ["market", "fundamental", "macro", "flows"],
+        min_length=1,
+    )
+
+
+class PortfolioAllocationRequest(BaseModel):
+    symbols: list[str] = Field(min_length=1)
+    max_weight: float = Field(default=0.10, gt=0, le=1)
+
+
+class RiskAssessmentRequest(BaseModel):
+    symbol: str
+    proposed_weight: float
+    annualized_volatility: float | None = None
+    portfolio_weight: float | None = None
+    liquidity_value: float | None = None
+
+
+class BacktestMetricsRequest(BaseModel):
+    returns: list[float]
+    risk_free_rate: float = 0.0
+    periods_per_year: int = Field(default=252, gt=0)
 
 
 def request_to_dict(request):
@@ -43,27 +131,18 @@ def request_to_dict(request):
 
 def serialize_dataset(item):
     return {
-        "id": item.id,
-        "symbol": item.symbol,
-        "market": item.market,
-        "timeframe": item.timeframe,
-        "data_as_of": item.data_as_of,
-        "fetched_at": item.fetched_at,
-        "source": item.source,
-        "quality": item.quality,
-        "status": item.status,
-        "payload": item.payload,
-        "warnings": item.warnings,
+        "id": item.id, "symbol": item.symbol, "market": item.market,
+        "timeframe": item.timeframe, "data_as_of": item.data_as_of,
+        "fetched_at": item.fetched_at, "source": item.source,
+        "quality": item.quality, "status": item.status,
+        "payload": item.payload, "warnings": item.warnings,
     }
 
 
 def serialize_source(item):
     return {
-        "id": item.id,
-        "source_name": item.source_name,
-        "provider": item.provider,
-        "description": item.description,
-        "source_type": item.source_type,
+        "id": item.id, "source_name": item.source_name, "provider": item.provider,
+        "description": item.description, "source_type": item.source_type,
         "is_active": item.is_active,
     }
 
@@ -72,69 +151,131 @@ def serialize_source(item):
 def get_modules():
     return {
         "modules": [
-            "market",
-            "macro",
-            "flows",
-            "technical",
-            "fundamental",
-            "quant",
-            "integrated_decision",
-            "risk",
-            "portfolio",
-            "backtesting",
+            "market", "macro", "flows", "technical", "fundamental", "quant",
+            "integrated_decision", "risk", "portfolio", "execution_plan",
+            "backtesting", "dashboard",
         ],
-        "status": "starter_scaffold",
+        "status": "modular_analysis_v1",
     }
 
 
-# Specific source routes are registered before dataset routes.
+@router.get("/data/providers")
+def get_data_providers():
+    return {"providers": list_providers()}
 
-@router.post("/data/sources")
-def register_data_source(
-    request: SourceWriteRequest,
+
+@router.post("/data/fetch/market")
+def fetch_market_data(
+    request: MarketDataFetchRequest,
     db: Session = Depends(get_db),
 ):
-    service = DataService(db)
-
+    service = MarketDataService(db)
     try:
-        result = service.register_source(
-            request_to_dict(request)
+        item, saved_records, warnings = service.fetch_and_store(
+            symbol=request.symbol,
+            market=request.market,
+            start=request.start,
+            end=request.end,
+            provider_name=request.provider,
+            interval=request.interval,
         )
-        return serialize_source(result)
+        return {
+            "dataset": serialize_dataset(item),
+            "saved_records": saved_records,
+            "warnings": warnings,
+            "automatic_order_execution": False,
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@router.post("/data/fetch/market/batch")
+def fetch_market_data_batch(
+    request: MarketDataBatchFetchRequest,
+    db: Session = Depends(get_db),
+):
+    """複数銘柄を独立して取得する。一部銘柄の失敗で全体を中断しない。"""
+    service = MarketDataService(db)
+    results = []
+
+    for symbol in request.symbols:
+        try:
+            item, saved_records, warnings = service.fetch_and_store(
+                symbol=symbol,
+                market=request.market,
+                start=request.start,
+                end=request.end,
+                provider_name=request.provider,
+                interval=request.interval,
+            )
+            results.append({
+                "symbol": symbol,
+                "status": "success",
+                "dataset": serialize_dataset(item),
+                "saved_records": saved_records,
+                "warnings": warnings,
+                "error": None,
+            })
+        except (ValueError, RuntimeError) as exc:
+            results.append({
+                "symbol": symbol,
+                "status": "failed",
+                "dataset": None,
+                "saved_records": 0,
+                "warnings": [],
+                "error": str(exc),
+            })
+        except Exception:
+            # 銘柄単位で失敗を隔離し、内部スタックトレースはAPIへ返さない。
+            db.rollback()
+            results.append({
+                "symbol": symbol,
+                "status": "failed",
+                "dataset": None,
+                "saved_records": 0,
+                "warnings": [],
+                "error": "予期しないエラーにより取得・保存に失敗しました。",
+            })
+
+    succeeded = sum(result["status"] == "success" for result in results)
+    failed = len(results) - succeeded
+    return {
+        "requested": len(request.symbols),
+        "succeeded": succeeded,
+        "failed": failed,
+        "saved_records": sum(result["saved_records"] for result in results),
+        "results": results,
+        "automatic_order_execution": False,
+        "notice": "銘柄ごとに独立して保存します。失敗した銘柄以外の取得結果は保持されます。",
+    }
+
+
+@router.post("/data/sources")
+def register_data_source(request: SourceWriteRequest, db: Session = Depends(get_db)):
+    service = DataService(db)
+    try:
+        return serialize_source(service.register_source(request_to_dict(request)))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get("/data/sources")
-def get_data_sources(
-    active_only: bool = False,
-    db: Session = Depends(get_db),
-):
+def get_data_sources(active_only: bool = False, db: Session = Depends(get_db)):
     service = DataService(db)
-
     try:
         results = service.list_sources(active_only=active_only)
-        return {
-            "count": len(results),
-            "results": [serialize_source(item) for item in results],
-        }
+        return {"count": len(results), "results": [serialize_source(item) for item in results]}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.post("/data/{dataset}")
-def save_data(
-    dataset: str,
-    request: DatasetWriteRequest,
-    db: Session = Depends(get_db),
-):
+def save_data(dataset: str, request: DatasetWriteRequest, db: Session = Depends(get_db)):
     service = DataService(db)
-
     try:
-        result = service.save_dataset(
-            dataset=dataset,
-            record=request_to_dict(request),
-        )
+        result = service.save_dataset(dataset=dataset, record=request_to_dict(request))
         return serialize_dataset(result)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -142,35 +283,182 @@ def save_data(
 
 @router.get("/data/{dataset}")
 def search_data(
-    dataset: str,
-    symbol: str | None = None,
-    market: str | None = None,
-    source: str | None = None,
-    start: datetime | None = None,
-    end: datetime | None = None,
-    limit: int = Query(default=100, ge=1, le=1000),
-    db: Session = Depends(get_db),
+    dataset: str, symbol: str | None = None, market: str | None = None,
+    source: str | None = None, start: datetime | None = None, end: datetime | None = None,
+    limit: int = Query(default=100, ge=1, le=1000), db: Session = Depends(get_db),
 ):
     service = DataService(db)
-
     try:
         results = service.search_dataset(
-            dataset=dataset,
-            symbol=symbol,
-            market=market,
-            source=source,
-            start=start,
-            end=end,
-            limit=limit,
+            dataset=dataset, symbol=symbol, market=market, source=source,
+            start=start, end=end, limit=limit,
         )
-        return {
-            "count": len(results),
-            "results": [serialize_dataset(item) for item in results],
-        }
+        return {"count": len(results), "results": [serialize_dataset(item) for item in results]}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.post("/analysis/demo")
 def run_demo_analysis(request: AnalysisRequest):
+    """後方互換用。分析結果を返すがDB保存は行わない。"""
     return engine.analyze(request)
+
+
+@router.post("/analysis/run")
+def run_and_store_analysis(request: AnalysisRequest, db: Session = Depends(get_db)):
+    """統合分析を実行し、部門別結果と統合結果を履歴保存する。"""
+    decision = engine.analyze(request)
+    rows = []
+    for result in decision.department_results:
+        rows.append(AnalysisRecord(
+            symbol=result.symbol, department=result.department,
+            signal=result.signal.value, score=result.score, confidence=result.confidence,
+            payload=result.model_dump(mode="json"),
+        ))
+    rows.append(AnalysisRecord(
+        symbol=decision.symbol, department="integrated",
+        signal=decision.signal.value, score=decision.score, confidence=decision.confidence,
+        payload=decision.model_dump(mode="json"),
+    ))
+    try:
+        db.add_all(rows)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="分析履歴の保存に失敗しました。")
+    return {"decision": decision, "saved_records": len(rows)}
+
+
+@router.post("/analysis/run-from-db")
+def run_analysis_from_database(
+    request: AnalysisFromDatabaseRequest,
+    db: Session = Depends(get_db),
+):
+    """DBに保存済みの最新データを読み込み、統合分析して履歴保存する。"""
+    service = DataService(db)
+    model_by_dataset = {
+        "market": MarketDataRecord,
+        "fundamental": FundamentalDataRecord,
+        "macro": MacroDataRecord,
+        "flow": FlowDataRecord,
+        "flows": FlowDataRecord,
+    }
+    snapshots = {}
+    for dataset in request.datasets:
+        model = model_by_dataset.get(dataset)
+        if model is None:
+            raise HTTPException(status_code=400, detail=f"Unsupported dataset: {dataset}")
+        records = service.search_dataset(
+            dataset=dataset, symbol=request.symbol, limit=1
+        )
+        if not records:
+            continue
+        item = records[0]
+        payload = item.payload if isinstance(item.payload, dict) else {}
+        rows = payload.get("records", [])
+        if not isinstance(rows, list):
+            rows = []
+        canonical_name = "flows" if dataset in ("flow", "flows") else dataset
+        try:
+            quality = DataQuality(item.quality)
+        except (ValueError, TypeError):
+            quality = DataQuality.unavailable
+        try:
+            status = DataStatus(item.status)
+        except (ValueError, TypeError):
+            status = DataStatus.unavailable
+        snapshots[canonical_name] = DatasetSnapshot(
+            dataset=canonical_name, symbol=item.symbol, market=item.market,
+            timeframe=item.timeframe, records=rows, source=item.source,
+            fetched_at=item.fetched_at, data_as_of=item.data_as_of,
+            quality=quality, status=status, warnings=item.warnings or [],
+        )
+
+    analysis_request = AnalysisRequest(
+        symbol=request.symbol, market=request.market,
+        timeframe=request.timeframe, datasets=snapshots,
+    )
+    decision = engine.analyze(analysis_request)
+    rows_to_save = [
+        AnalysisRecord(
+            symbol=result.symbol, department=result.department,
+            signal=result.signal.value, score=result.score,
+            confidence=result.confidence, payload=result.model_dump(mode="json"),
+        )
+        for result in decision.department_results
+    ]
+    rows_to_save.append(AnalysisRecord(
+        symbol=decision.symbol, department="integrated",
+        signal=decision.signal.value, score=decision.score,
+        confidence=decision.confidence, payload=decision.model_dump(mode="json"),
+    ))
+    try:
+        db.add_all(rows_to_save)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="分析履歴の保存に失敗しました。")
+    return {
+        "decision": decision,
+        "loaded_datasets": sorted(snapshots.keys()),
+        "saved_records": len(rows_to_save),
+    }
+
+
+@router.post("/risk/assess")
+def assess_risk(request: RiskAssessmentRequest):
+    result = risk_engine.assess(**request.model_dump())
+    return {
+        "approved_for_review": result.approved_for_review,
+        "flags": result.flags, "metrics": result.metrics,
+        "execution_authorized": False,
+    }
+
+
+@router.post("/portfolio/allocate")
+def allocate_portfolio(request: PortfolioAllocationRequest):
+    try:
+        weights = capped_equal_weight(request.symbols, request.max_weight)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {
+        "weights": weights, "invested_weight": round(sum(weights.values()), 8),
+        "cash_weight": round(max(0.0, 1.0 - sum(weights.values())), 8),
+        "method": "capped_equal_weight",
+        "notice": "計算結果であり、投資推奨・注文指示ではありません。",
+    }
+
+
+@router.post("/backtesting/metrics")
+def calculate_backtest_metrics(request: BacktestMetricsRequest):
+    try:
+        values = request.returns
+        return {
+            "total_return": total_return(values),
+            "annualized_return": annualized_return(values, request.periods_per_year),
+            "annualized_volatility": annualized_volatility(values, request.periods_per_year),
+            "sharpe_ratio": sharpe_ratio(values, request.risk_free_rate, request.periods_per_year),
+            "max_drawdown": max_drawdown(values),
+            "observations": len(values),
+            "return_unit": "decimal",
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/dashboard/overview")
+def dashboard_overview(db: Session = Depends(get_db)):
+    """初期ダッシュボード用の稼働・データ蓄積状況。"""
+    datasets = {
+        "market": MarketDataRecord, "fundamental": FundamentalDataRecord,
+        "macro": MacroDataRecord, "flows": FlowDataRecord,
+    }
+    counts = {name: db.query(model).count() for name, model in datasets.items()}
+    return {
+        "service": "investment-analysis-system",
+        "modules": get_modules()["modules"],
+        "dataset_record_counts": counts,
+        "analysis_record_count": db.query(AnalysisRecord).count(),
+        "database_status": "connected",
+        "automatic_order_execution": False,
+    }

@@ -13,6 +13,7 @@ SUPPORTED_DATASETS = {
     "fundamental",
     "macro",
     "flow",
+    "flows",
 }
 
 REQUIRED_FIELDS = {

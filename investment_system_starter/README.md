@@ -1,50 +1,126 @@
-# Investment Analysis System — Starter
+# Investment Analysis System
 
-このZIPは、Colabで開発を始めるための**実ファイル入りスターター**です。
-設計方針は「専門モジュールを疎結合にし、共通データ形式・API・DBを介して統合する」ことです。
+Colabで開発・検証するためのモジュール型投資分析システムです。各専門部門は共通スキーマを使い、データは共通DB/APIを介して受け渡します。
 
-> 注意：これは完成済みの投資判断システムではありません。土台となる構造、共通スキーマ、DB、API、各部門の最小実装、テストを含みます。実データ取得・売買接続・本番運用には追加実装と検証が必要です。
+> **現在の完成範囲:** 分析基盤・6部門のルールベース分析・統合判断・基本リスク評価・均等配分・基本バックテスト指標・API・テストに加え、Yahoo Finance経由の日足株価取得アダプターを実装しています。十分な過去検証、実運用向け注文管理、監視・アラートは別途設定・拡張が必要です。投資判断や売買を保証するものではなく、自動発注は行いません。
 
 ## 構成
-- `app/` : FastAPIアプリとAPIルート
-- `investment_system/` : 共通モデル、DB、分析部門、統合判断、リスク、ポートフォリオ
-- `tests/` : 最小テスト
-- `notebooks/` : Colab用の起動例
-- `config/` : 設定例
 
-## Colabでの利用
-1. ZIPをColabにアップロード
-2. 次のセルを実行
+- `app/`: FastAPIアプリとAPIルート
+- `investment_system/common/`: 共通スキーマ
+- `investment_system/data/`: SQLAlchemy DB・Repository・Service・外部データプロバイダー
+- `investment_system/departments/`: market / macro / flows / technical / fundamental / quant
+- `investment_system/engines/`: 統合判断・リスク評価
+- `investment_system/portfolio/`: 資金配分
+- `investment_system/backtesting/`: リターン・リスク指標
+- `tests/`: 自動テスト
+- `.github/workflows/tests.yml`: GitHub Actions CI
+
+## Colabでセットアップ
+
+GitHubの開発ブランチから取得する場合:
 
 ```python
-!unzip -o /content/investment_system_starter.zip -d /content/investment-analysis-system
-%cd /content/investment-analysis-system
+!git clone -b feature/analysis-engine-v1 https://github.com/suzu04/investment-analysis-system.git
+%cd /content/investment-analysis-system/investment_system_starter
 !pip install -r requirements.txt
 !pip install -e .
 !pytest -q
 ```
 
-API起動（Colabでは必要に応じてポート公開方法を別途設定）:
+FastAPI起動:
+
 ```python
 !uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-ローカル確認:
-- `GET /health`
-- `GET /api/v1/system/modules`
-- `POST /api/v1/analysis/demo`
+Colab上で外部からAPIへアクセスするには、別途Colabのポート公開方法が必要です。
 
-## GitHubへ保存
-リポジトリ内で:
-```bash
-git add .
-git commit -m "Add investment system starter"
-git push
+## API
+
+アプリのOpenAPI仕様は `/docs`、稼働確認は `/health` です。APIは `/api/v1` 配下です。
+
+| Method | Endpoint | 用途 |
+|---|---|---|
+| GET | `/api/v1/system/modules` | モジュール一覧 |
+| GET | `/api/v1/data/providers` | 利用可能な外部データ提供元 |
+| POST | `/api/v1/data/fetch/market` | 外部から日足株価を取得して共通DBへ保存 |
+| POST / GET | `/api/v1/data/sources` | データソース登録・一覧 |
+| POST / GET | `/api/v1/data/{dataset}` | データセット保存・検索 |
+| POST | `/api/v1/analysis/demo` | リクエスト内データで分析（履歴保存なし） |
+| POST | `/api/v1/analysis/run` | リクエスト内データで分析・履歴保存 |
+| POST | `/api/v1/analysis/run-from-db` | DBの最新データを読み込み分析・履歴保存 |
+| POST | `/api/v1/risk/assess` | リスク評価 |
+| POST | `/api/v1/portfolio/allocate` | 上限付き均等配分 |
+| POST | `/api/v1/backtesting/metrics` | リターン・ボラティリティ・Sharpe・最大DD |
+| GET | `/api/v1/dashboard/overview` | DB蓄積件数・稼働概要 |
+
+### 日足株価の取得
+
+`POST /api/v1/data/fetch/market` に次の形式で送信します。
+
+```json
+{
+  "symbol": "7203.T",
+  "market": "JP",
+  "start": "2025-01-01",
+  "end": "2026-01-01",
+  "provider": "yahoo_finance",
+  "interval": "1d"
+}
 ```
 
-## 開発原則
-1. 各専門部門は共通の `AnalysisResult` を返す。
-2. 専門部門同士を直接 import しない。統合層が結果を集約する。
-3. データ取得元・取得時刻・単位・欠損を明示する。
-4. 判断結果には根拠・不確実性・リスクを含める。
-5. 最初は分析・検証専用。自動発注は実装しない。
+- `start` は含み、`end` は含まない期間指定です。
+- 日本株はYahoo Finance形式の例として `7203.T`、米国株は `AAPL`、日経平均は `^N225`、ドル円は `JPY=X` などを指定します。実際に利用できるシンボルは提供元側で確認してください。
+- 現バージョンは日足のみです。
+- OHLCは未調整価格、`adjusted_close` は調整後終値として別々に保存します。
+- 取得データは既存の `market` データセットに保存されるため、別DBは作りません。
+- 取得後は `POST /api/v1/analysis/run-from-db` で同じ銘柄のデータを分析できます。
+
+### DBから分析する基本手順
+
+1. `POST /api/v1/data/fetch/market` または `POST /api/v1/data/market` でデータを保存します。
+2. payloadには、分析部門が利用する行データを `{"records": [...]}` の形式で格納します。
+3. `POST /api/v1/analysis/run-from-db` に銘柄コードと対象datasetを渡します。
+
+例:
+
+```json
+{
+  "symbol": "7203.T",
+  "market": "JP",
+  "timeframe": "1d",
+  "datasets": ["market"]
+}
+```
+
+対応datasetは `market`, `fundamental`, `macro`, `flow`, `flows` です。データが未登録のdatasetは読み飛ばされ、各部門は利用可能なデータに基づいて結果を返します。
+
+## データ項目の目安
+
+- market: `close`, 任意で `date`, `volume`
+- fundamental: `revenue_growth`, `earnings_growth`, `roe`, `pe`, `pb`, `debt_to_equity`
+- macro: `gdp_growth`, `inflation`, `policy_rate_change`, `unemployment_change`, `fx_change_pct`
+- flows: `net_flow`, `flow_pct`, `positioning_change`, `institutional_net`, `etf_flow`
+
+単位・符号・期間はデータ提供元に合わせて統一してください。分析部門の初期スコアはルールベースであり、業種差や各市場固有の会計・制度を完全には補正しません。
+
+## データ提供元の注意
+
+初期プロバイダーはyfinance経由のYahoo Financeです。yfinanceはYahoo公式・提携サービスではなく、Yahooの公開APIを利用する非公式ライブラリで、Yahoo側はAPIを個人利用向けと説明しています。利用条件、データの正確性・完全性・遅延、取得制限を確認し、投資判断や商用配信の唯一の根拠にしないでください。将来は公式API・契約データへ差し替えられるよう、プロバイダーを独立したアダプターとして実装しています。
+
+## テスト
+
+```bash
+pytest -q
+```
+
+GitHub Actionsは開発ブランチへのpushとmain向けpull requestでテストを実行します。
+
+## 運用上の注意
+
+- 実データAPIのキーや契約データは利用者側で設定してください。
+- データの鮮度・欠損・単位・出所を必ず確認してください。
+- 過去データによる検証では、先読みバイアス、survivorship bias、取引コスト、スリッページ、税金を考慮してください。
+- 統合判断は複数部門の簡易スコア集約であり、将来予測や投資推奨ではありません。
+- 注文API・証券口座への自動発注は実装していません。
