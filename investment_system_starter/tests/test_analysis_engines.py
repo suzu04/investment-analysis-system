@@ -141,3 +141,53 @@ def test_integrator_confidence_increases_with_independent_data_domains():
 
     assert three_domains.confidence > one_domain.confidence
     assert not any("独立したデータ領域" in flag for flag in three_domains.risk_flags)
+
+
+def test_market_departments_normalize_unsorted_duplicate_and_invalid_prices():
+    from datetime import timedelta
+    from investment_system.departments.market import MarketAnalysis
+    from investment_system.departments.technical import TechnicalAnalysis
+
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    records = [
+        {
+            "date": (start + timedelta(days=i)).date().isoformat(),
+            "close": 100 + i,
+            "volume": 1000 + i,
+        }
+        for i in reversed(range(25))
+    ]
+    # 同一日付の後着レコードを採用し、非有限値は除外する。
+    records.append({
+        "date": (start + timedelta(days=9)).date().isoformat(),
+        "close": 109.5,
+        "volume": 2000,
+    })
+    records.append({
+        "date": (start + timedelta(days=25)).date().isoformat(),
+        "close": float("inf"),
+        "volume": 1000,
+    })
+    snapshot = DatasetSnapshot(
+        dataset="market",
+        symbol="TEST",
+        records=records,
+        source="test",
+        data_as_of=start + timedelta(days=24),
+        quality=DataQuality.high,
+        status=DataStatus.available,
+    )
+    request = AnalysisRequest(symbol="TEST", datasets={"market": snapshot})
+
+    market = MarketAnalysis().analyze(request)
+    quant = QuantAnalysis().analyze(request)
+    technical = TechnicalAnalysis().analyze(request)
+
+    # 有効な日付は25日分。重複日は統合され、終値系列は日付昇順。
+    assert market.metrics["observations"] == 25
+    assert market.metrics["momentum_20"] == pytest.approx(124 / 104 - 1)
+    assert quant.metrics["observations"] == 25
+    assert quant.metrics["momentum_20"] == pytest.approx(124 / 104 - 1)
+    assert technical.metrics["latest_close"] == pytest.approx(124)
+    assert any("重複" in warning for warning in market.risks)
+    assert any("非数値・非正数" in warning for warning in market.risks)
