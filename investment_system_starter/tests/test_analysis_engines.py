@@ -38,6 +38,7 @@ def test_integrator_returns_unavailable_when_no_department_has_data():
     result = IntegratedDecisionEngine().analyze(AnalysisRequest(symbol="TEST"))
     assert result.signal == Signal.unavailable
     assert result.confidence == 0
+    assert result.data_status == DataStatus.unavailable
     assert len(result.department_results) == 6
 
 
