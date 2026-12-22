@@ -94,12 +94,12 @@ class BacktestDataLoader:
             warnings.append(
                 f"複数snapshot間の日付重複{duplicate_count}件は最新取得snapshotを優先しました。"
             )
-        if selected[0]["date"] > start.isoformat():
+        if start != date.min and selected[0]["date"] > start.isoformat():
             warnings.append(
                 f"要求開始日{start.isoformat()}より前の価格履歴がなく、"
                 f"{selected[0]['date']}から検証します。"
             )
-        if selected[-1]["date"] < end.isoformat():
+        if end != date.max and selected[-1]["date"] < end.isoformat():
             warnings.append(
                 f"要求終了日{end.isoformat()}までの価格履歴がなく、"
                 f"{selected[-1]['date']}までを検証します。"
