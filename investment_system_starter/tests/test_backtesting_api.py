@@ -84,7 +84,7 @@ def test_backtest_merges_older_snapshot_to_fill_history_and_uses_newer_overlap()
             ]
             first = client.post("/api/v1/data/market", json={
                 "symbol": "BT-MERGE", "market": "JP", "timeframe": "1d",
-                "source": "older", "quality": "high", "status": "available",
+                "source": "older", "quality": "low", "status": "partial",
                 "data_as_of": "2026-02-06T00:00:00Z",
                 "fetched_at": "2026-02-06T01:00:00Z",
                 "payload": {"records": older_rows},
@@ -111,6 +111,8 @@ def test_backtest_merges_older_snapshot_to_fill_history_and_uses_newer_overlap()
             assert body["equity_curve"][4]["close"] == 206
             assert body["equity_curve"][5]["close"] == 207
             assert any("snapshotを統合" in warning for warning in body["data"]["warnings"])
+            assert body["data"]["quality"] == "low"
+            assert body["data"]["status"] == "partial"
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
