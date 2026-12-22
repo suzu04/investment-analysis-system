@@ -603,8 +603,26 @@ def calculate_saved_portfolio_risk(
         result["portfolio_value"] = request.portfolio_value
         result["current_invested_value"] = invested_value
         result["data_quality"] = data_quality
+        # 実現リスク計算をリスク管理エンジンへ接続し、銘柄集中と
+        # 個別・ポートフォリオ全体のボラティリティ上限を別々に検査する。
+        risk_reviews = {}
+        for symbol, weight in weights.items():
+            assessment = risk_engine.assess(
+                symbol=symbol,
+                proposed_weight=weight,
+                annualized_volatility=result["asset_annualized_volatility"][symbol],
+                portfolio_annualized_volatility=result["portfolio_annualized_volatility"],
+            )
+            risk_reviews[symbol] = {
+                "approved_for_review": assessment.approved_for_review,
+                "flags": assessment.flags,
+                "metrics": assessment.metrics,
+                "execution_authorized": False,
+            }
+        result["risk_reviews"] = risk_reviews
         result["automatic_order_execution"] = False
-        result["notice"] = "過去の共通取引日リターンから算出した実現リスクであり、将来のリスクを保証しません。"
+        result["execution_authorized"] = False
+        result["notice"] = "過去の共通取引日リターンから算出した実現リスクであり、将来のリスクを保証しません。リスクレビューは発注承認を意味しません。"
         return result
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
