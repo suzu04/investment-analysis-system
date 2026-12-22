@@ -82,6 +82,11 @@ def test_backtest_merges_older_snapshot_to_fill_history_and_uses_newer_overlap()
                  "low": 199 + day, "close": 201 + day}
                 for day in range(5, 9)
             ]
+            # Snapshot基準日を超える行は、要求期間内でも採用しない。
+            newer_rows.append({
+                "date": "2026-02-10", "open": 210, "high": 212,
+                "low": 209, "close": 211,
+            })
             first = client.post("/api/v1/data/market", json={
                 "symbol": "BT-MERGE", "market": "JP", "timeframe": "1d",
                 "source": "older", "quality": "low", "status": "partial",
@@ -100,7 +105,7 @@ def test_backtest_merges_older_snapshot_to_fill_history_and_uses_newer_overlap()
             assert second.status_code == 200, second.text
 
             response = client.post("/api/v1/backtesting/run", json={
-                "symbol": "BT-MERGE", "start": "2026-02-01", "end": "2026-02-08",
+                "symbol": "BT-MERGE", "start": "2026-02-01", "end": "2026-02-10",
                 "short_window": 2, "long_window": 3, "initial_capital": 100000,
                 "commission_rate": 0, "slippage_rate": 0, "lot_size": 100,
             })
@@ -111,6 +116,7 @@ def test_backtest_merges_older_snapshot_to_fill_history_and_uses_newer_overlap()
             assert body["equity_curve"][4]["close"] == 206
             assert body["equity_curve"][5]["close"] == 207
             assert any("snapshotを統合" in warning for warning in body["data"]["warnings"])
+            assert any("不正な価格行" in warning for warning in body["data"]["warnings"])
             assert body["data"]["quality"] == "low"
             assert body["data"]["status"] == "partial"
     finally:
