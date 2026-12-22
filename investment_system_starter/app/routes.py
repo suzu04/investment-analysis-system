@@ -620,6 +620,9 @@ def calculate_saved_portfolio_risk(
                 "execution_authorized": False,
             }
         result["risk_reviews"] = risk_reviews
+        result["risk_review_passed"] = all(
+            item["approved_for_review"] for item in risk_reviews.values()
+        )
         result["automatic_order_execution"] = False
         result["execution_authorized"] = False
         result["notice"] = "過去の共通取引日リターンから算出した実現リスクであり、将来のリスクを保証しません。リスクレビューは発注承認を意味しません。"
