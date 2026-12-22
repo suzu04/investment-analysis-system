@@ -37,9 +37,15 @@ class FlowAnalysis(AnalysisDepartment):
             snapshot.records[-1],
         )
         scores, evidence, metrics = [], [], {}
-        is_market_wide = (
+        # source識別を優先する。JPXの市場全体データはsymbol=Noneで保存されるため、
+        # 個別銘柄のフローと同じキー構造だけに依存して判定しない。
+        is_jpx_source = snapshot.source == "jpx_official_investor_type_weekly"
+        is_market_wide = is_jpx_source or (
             isinstance(snapshot.records, list)
-            and any(isinstance(item, dict) and item.get("market_segment") for item in snapshot.records)
+            and any(
+                isinstance(item, dict) and item.get("market_segment")
+                for item in snapshot.records
+            )
         )
 
         if is_market_wide:
