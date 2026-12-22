@@ -266,7 +266,7 @@ def test_portfolio_risk_uses_one_common_valuation_date_for_all_holdings():
             today = datetime.now(timezone.utc).date()
             for symbol, last_day, multiplier in [("RISK-A", 25, 1), ("RISK-B", 24, 2)]:
                 records = []
-                first_day = today - timedelta(days=last_day - 1)
+                first_day = today - timedelta(days=24)
                 for day in range(1, last_day + 1):
                     close = (100 + day + (day % 3)) * multiplier
                     price_date = first_day + timedelta(days=day - 1)
