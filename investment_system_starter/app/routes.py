@@ -565,7 +565,8 @@ def calculate_saved_portfolio_risk(
                 risk_warnings.append(freshness["warning"])
             price_metadata[symbol] = {
                 "shares": shares, "source": price_data.source, "quality": price_data.quality,
-                "status": freshness["status"], "historical_status": price_data.status,\n                "latest_snapshot_status": price_data.latest_status, "data_as_of": price_data.data_as_of,
+                "status": freshness["status"], "historical_status": price_data.status,
+                "latest_snapshot_status": price_data.latest_status, "data_as_of": price_data.data_as_of,
                 "freshness_age_days": freshness["age_days"],
                 "warnings": risk_warnings,
             }
