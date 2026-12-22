@@ -61,3 +61,47 @@ def test_parse_weekly_workbook_fails_closed_on_unknown_layout():
         assert "レイアウト変更" in str(exc)
     else:
         raise AssertionError("unknown workbook layout must not be accepted")
+
+
+
+def test_jpx_flow_analysis_uses_share_metrics_when_value_metrics_are_absent():
+    from datetime import datetime, timezone
+
+    from investment_system.common.schemas import (
+        AnalysisRequest, DataQuality, DataStatus, DatasetSnapshot,
+    )
+    from investment_system.departments.flows import FlowAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="flows",
+        symbol=None,
+        market="JP",
+        timeframe="1w",
+        source="jpx_official_investor_type_weekly",
+        data_as_of=datetime(2026, 12, 11, tzinfo=timezone.utc),
+        quality=DataQuality.medium,
+        status=DataStatus.available,
+        records=[
+            {
+                "market_segment": "prime",
+                "unit": "shares",
+                "foreign_investors_net_shares": 2_000_000_000,
+                "individuals_net_shares": -500_000_000,
+            },
+            {
+                "market_segment": "standard",
+                "unit": "shares",
+                "foreign_investors_net_shares": 100_000_000,
+            },
+        ],
+    )
+    result = FlowAnalysis().analyze(
+        AnalysisRequest(
+            symbol="7203.T", market="JP", datasets={"flows": snapshot}
+        )
+    )
+
+    assert result.signal.value in ("bullish", "neutral", "bearish")
+    assert "市場全体" in result.summary
+    assert result.metrics["foreign_investors_net_shares"] == 2_000_000_000
+    assert "海外投資家純売買=2000.0百万株" in result.evidence
