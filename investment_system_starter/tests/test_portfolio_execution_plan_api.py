@@ -44,7 +44,7 @@ def test_portfolio_execution_plan_uses_latest_analysis_and_market_data():
             db.close()
 
             response = client.post("/api/v1/portfolio/execution-plan", json={
-                "symbols": ["plan1"], "portfolio_value": 1_000_000,
+                "symbols": ["plan1"], "portfolio_value": 1_100_000,
                 "max_weight": 0.10, "lot_size": 100, "holdings": {},
             })
             assert response.status_code == 200, response.text
