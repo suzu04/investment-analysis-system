@@ -2,6 +2,25 @@
 import math
 
 
+
+def _is_actionable_decision(decision):
+    if not isinstance(decision, dict):
+        return False
+    signal = decision.get("signal")
+    score = decision.get("score")
+    confidence = decision.get("confidence")
+    if (isinstance(score, bool) or not isinstance(score, (int, float))
+        or not math.isfinite(score)
+        or isinstance(confidence, bool) or not isinstance(confidence, (int, float))
+        or not math.isfinite(confidence) or not 0 < confidence <= 1):
+        return False
+    if signal == "bullish":
+        return 0 < score <= 1
+    if signal == "bearish":
+        return -1 <= score < 0
+    return False
+
+
 def allocate_by_decision(decisions, max_weight=0.10):
     if isinstance(max_weight, bool) or not isinstance(max_weight, (int, float)) or not math.isfinite(max_weight) or not 0 < max_weight <= 1:
         raise ValueError("max_weight must be in (0, 1]")
@@ -48,7 +67,7 @@ def build_execution_plan(decisions, prices, holdings, portfolio_value, max_weigh
             raise ValueError(f"有効な市場価格がありません: {symbol}")
         if isinstance(shares, bool) or not isinstance(shares, int) or shares < 0:
             raise ValueError(f"保有株数が不正です: {symbol}")
-        if decision.get("signal") not in ("bullish", "bearish"):
+        if not _is_actionable_decision(decision):
             retained_value += price * shares
     investable_value = portfolio_value - retained_value
     if investable_value < -1e-6:
@@ -62,8 +81,8 @@ def build_execution_plan(decisions, prices, holdings, portfolio_value, max_weigh
             raise ValueError(f"保有株数が不正です: {symbol}")
         current_value += price * shares
         signal = decision.get("signal")
-        if signal not in ("bullish", "bearish"):
-            # 中立・分析不能・未知シグナルは既存保有を維持し、買付予算から除外。
+        if not _is_actionable_decision(decision):
+            # 中立・分析不能・不整合なシグナルは既存保有を維持し、買付予算から除外。
             target_shares = shares
             target_weight = (price * shares) / portfolio_value
         else:
