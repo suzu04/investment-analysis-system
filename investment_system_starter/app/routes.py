@@ -841,19 +841,41 @@ def dashboard_overview(db: Session = Depends(get_db)):
         "macro": MacroDataRecord, "flows": FlowDataRecord,
     }
     snapshot_counts = {name: db.query(model).count() for name, model in datasets.items()}
-    # 1行のDBスナップショットに複数日分の観測値が格納されるため、
-    # 保存スナップショット数とpayload.records内の観測件数を分けて集計する。
+    # 複数snapshotに同じ日付の観測値が重複保存されるため、
+    # snapshot件数とは別に、銘柄・時間軸・観測日で重複を除いた件数を集計する。
     observation_counts = {}
+    observation_date_fields = (
+        "date", "datetime", "timestamp", "period", "fiscal_period",
+        "report_date", "announced_at", "quarter", "year",
+    )
     for name, model in datasets.items():
-        total = 0
+        observation_keys = set()
         for record in db.query(model).all():
             payload = record.payload if isinstance(record.payload, dict) else {}
             records = payload.get("records")
+            base_key = (record.symbol or "", record.timeframe or "")
             if isinstance(records, list):
-                total += len(records)
+                for index, observation in enumerate(records):
+                    if isinstance(observation, dict):
+                        observation_date = next(
+                            (observation.get(field) for field in observation_date_fields
+                             if observation.get(field) is not None),
+                            None,
+                        )
+                    else:
+                        observation_date = None
+                    if observation_date is None:
+                        # 日付のない形式はsnapshot内の位置も含め、誤った統合を避ける。
+                        observation_keys.add(
+                            (*base_key, str(record.data_as_of), str(record.fetched_at), index)
+                        )
+                    else:
+                        observation_keys.add((*base_key, str(observation_date)))
             elif payload:
-                total += 1
-        observation_counts[name] = total
+                observation_keys.add(
+                    (*base_key, str(record.data_as_of), str(record.fetched_at))
+                )
+        observation_counts[name] = len(observation_keys)
     latest_data = {}
     for name, model in datasets.items():
         record = (
