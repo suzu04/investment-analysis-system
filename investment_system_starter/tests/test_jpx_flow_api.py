@@ -77,6 +77,8 @@ def test_jpx_weekly_flow_fetch_is_saved_as_market_wide_and_used_in_analysis(monk
             assert flow_result["signal"] in ("bullish", "neutral", "bearish")
             assert "市場全体" in flow_result["summary"]
             assert flow_result["confidence"] <= 0.45
+            assert flow_result["metrics"]["foreign_investors_net_yen"] == 1_500_000_000_000
+            assert "海外投資家純売買=15000.0億円" in flow_result["evidence"]
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
