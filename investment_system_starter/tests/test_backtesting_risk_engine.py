@@ -102,3 +102,28 @@ def test_sharpe_rejects_invalid_risk_free_rate(bad_rate):
 
     with pytest.raises(ValueError):
         sharpe_ratio([0.01, -0.01], risk_free_rate=bad_rate)
+
+
+def test_parameter_comparison_labels_in_sample_ranking_and_validates_sets():
+    from investment_system.backtesting.parameter_test import compare_parameters
+
+    rows = [
+        {"date": f"2026-01-{day:02d}", "open": 100 + day,
+         "close": 100 + day + (1 if day % 2 else -1)}
+        for day in range(1, 11)
+    ]
+    results = compare_parameters(
+        rows, parameter_sets=[(1, 2), (2, 3)],
+        initial_capital=100_000, commission_rate=0, slippage_rate=0,
+        lot_size=1,
+    )
+    assert len(results) == 2
+    assert all(item["ranking_basis"] == "same_sample_sharpe" for item in results)
+    assert all("独立した検証期間" in item["selection_warning"] for item in results)
+
+    with pytest.raises(ValueError):
+        compare_parameters(rows, parameter_sets=[])
+    with pytest.raises(ValueError):
+        compare_parameters(rows, parameter_sets=[(2, 3), (2, 3)])
+    with pytest.raises(ValueError):
+        compare_parameters(rows, parameter_sets=[(True, 3)])
