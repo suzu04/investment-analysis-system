@@ -83,7 +83,21 @@ class BacktestDataLoader:
         if not selected:
             raise LookupError(f"no valid market records in requested range: {symbol}")
 
-        warnings = list(snapshots[0].warnings or [])
+        quality_rank = {"high": 0, "medium": 1, "low": 2, "unavailable": 3}
+        status_rank = {"available": 0, "partial": 1, "stale": 2, "unavailable": 3}
+        quality = max(
+            (snapshot.quality for snapshot in snapshots),
+            key=lambda value: quality_rank.get(value, 3),
+        )
+        status = max(
+            (snapshot.status for snapshot in snapshots),
+            key=lambda value: status_rank.get(value, 3),
+        )
+        warnings = []
+        for snapshot in snapshots:
+            for warning in snapshot.warnings or []:
+                if warning not in warnings:
+                    warnings.append(warning)
         if len(snapshots) > 1:
             warnings.append(
                 f"履歴の連続性を補うため{len(snapshots)}件の市場snapshotを統合しました。"
@@ -108,7 +122,7 @@ class BacktestDataLoader:
         latest_snapshot = snapshots[0]
         return BacktestPriceData(
             symbol=symbol.strip(), records=selected, source=latest_snapshot.source,
-            quality=latest_snapshot.quality, status=latest_snapshot.status,
+            quality=quality, status=status,
             warnings=warnings,
             data_as_of=latest_snapshot.data_as_of.date() if latest_snapshot.data_as_of else None,
         )
