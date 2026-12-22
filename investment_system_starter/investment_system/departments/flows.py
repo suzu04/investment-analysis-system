@@ -1,4 +1,4 @@
-"""資金フロー分析。投資主体別売買・ETFフロー・先物建玉を共通形式で評価する。"""
+"""資金フロー分析。個別銘柄フローと市場全体フローを区別して評価する。"""
 import numpy as np
 from investment_system.common.schemas import AnalysisRequest, AnalysisResult, Signal
 from investment_system.departments.base import AnalysisDepartment
@@ -7,6 +7,14 @@ from investment_system.departments.base import AnalysisDepartment
 class FlowAnalysis(AnalysisDepartment):
     name = "flows"
 
+    JPX_FIELDS = {
+        "foreign_investors_net_yen": ("海外投資家純売買", 0.35),
+        "investment_trusts_net_yen": ("投資信託純売買", 0.20),
+        "trust_banks_net_yen": ("信託銀行純売買", 0.20),
+        "business_corporations_net_yen": ("事業法人純売買", 0.15),
+        "individuals_net_yen": ("個人純売買", 0.10),
+    }
+
     def analyze(self, request: AnalysisRequest) -> AnalysisResult:
         snapshot = request.datasets.get("flows")
         if snapshot is None or not snapshot.records:
@@ -14,9 +22,55 @@ class FlowAnalysis(AnalysisDepartment):
                 department=self.name, symbol=request.symbol, signal=Signal.unavailable,
                 score=0, confidence=0, summary="資金フローデータが未登録です。",
                 risks=["投資主体別売買・ETFフロー・先物建玉データ未接続"],
-                limitations=["flowsデータセットに net_flow, flow_pct, positioning_change 等を登録してください。"],
+                limitations=["flowsデータセットに純資金フロー、投資主体別純売買等を登録してください。"],
             )
-        record = snapshot.records[-1]
+
+        # JPXは市場全体統計。個別銘柄データと混在させず、プライム市場を優先する。
+        record = next(
+            (item for item in reversed(snapshot.records)
+             if isinstance(item, dict) and item.get("market_segment") == "prime"),
+            snapshot.records[-1],
+        )
+        scores, evidence, metrics = [], [], {}
+        is_market_wide = (
+            isinstance(snapshot.records, list)
+            and any(isinstance(item, dict) and item.get("market_segment") for item in snapshot.records)
+        )
+
+        if is_market_wide:
+            weighted = []
+            for key, (label, weight) in self.JPX_FIELDS.items():
+                try:
+                    value = float(record[key])
+                    if not np.isfinite(value):
+                        continue
+                except (KeyError, TypeError, ValueError):
+                    continue
+                metrics[key] = value
+                score = float(np.tanh(value / 1e12))
+                weighted.append((score, weight))
+                evidence.append(f"{label}={value / 1e8:.1f}億円")
+            if weighted:
+                total_weight = sum(weight for _, weight in weighted)
+                score = sum(value * weight for value, weight in weighted) / total_weight
+                confidence = min(.45, .20 + .05 * len(weighted))
+                summary = "JPX公式の市場全体・投資主体別売買を評価しました（個別銘柄フローではありません）。"
+                risks = [
+                    "市場全体の週次統計であり、対象銘柄への直接的な資金流入を示しません。",
+                    "純売買額の符号と単位はJPX公表定義に従います。",
+                ]
+                methodology = "投資主体別の純売買代金を1兆円で正規化し、主体別ウェイトで集約"
+                return AnalysisResult(
+                    department=self.name, symbol=request.symbol,
+                    signal=Signal.bullish if score >= .2 else Signal.bearish if score <= -.2 else Signal.neutral,
+                    score=round(float(score), 4), confidence=confidence,
+                    summary=summary, evidence=evidence, metrics=metrics, risks=risks,
+                    data_as_of=snapshot.data_as_of, source=snapshot.source,
+                    data_quality=snapshot.quality, data_status=snapshot.status,
+                    limitations=["JPX投資部門別統計は市場全体の需給指標で、個別銘柄の需給を代替しません。"],
+                    methodology=methodology,
+                )
+
         specs = {
             "net_flow": (lambda x: np.tanh(x / 1e9), "純資金フロー"),
             "flow_pct": (lambda x: np.tanh(x / 2.0), "資金フロー比率"),
@@ -24,7 +78,6 @@ class FlowAnalysis(AnalysisDepartment):
             "institutional_net": (lambda x: np.tanh(x / 1e9), "機関投資家純売買"),
             "etf_flow": (lambda x: np.tanh(x / 1e9), "ETF資金流入"),
         }
-        scores, evidence, metrics = [], [], {}
         for key, (transform, label) in specs.items():
             try:
                 value = float(record[key])
