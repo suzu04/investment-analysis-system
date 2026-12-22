@@ -82,3 +82,23 @@ def test_simulator_rejects_invalid_ohlc_prices():
     rows = [{"date": "2026-01-01", "open": float("nan"), "close": 100}]
     with pytest.raises(ValueError):
         run_backtest(rows, [])
+
+
+@pytest.mark.parametrize("bad_periods", [0, -1, True, 252.5, "252"])
+def test_backtest_metrics_reject_invalid_annualization_periods(bad_periods):
+    from investment_system.backtesting.metrics import annualized_return, annualized_volatility, sharpe_ratio
+
+    with pytest.raises(ValueError):
+        annualized_return([0.01, -0.01], bad_periods)
+    with pytest.raises(ValueError):
+        annualized_volatility([0.01, -0.01], bad_periods)
+    with pytest.raises(ValueError):
+        sharpe_ratio([0.01, -0.01], periods_per_year=bad_periods)
+
+
+@pytest.mark.parametrize("bad_rate", [float("nan"), float("inf"), -1, -2, True, "0.02"])
+def test_sharpe_rejects_invalid_risk_free_rate(bad_rate):
+    from investment_system.backtesting.metrics import sharpe_ratio
+
+    with pytest.raises(ValueError):
+        sharpe_ratio([0.01, -0.01], risk_free_rate=bad_rate)
