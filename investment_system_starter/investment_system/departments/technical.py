@@ -19,18 +19,12 @@ from investment_system.common.schemas import (
     Signal,
 )
 from investment_system.departments.base import AnalysisDepartment
+from investment_system.departments.market_data import prepare_market_frame
 
 
 def _records_to_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
-    frame = pd.DataFrame(records)
-    if "close" not in frame.columns:
-        return pd.DataFrame()
-    frame["close"] = pd.to_numeric(frame["close"], errors="coerce")
-    frame = frame.dropna(subset=["close"])
-    if "date" in frame.columns:
-        frame["date"] = pd.to_datetime(frame["date"], errors="coerce", utc=True)
-        frame = frame.sort_values("date")
-    return frame.reset_index(drop=True)
+    frame, _ = prepare_market_frame(records)
+    return frame
 
 
 def calculate_indicators(close: pd.Series) -> dict[str, float | None]:
