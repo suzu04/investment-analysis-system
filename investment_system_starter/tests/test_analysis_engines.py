@@ -44,7 +44,8 @@ def test_integrator_returns_unavailable_when_no_department_has_data():
 def test_risk_engine_flags_concentration_and_invalid_weight():
     engine = RiskManagementEngine(max_single_weight=.1)
     concentration = engine.assess("TEST", .15)
-    assert concentration.approved_for_review
+    # 単一銘柄上限を超えた場合はレビュー承認もしない（ハードゲート）。
+    assert not concentration.approved_for_review
     assert concentration.flags
     invalid = engine.assess("TEST", 1.5)
     assert not invalid.approved_for_review
