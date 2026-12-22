@@ -241,7 +241,11 @@ def test_portfolio_risk_api_calculates_realized_volatility_from_shared_database(
             assert body["portfolio_annualized_volatility"] > 0
             assert body["observations"] == 24
             assert body["cash_weight"] == 1 - body["invested_weight"]
+            assert "RISK-API" in body["risk_reviews"]
+            assert body["risk_reviews"]["RISK-API"]["approved_for_review"] is False
+            assert body["risk_reviews"]["RISK-API"]["execution_authorized"] is False
             assert body["automatic_order_execution"] is False
+            assert body["execution_authorized"] is False
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
