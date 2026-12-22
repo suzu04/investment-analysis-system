@@ -2,7 +2,7 @@
 
 Colabで開発・検証するためのモジュール型投資分析システムです。各専門部門は共通スキーマを使い、データは共通DB/APIを介して受け渡します。
 
-> **現在の完成範囲:** 分析基盤・6部門のルールベース分析・統合判断・基本リスク評価・均等配分・基本バックテスト指標・API・テストに加え、Yahoo Finance経由の日足株価取得アダプターを実装しています。十分な過去検証、実運用向け注文管理、監視・アラートは別途設定・拡張が必要です。投資判断や売買を保証するものではなく、自動発注は行いません。
+> **現在の完成範囲:** 分析基盤・6部門のルールベース分析・相関する分析部門の重複抑制・統合判断・リスク評価・履歴共分散によるポートフォリオリスク・レビュー用配分計画・複数snapshot統合バックテスト・ダッシュボード・API・自動テストに加え、Yahoo Finance経由の日足株価取得アダプターを実装しています。十分な過去検証、実運用向け注文管理、監視・アラートは別途設定・拡張が必要です。投資判断や売買を保証するものではなく、自動発注は行いません。
 
 ## 構成
 
@@ -11,7 +11,7 @@ Colabで開発・検証するためのモジュール型投資分析システム
 - `investment_system/data/`: SQLAlchemy DB・Repository・Service・外部データプロバイダー
 - `investment_system/departments/`: market / macro / flows / technical / fundamental / quant
 - `investment_system/engines/`: 統合判断・リスク評価
-- `investment_system/portfolio/`: 資金配分・統合分析連動の実行計画
+- `investment_system/portfolio/`: 資金配分・レビュー用実行計画・共分散ベースのポートフォリオリスク
 - `investment_system/backtesting/`: リターン・リスク指標
 - `tests/`: 自動テスト
 - `../colab/Investment_System_Validation.ipynb`: Colab一括検証Notebook
@@ -57,9 +57,9 @@ Colab上で外部からAPIへアクセスするには、別途Colabのポート�
 | POST | `/api/v1/analysis/run-from-db` | DBの最新データを読み込み分析・履歴保存 |
 | POST | `/api/v1/risk/assess` | リスク評価 |
 | POST | `/api/v1/portfolio/allocate` | 上限付き均等配分 |
-| POST | `/api/v1/portfolio/execution-plan` | 最新統合分析と市場価格に基づくレビュー用売買計画 |
+| POST | `/api/v1/portfolio/execution-plan` | 最新統合分析と市場価格に基づくレビュー用売買計画 |\n| POST | `/api/v1/portfolio/risk` | 保有銘柄の共通取引日リターンによる実現ポートフォリオリスク |
 | POST | `/api/v1/backtesting/metrics` | リターン・ボラティリティ・Sharpe・最大DD |
-| POST | `/api/v1/backtesting/run` | 共通DBの市場データを使った売買シミュレーション |
+| POST | `/api/v1/backtesting/run` | 共通DBの複数snapshotを統合した市場データによる売買シミュレーション |
 | GET | `/dashboard` | ブラウザで開くWebダッシュボード |
 | GET | `/api/v1/dashboard/overview` | データ品質・最新統合判断・接続状態を含む概要 |
 
