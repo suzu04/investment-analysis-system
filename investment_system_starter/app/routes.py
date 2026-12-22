@@ -28,6 +28,7 @@ from investment_system.data.models import (
 from investment_system.data.services.data_service import DataService
 from investment_system.data.services.market_data_service import MarketDataService
 from investment_system.data.providers.registry import list_providers
+from investment_system.data.providers.jpx_investor_type import fetch_latest_weekly, JPXDataError
 
 
 router = APIRouter()
@@ -361,6 +362,57 @@ def fetch_market_data_batch(
     }
 
 
+@router.post("/data/fetch/flows/jpx")
+def fetch_jpx_investor_type_data(db: Session = Depends(get_db)):
+    """JPX公式の週次投資部門別売買状況を取得し、市場全体フローとして保存する。"""
+    try:
+        result = fetch_latest_weekly()
+        data_as_of = datetime.combine(
+            result["period_end"], datetime.min.time(), tzinfo=timezone.utc
+        )
+        service = DataService(db)
+        item = service.save_dataset(
+            "flows",
+            {
+                "symbol": None,
+                "market": "JP",
+                "timeframe": "1w",
+                "data_as_of": data_as_of,
+                "source": result["source"],
+                "quality": "medium",
+                "status": "available",
+                "payload": {
+                    "scope": "japan_equity_market_wide",
+                    "period_start": result["period_start"].isoformat(),
+                    "period_end": result["period_end"].isoformat(),
+                    "unit_convention": "JPY for net value; shares for net volume",
+                    "records": result["records"],
+                    "source_url": result["url"],
+                },
+                "warnings": result["warnings"],
+            },
+        )
+        return {
+            "dataset": serialize_dataset(item),
+            "records": len(result["records"]),
+            "period": {
+                "start": result["period_start"],
+                "end": result["period_end"],
+            },
+            "scope": "japan_equity_market_wide",
+            "automatic_order_execution": False,
+        }
+    except (JPXDataError, ValueError) as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc))
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=502,
+            detail=f"JPX公式データの取得に失敗しました: {type(exc).__name__}",
+        )
+
+
 @router.post("/data/sources")
 def register_data_source(request: SourceWriteRequest, db: Session = Depends(get_db)):
     service = DataService(db)
@@ -460,6 +512,17 @@ def run_analysis_from_database(
         records = service.search_dataset(
             dataset=dataset, symbol=request.symbol, limit=1
         )
+        # JPX投資部門別データは市場全体の統計でsymbol=NULL。
+        # 個別銘柄データがない場合に限り、公式JPXの市場全体snapshotを補完する。
+        if not records and dataset in ("flow", "flows"):
+            market_flow_records = service.search_dataset(
+                dataset=dataset, symbol=None, market="JP", limit=100
+            )
+            records = [
+                record for record in market_flow_records
+                if record.symbol is None
+                and record.source == "jpx_official_investor_type_weekly"
+            ][:1]
         if not records:
             continue
         item = records[0]
