@@ -86,7 +86,23 @@ def parse_weekly_workbook(content: bytes, period_start: date, period_end: date) 
             grid = [[cell.value for cell in row] for row in sheet.iter_rows()]
             if not grid:
                 continue
-            max_header = min(20, len(grid))
+            candidate_data_rows = []
+            for index, row in enumerate(grid):
+                row_text = " ".join(_text(value) for value in row if _text(value))
+                has_market = any(
+                    any(alias in row_text for alias in aliases)
+                    for aliases in MARKET_ALIASES.values()
+                )
+                has_numbers = any(
+                    isinstance(value, (int, float)) and not isinstance(value, bool)
+                    for value in row
+                )
+                if has_market and has_numbers:
+                    candidate_data_rows.append(index)
+            if not candidate_data_rows:
+                continue
+            # 実データ行を先に特定し、その直前までを見出し領域とする。
+            max_header = min(candidate_data_rows[0], 20)
             # 結合セルの見出しを右方向へ補完し、列ごとの意味を復元する。
             expanded = []
             for row in grid[:max_header]:
