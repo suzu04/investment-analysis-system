@@ -94,9 +94,19 @@ class IntegratedDecisionEngine:
             )
 
         risks = [f"{r.department}: {risk}" for r in results for risk in r.risks]
-        if len(group_results) < 3:
+        present_groups = {group for group, _, _, _ in group_results}
+        missing_groups = sorted(self.REQUIRED_EVIDENCE_GROUPS - present_groups)
+        if len(present_groups) < 3:
             risks.append(
                 "独立したデータ領域が3未満です。同じ市場価格データを使う部門の結果は重複評価していません。"
+            )
+        if missing_groups:
+            risks.append(
+                "必須データ領域が不足しています: " + ", ".join(missing_groups)
+            )
+        if group_results:
+            risks.append(
+                "統合信頼度は部門別confidenceとデータ品質に基づくルールベース指標であり、正解確率を示すものではありません。"
             )
 
         # 品質・状態も、同一データ領域内の部門数で重複カウントしない。
