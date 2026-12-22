@@ -55,3 +55,63 @@ def test_backtesting_run_uses_saved_market_snapshot_and_never_places_orders():
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+def test_backtest_merges_older_snapshot_to_fill_history_and_uses_newer_overlap():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        db = TestingSession()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as client:
+            older_rows = [
+                {"date": f"2026-02-{day:02d}", "open": 100 + day, "high": 102 + day,
+                 "low": 99 + day, "close": 101 + day}
+                for day in range(1, 7)
+            ]
+            newer_rows = [
+                {"date": f"2026-02-{day:02d}", "open": 200 + day, "high": 202 + day,
+                 "low": 199 + day, "close": 201 + day}
+                for day in range(5, 9)
+            ]
+            first = client.post("/api/v1/data/market", json={
+                "symbol": "BT-MERGE", "market": "JP", "timeframe": "1d",
+                "source": "older", "quality": "high", "status": "available",
+                "data_as_of": "2026-02-06T00:00:00Z",
+                "fetched_at": "2026-02-06T01:00:00Z",
+                "payload": {"records": older_rows},
+            })
+            second = client.post("/api/v1/data/market", json={
+                "symbol": "BT-MERGE", "market": "JP", "timeframe": "1d",
+                "source": "newer", "quality": "high", "status": "available",
+                "data_as_of": "2026-02-08T00:00:00Z",
+                "fetched_at": "2026-02-08T01:00:00Z",
+                "payload": {"records": newer_rows},
+            })
+            assert first.status_code == 200, first.text
+            assert second.status_code == 200, second.text
+
+            response = client.post("/api/v1/backtesting/run", json={
+                "symbol": "BT-MERGE", "start": "2026-02-01", "end": "2026-02-08",
+                "short_window": 2, "long_window": 3, "initial_capital": 100000,
+                "commission_rate": 0, "slippage_rate": 0, "lot_size": 100,
+            })
+            assert response.status_code == 200, response.text
+            body = response.json()
+            assert body["data"]["records"] == 8
+            # 重複する5・6日は新しいsnapshotの価格を採用する。
+            assert body["equity_curve"][4]["close"] == 206
+            assert body["equity_curve"][5]["close"] == 207
+            assert any("snapshotを統合" in warning for warning in body["data"]["warnings"])
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
