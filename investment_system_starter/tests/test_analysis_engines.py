@@ -251,3 +251,30 @@ def test_integrator_does_not_treat_unrelated_department_as_required_evidence():
     ]
     result = engine.analyze(AnalysisRequest(symbol="TEST"))
     assert result.data_status == DataStatus.partial
+
+
+
+def test_integrator_flags_missing_required_domain_even_with_three_domains():
+    from investment_system.common.schemas import AnalysisResult
+
+    class FixedDepartment:
+        def __init__(self, name):
+            self.name = name
+
+        def analyze(self, request):
+            return AnalysisResult(
+                department=self.name, symbol=request.symbol,
+                signal=Signal.bullish, score=0.3, confidence=0.6,
+                summary="test", data_quality=DataQuality.high,
+                data_status=DataStatus.available,
+            )
+
+    engine = IntegratedDecisionEngine()
+    engine.departments = [
+        FixedDepartment("market"), FixedDepartment("macro"),
+        FixedDepartment("flows"),
+    ]
+    result = engine.analyze(AnalysisRequest(symbol="TEST"))
+    assert result.data_status == DataStatus.partial
+    assert any("fundamental_data" in flag for flag in result.risk_flags)
+    assert any("正解確率を示すものではありません" in flag for flag in result.risk_flags)
