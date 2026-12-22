@@ -17,6 +17,7 @@ from investment_system.backtesting.metrics import (
     total_return, annualized_return, annualized_volatility, sharpe_ratio, max_drawdown,
 )
 from investment_system.portfolio.allocator import capped_equal_weight
+from investment_system.portfolio.planner import build_execution_plan
 from investment_system.data.database import get_db
 from investment_system.data.models import (
     AnalysisRecord, MarketDataRecord, FundamentalDataRecord, MacroDataRecord, FlowDataRecord,
@@ -110,6 +111,45 @@ class AnalysisFromDatabaseRequest(BaseModel):
 class PortfolioAllocationRequest(BaseModel):
     symbols: list[str] = Field(min_length=1)
     max_weight: float = Field(default=0.10, gt=0, le=1)
+
+
+
+class PortfolioExecutionPlanRequest(BaseModel):
+    symbols: list[str] = Field(..., min_length=1, max_length=50)
+    portfolio_value: float = Field(..., gt=0)
+    max_weight: float = Field(default=0.10, gt=0, le=1)
+    lot_size: int = Field(default=100, gt=0)
+    holdings: dict[str, int] = Field(default_factory=dict)
+
+    @field_validator("symbols")
+    @classmethod
+    def normalize_plan_symbols(cls, values):
+        normalized = [value.strip().upper() for value in values if isinstance(value, str)]
+        if len(normalized) != len(values) or any(not value for value in normalized):
+            raise ValueError("symbolsに空欄または文字列以外の値は指定できません。")
+        if len(set(normalized)) != len(normalized):
+            raise ValueError("symbolsに重複した銘柄コードは指定できません。")
+        return normalized
+
+    @field_validator("holdings")
+    @classmethod
+    def normalize_plan_holdings(cls, values):
+        normalized = {}
+        for symbol, shares in values.items():
+            key = symbol.strip().upper() if isinstance(symbol, str) else ""
+            if not key or key in normalized:
+                raise ValueError("holdingsの銘柄コードが不正または重複しています。")
+            if isinstance(shares, bool) or not isinstance(shares, int) or shares < 0:
+                raise ValueError("保有株数は0以上の整数で指定してください。")
+            normalized[key] = shares
+        return normalized
+
+    @model_validator(mode="after")
+    def validate_holdings_symbols(self):
+        unknown = set(self.holdings) - set(self.symbols)
+        if unknown:
+            raise ValueError(f"holdingsにsymbols未指定の銘柄があります: {sorted(unknown)}")
+        return self
 
 
 class RiskAssessmentRequest(BaseModel):
@@ -450,6 +490,65 @@ def allocate_portfolio(request: PortfolioAllocationRequest):
         "method": "capped_equal_weight",
         "notice": "計算結果であり、投資推奨・注文指示ではありません。",
     }
+
+
+
+@router.post("/portfolio/execution-plan")
+def create_portfolio_execution_plan(
+    request: PortfolioExecutionPlanRequest,
+    db: Session = Depends(get_db),
+):
+    """DB上の最新統合分析と市場価格から、レビュー専用の売買計画を作成する。"""
+    service = DataService(db)
+    decisions = {}
+    prices = {}
+    data_quality = {}
+    for symbol in request.symbols:
+        analysis = (
+            db.query(AnalysisRecord)
+            .filter(AnalysisRecord.symbol == symbol, AnalysisRecord.department == "integrated")
+            .order_by(AnalysisRecord.created_at.desc(), AnalysisRecord.id.desc())
+            .first()
+        )
+        payload = analysis.payload if analysis and isinstance(analysis.payload, dict) else {}
+        decisions[symbol] = {
+            "signal": payload.get("signal", analysis.signal if analysis else "unavailable"),
+            "score": payload.get("score", analysis.score if analysis else 0.0),
+            "confidence": payload.get("confidence", analysis.confidence if analysis else 0.0),
+        }
+
+        snapshots = service.search_dataset("market", symbol=symbol, limit=1)
+        if not snapshots:
+            raise HTTPException(status_code=404, detail=f"市場データがありません: {symbol}")
+        snapshot = snapshots[0]
+        rows = snapshot.payload.get("records", []) if isinstance(snapshot.payload, dict) else []
+        valid_rows = [
+            row for row in rows
+            if isinstance(row, dict) and isinstance(row.get("close"), (int, float))
+            and not isinstance(row.get("close"), bool) and row.get("close") > 0
+        ]
+        if not valid_rows:
+            raise HTTPException(status_code=404, detail=f"有効な終値データがありません: {symbol}")
+        latest = max(valid_rows, key=lambda row: str(row.get("date", "")))
+        prices[symbol] = float(latest["close"])
+        data_quality[symbol] = {
+            "source": snapshot.source, "quality": snapshot.quality,
+            "status": snapshot.status, "data_as_of": snapshot.data_as_of,
+            "price_date": latest.get("date"),
+            "warnings": snapshot.warnings or [],
+        }
+
+    try:
+        plan = build_execution_plan(
+            decisions=decisions, prices=prices, holdings=request.holdings,
+            portfolio_value=request.portfolio_value, max_weight=request.max_weight,
+            lot_size=request.lot_size,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    plan["data_quality"] = data_quality
+    plan["analysis_source"] = "latest_integrated_analysis_record"
+    return plan
 
 
 @router.post("/backtesting/metrics")
