@@ -35,6 +35,18 @@ def test_dashboard_overview_exposes_data_health_and_integrated_decisions():
             ]},
             warnings=[],
         ))
+        # 2つ目のsnapshotには既存日付1件と新規日付1件を含める。
+        # Dashboardの観測件数はsnapshot内の延べ件数ではなく、重複除外後の3件になる。
+        db.add(MarketDataRecord(
+            symbol="7203.T", market="JP", timeframe="1d",
+            source="test-provider", quality="high", status="available",
+            data_as_of=datetime(2026, 12, 19, tzinfo=timezone.utc),
+            payload={"records": [
+                {"date": "2026-12-18", "close": 3000},
+                {"date": "2026-12-19", "close": 3010},
+            ]},
+            warnings=[],
+        ))
         db.add(AnalysisRecord(
             symbol="7203.T", department="integrated", signal="bullish",
             score=0.45, confidence=0.72,
@@ -51,9 +63,9 @@ def test_dashboard_overview_exposes_data_health_and_integrated_decisions():
             assert body["latest_data"]["market"]["status"] == "available"
             assert body["latest_data"]["market"]["freshness_max_age_days"] == 7
             assert body["latest_data"]["market"]["freshness_age_days"] is not None
-            assert body["dataset_snapshot_counts"]["market"] == 1
-            assert body["dataset_observation_counts"]["market"] == 2
-            assert body["dataset_record_counts"]["market"] == 2
+            assert body["dataset_snapshot_counts"]["market"] == 2
+            assert body["dataset_observation_counts"]["market"] == 3
+            assert body["dataset_record_counts"]["market"] == 3
             assert body["recent_integrated_decisions"][0]["signal"] == "bullish"
             assert body["connections"]["integrated_decision_to_portfolio_plan"] is True
             assert body["connections"]["portfolio_plan_to_order_execution"] is False
