@@ -1,6 +1,7 @@
 """共通DB基盤からバックテスト用の日足OHLCVを読み込む。"""
 from dataclasses import dataclass
 from datetime import date
+import math
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -19,44 +20,95 @@ class BacktestPriceData:
 
 
 class BacktestDataLoader:
-    """最新の市場データsnapshotを読み、指定期間の価格行を返す。"""
+    """保存済みsnapshotを統合し、期間内の検証可能な価格行を返す。"""
 
     def __init__(self, session: Session):
         self.service = DataService(session)
 
     def load(self, symbol: str, start: date, end: date) -> BacktestPriceData:
-        if not symbol or not symbol.strip():
+        if not isinstance(symbol, str) or not symbol.strip():
             raise ValueError("symbol is required")
         if start > end:
             raise ValueError("start must be on or before end")
-        snapshots = self.service.search_dataset("market", symbol=symbol.strip(), limit=1000)
+        snapshots = self.service.search_dataset(
+            "market", symbol=symbol.strip(), limit=1000
+        )
         if not snapshots:
             raise LookupError(f"market data not found: {symbol}")
-        snapshot = snapshots[0]
-        payload = snapshot.payload if isinstance(snapshot.payload, dict) else {}
-        source_rows = payload.get("records", [])
-        if not isinstance(source_rows, list):
-            raise ValueError("market snapshot records must be a list")
-        selected = []
-        for row in source_rows:
-            if not isinstance(row, dict) or "date" not in row:
+
+        # Repositoryは最新snapshot順で返す。各日付は最初に見つかった
+        # （取得日時が最も新しい）行を採用し、古いsnapshotから履歴を補完。
+        by_date: dict[date, dict[str, Any]] = {}
+        invalid_count = 0
+        duplicate_count = 0
+        for snapshot in snapshots:
+            payload = snapshot.payload if isinstance(snapshot.payload, dict) else {}
+            source_rows = payload.get("records", [])
+            if not isinstance(source_rows, list):
+                invalid_count += 1
                 continue
-            try:
-                day = date.fromisoformat(str(row["date"])[:10])
-                if start <= day <= end:
+            for row in source_rows:
+                if not isinstance(row, dict) or "date" not in row:
+                    invalid_count += 1
+                    continue
+                try:
+                    day = date.fromisoformat(str(row["date"])[:10])
+                    if not start <= day <= end:
+                        continue
                     normalized = dict(row)
                     normalized["date"] = day.isoformat()
                     for key in ("open", "close"):
-                        normalized[key] = float(normalized[key])
-                    selected.append(normalized)
-            except (KeyError, TypeError, ValueError, OverflowError):
-                continue
-        selected.sort(key=lambda row: row["date"])
+                        value = normalized.get(key)
+                        if isinstance(value, bool):
+                            raise ValueError(f"{key} is boolean")
+                        value = float(value)
+                        if not math.isfinite(value) or value <= 0:
+                            raise ValueError(f"{key} must be positive and finite")
+                        normalized[key] = value
+                    for key in ("high", "low"):
+                        if normalized.get(key) is not None:
+                            value = float(normalized[key])
+                            if not math.isfinite(value) or value <= 0:
+                                raise ValueError(f"{key} must be positive and finite")
+                            normalized[key] = value
+                except (KeyError, TypeError, ValueError, OverflowError):
+                    invalid_count += 1
+                    continue
+                if day in by_date:
+                    duplicate_count += 1
+                    continue
+                by_date[day] = normalized
+
+        selected = [by_date[day] for day in sorted(by_date)]
         if not selected:
-            raise LookupError(f"no market records in requested range: {symbol}")
+            raise LookupError(f"no valid market records in requested range: {symbol}")
+
+        warnings = list(snapshots[0].warnings or [])
+        if len(snapshots) > 1:
+            warnings.append(
+                f"履歴の連続性を補うため{len(snapshots)}件の市場snapshotを統合しました。"
+            )
+        if invalid_count:
+            warnings.append(f"不正な価格行{invalid_count}件を除外しました。")
+        if duplicate_count:
+            warnings.append(
+                f"複数snapshot間の日付重複{duplicate_count}件は最新取得snapshotを優先しました。"
+            )
+        if selected[0]["date"] > start.isoformat():
+            warnings.append(
+                f"要求開始日{start.isoformat()}より前の価格履歴がなく、"
+                f"{selected[0]['date']}から検証します。"
+            )
+        if selected[-1]["date"] < end.isoformat():
+            warnings.append(
+                f"要求終了日{end.isoformat()}までの価格履歴がなく、"
+                f"{selected[-1]['date']}までを検証します。"
+            )
+
+        latest_snapshot = snapshots[0]
         return BacktestPriceData(
-            symbol=symbol.strip(), records=selected, source=snapshot.source,
-            quality=snapshot.quality, status=snapshot.status,
-            warnings=list(snapshot.warnings or []),
-            data_as_of=snapshot.data_as_of.date() if snapshot.data_as_of else None,
+            symbol=symbol.strip(), records=selected, source=latest_snapshot.source,
+            quality=latest_snapshot.quality, status=latest_snapshot.status,
+            warnings=warnings,
+            data_as_of=latest_snapshot.data_as_of.date() if latest_snapshot.data_as_of else None,
         )
