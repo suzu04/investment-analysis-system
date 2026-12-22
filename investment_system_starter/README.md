@@ -57,7 +57,8 @@ Colab上で外部からAPIへアクセスするには、別途Colabのポート�
 | POST | `/api/v1/analysis/run-from-db` | DBの最新データを読み込み分析・履歴保存 |
 | POST | `/api/v1/risk/assess` | リスク評価 |
 | POST | `/api/v1/portfolio/allocate` | 上限付き均等配分 |
-| POST | `/api/v1/portfolio/execution-plan` | 最新統合分析と市場価格に基づくレビュー用売買計画 |\n| POST | `/api/v1/portfolio/risk` | 保有銘柄の共通取引日リターンによる実現ポートフォリオリスク |
+| POST | `/api/v1/portfolio/execution-plan` | 最新統合分析と市場価格に基づくレビュー用売買計画 |
+| POST | `/api/v1/portfolio/risk` | 保有銘柄の共通取引日リターンによる実現ポートフォリオリスク |
 | POST | `/api/v1/backtesting/metrics` | リターン・ボラティリティ・Sharpe・最大DD |
 | POST | `/api/v1/backtesting/run` | 共通DBの複数snapshotを統合した市場データによる売買シミュレーション |
 | GET | `/dashboard` | ブラウザで開くWebダッシュボード |
