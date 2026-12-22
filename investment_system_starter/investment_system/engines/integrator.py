@@ -22,6 +22,7 @@ class IntegratedDecisionEngine:
         "flows": "flow_data",
         "fundamental": "fundamental_data",
     }
+    REQUIRED_EVIDENCE_GROUPS = frozenset(EVIDENCE_GROUPS.values())
 
     def __init__(self):
         self.departments = [
@@ -120,7 +121,7 @@ class IntegratedDecisionEngine:
             DataStatus.stale
             if group_status and all(s == DataStatus.stale for s in group_status)
             else DataStatus.partial
-            if len(group_results) < len(self.EVIDENCE_GROUPS)
+            if len({group for group, _, _, _ in group_results}) < len(self.REQUIRED_EVIDENCE_GROUPS)
             or any(s != DataStatus.available for s in group_status)
             else DataStatus.available if group_status else DataStatus.unavailable
         )
