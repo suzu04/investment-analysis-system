@@ -155,7 +155,10 @@ class PortfolioExecutionPlanRequest(BaseModel):
 class RiskAssessmentRequest(BaseModel):
     symbol: str
     proposed_weight: float
+    # 個別銘柄の年率ボラティリティ
     annualized_volatility: float | None = None
+    # ポートフォリオ全体の年率ボラティリティ
+    portfolio_annualized_volatility: float | None = None
     portfolio_weight: float | None = None
     liquidity_value: float | None = None
 
