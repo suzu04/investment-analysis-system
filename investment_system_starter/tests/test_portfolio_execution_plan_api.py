@@ -93,3 +93,101 @@ def test_execution_plan_requires_integrated_analysis_history():
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+def test_portfolio_plan_rejects_analysis_and_market_snapshot_date_mismatch():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    testing_session = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        db = testing_session()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as client:
+            saved = client.post("/api/v1/data/market", json={
+                "symbol": "STALE-DECISION", "market": "JP", "timeframe": "1d",
+                "source": "test-provider", "quality": "high", "status": "available",
+                "data_as_of": "2026-01-02T00:00:00Z",
+                "payload": {"records": [
+                    {"date": "2026-01-02", "open": 100, "high": 101, "low": 99, "close": 100},
+                ]},
+            })
+            assert saved.status_code == 200, saved.text
+
+            db = testing_session()
+            db.add(AnalysisRecord(
+                symbol="STALE-DECISION", department="integrated", signal="bullish",
+                score=0.8, confidence=0.9,
+                payload={
+                    "signal": "bullish", "score": 0.8, "confidence": 0.9,
+                    "department_results": [{
+                        "department": "market",
+                        "data_as_of": "2026-01-01T00:00:00+00:00",
+                    }],
+                },
+            ))
+            db.commit()
+            db.close()
+
+            response = client.post("/api/v1/portfolio/execution-plan", json={
+                "symbols": ["STALE-DECISION"], "portfolio_value": 100_000,
+                "holdings": {},
+            })
+            assert response.status_code == 409
+            assert "基準日が一致しません" in response.json()["detail"]
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_portfolio_plan_rejects_stale_market_snapshot():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    testing_session = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        db = testing_session()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as client:
+            saved = client.post("/api/v1/data/market", json={
+                "symbol": "STALE-MARKET", "market": "JP", "timeframe": "1d",
+                "source": "test-provider", "quality": "high", "status": "stale",
+                "data_as_of": "2026-01-02T00:00:00Z",
+                "payload": {"records": [
+                    {"date": "2026-01-02", "open": 100, "high": 101, "low": 99, "close": 100},
+                ]},
+            })
+            assert saved.status_code == 200, saved.text
+
+            db = testing_session()
+            db.add(AnalysisRecord(
+                symbol="STALE-MARKET", department="integrated", signal="bullish",
+                score=0.8, confidence=0.9,
+                payload={"signal": "bullish", "score": 0.8, "confidence": 0.9},
+            ))
+            db.commit()
+            db.close()
+
+            response = client.post("/api/v1/portfolio/execution-plan", json={
+                "symbols": ["STALE-MARKET"], "portfolio_value": 100_000,
+                "holdings": {},
+            })
+            assert response.status_code == 409
+            assert "市場データの状態" in response.json()["detail"]
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
