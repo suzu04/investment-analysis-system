@@ -278,3 +278,37 @@ def test_integrator_flags_missing_required_domain_even_with_three_domains():
     assert result.data_status == DataStatus.partial
     assert any("fundamental_data" in flag for flag in result.risk_flags)
     assert any("正解確率を示すものではありません" in flag for flag in result.risk_flags)
+
+
+
+def test_integrator_excludes_unclassified_department_from_score_and_confidence():
+    from investment_system.common.schemas import AnalysisResult
+
+    class FixedDepartment:
+        def __init__(self, name, score):
+            self.name = name
+            self.score = score
+
+        def analyze(self, request):
+            return AnalysisResult(
+                department=self.name, symbol=request.symbol,
+                signal=Signal.bullish, score=self.score, confidence=0.8,
+                summary="test", data_quality=DataQuality.high,
+                data_status=DataStatus.available,
+            )
+
+    engine = IntegratedDecisionEngine()
+    engine.departments = [
+        FixedDepartment("market", 0.4),
+        FixedDepartment("macro", 0.4),
+        FixedDepartment("flows", 0.4),
+        FixedDepartment("fundamental", 0.4),
+        FixedDepartment("unregistered_sentiment", -1.0),
+    ]
+    baseline = engine.analyze(AnalysisRequest(symbol="TEST"))
+    engine.departments = engine.departments[:4]
+    without_unregistered = engine.analyze(AnalysisRequest(symbol="TEST"))
+
+    assert baseline.score == without_unregistered.score
+    assert baseline.confidence == without_unregistered.confidence
+    assert any("unregistered_sentiment" in flag for flag in baseline.risk_flags)
