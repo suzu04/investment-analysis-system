@@ -15,6 +15,7 @@ class BacktestPriceData:
     source: str
     quality: str
     status: str
+    latest_status: str
     warnings: list[str]
     data_as_of: date | None
 
@@ -126,6 +127,7 @@ class BacktestDataLoader:
         return BacktestPriceData(
             symbol=symbol.strip(), records=selected, source=latest_snapshot.source,
             quality=quality, status=status,
+            latest_status=latest_snapshot.status,
             warnings=warnings,
             data_as_of=latest_snapshot.data_as_of.date() if latest_snapshot.data_as_of else None,
         )
