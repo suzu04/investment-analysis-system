@@ -239,3 +239,49 @@ def test_portfolio_risk_api_calculates_realized_volatility_from_shared_database(
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+def test_portfolio_risk_uses_one_common_valuation_date_for_all_holdings():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    testing_session = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        db = testing_session()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as client:
+            for symbol, last_day, multiplier in [("RISK-A", 25, 1), ("RISK-B", 24, 2)]:
+                records = []
+                for day in range(1, last_day + 1):
+                    close = (100 + day + (day % 3)) * multiplier
+                    records.append({
+                        "date": f"2026-01-{day:02d}", "open": close,
+                        "high": close + 1, "low": close - 1, "close": close,
+                    })
+                saved = client.post("/api/v1/data/market", json={
+                    "symbol": symbol, "market": "JP", "timeframe": "1d",
+                    "source": "test-provider", "quality": "high", "status": "available",
+                    "data_as_of": f"2026-01-{last_day:02d}T00:00:00Z",
+                    "payload": {"records": records},
+                })
+                assert saved.status_code == 200, saved.text
+
+            response = client.post("/api/v1/portfolio/risk", json={
+                "symbols": ["RISK-A", "RISK-B"], "portfolio_value": 100_000,
+                "holdings": {"RISK-A": 100, "RISK-B": 100},
+            })
+            assert response.status_code == 200, response.text
+            body = response.json()
+            assert body["valuation_date"] == "2026-01-24"
+            assert body["data_quality"]["RISK-A"]["price_date"] == "2026-01-24"
+            assert body["data_quality"]["RISK-B"]["price_date"] == "2026-01-24"
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
