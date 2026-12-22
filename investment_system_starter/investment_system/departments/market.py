@@ -44,9 +44,8 @@ class MarketAnalysis(AnalysisDepartment):
         volatility = float(returns.tail(20).std(ddof=0) * np.sqrt(252)) if len(returns) >= 2 else 0.0
         score = float(np.clip(momentum20 * 5, -1, 1))
         if "volume" in frame:
-            volume = frame["volume"]
-            volume = np.asarray(volume)
-            volume = volume.astype(float, copy=False)
+            volume = frame["volume"].apply(lambda value: np.nan if value is None else value)
+            volume = np.asarray(__import__("pandas").to_numeric(volume, errors="coerce"), dtype=float)
             valid_volume = volume[np.isfinite(volume) & (volume >= 0)]
             volume_ratio = float(np.mean(valid_volume[-5:]) / np.mean(valid_volume[-20:])) if len(valid_volume) >= 20 and np.mean(valid_volume[-20:]) else None
         else:
