@@ -68,14 +68,6 @@ def calculate_portfolio_risk(
     if not np.isfinite(matrix).all():
         raise ValueError("returns contain non-finite values")
 
-    symbols = list(clean_weights)
-    matrix = np.asarray(
-        [[return_maps[symbol][day] for symbol in symbols] for day in common_dates],
-        dtype=float,
-    )
-    if not np.isfinite(matrix).all():
-        raise ValueError("returns contain non-finite values")
-
     covariance = np.cov(matrix, rowvar=False, ddof=1)
     if len(symbols) == 1:
         covariance = np.asarray([[float(covariance)]])
