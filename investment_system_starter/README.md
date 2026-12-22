@@ -11,7 +11,7 @@ Colabで開発・検証するためのモジュール型投資分析システム
 - `investment_system/data/`: SQLAlchemy DB・Repository・Service・外部データプロバイダー
 - `investment_system/departments/`: market / macro / flows / technical / fundamental / quant
 - `investment_system/engines/`: 統合判断・リスク評価
-- `investment_system/portfolio/`: 資金配分
+- `investment_system/portfolio/`: 資金配分・統合分析連動の実行計画
 - `investment_system/backtesting/`: リターン・リスク指標
 - `tests/`: 自動テスト
 - `.github/workflows/tests.yml`: GitHub Actions CI
@@ -52,6 +52,7 @@ Colab上で外部からAPIへアクセスするには、別途Colabのポート�
 | POST | `/api/v1/analysis/run-from-db` | DBの最新データを読み込み分析・履歴保存 |
 | POST | `/api/v1/risk/assess` | リスク評価 |
 | POST | `/api/v1/portfolio/allocate` | 上限付き均等配分 |
+| POST | `/api/v1/portfolio/execution-plan` | 最新統合分析と市場価格に基づくレビュー用売買計画 |
 | POST | `/api/v1/backtesting/metrics` | リターン・ボラティリティ・Sharpe・最大DD |
 | GET | `/api/v1/dashboard/overview` | DB蓄積件数・稼働概要 |
 
