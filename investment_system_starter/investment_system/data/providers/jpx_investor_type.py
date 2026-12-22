@@ -146,6 +146,12 @@ def parse_weekly_workbook(content: bytes, period_start: date, period_end: date) 
                 continue
 
             active_metric = None
+            for header_row in grid[:max_header]:
+                header_text = " ".join(_text(value) for value in header_row if _text(value))
+                header_has_value = any(token in header_text for token in ("金額", "Value"))
+                header_has_shares = any(token in header_text for token in ("株数", "Shares"))
+                if header_has_value != header_has_shares:
+                    active_metric = "value" if header_has_value else "shares"
             for row_index, row in enumerate(grid[max_header:], start=max_header):
                 row_text = " ".join(_text(v) for v in row if _text(v))
                 has_value_label = any(token in row_text for token in ("金額", "Value"))
