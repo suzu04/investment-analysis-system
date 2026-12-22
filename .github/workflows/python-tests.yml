@@ -1,0 +1,28 @@
+name: Python tests
+
+on:
+  push:
+    branches: ["build/risk-backtesting-v1"]
+  pull_request:
+    branches: ["feature/analysis-engine-v1"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: investment_system_starter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: investment_system_starter/pyproject.toml
+      - name: Install project and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+          pip install pytest httpx
+      - name: Run test suite
+        run: pytest -q

@@ -1,0 +1,57 @@
+from datetime import date
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.main import app
+from investment_system.data.database import Base, get_db
+
+
+def test_backtesting_run_uses_saved_market_snapshot_and_never_places_orders():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        db = TestingSession()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as client:
+            closes = [100, 99, 98, 97, 98, 99, 100, 101, 102, 101, 100, 99]
+            records = []
+            for i, close in enumerate(closes, start=1):
+                records.append({
+                    "date": f"2026-01-{i:02d}", "open": close,
+                    "high": close + 1, "low": close - 1, "close": close,
+                    "adjusted_close": close, "volume": 10000,
+                })
+            saved = client.post("/api/v1/data/market", json={
+                "symbol": "BTTEST", "market": "JP", "timeframe": "1d",
+                "source": "test-provider", "quality": "high", "status": "available",
+                "data_as_of": "2026-01-12T00:00:00Z", "payload": {"records": records},
+            })
+            assert saved.status_code == 200, saved.text
+
+            response = client.post("/api/v1/backtesting/run", json={
+                "symbol": "BTTEST", "start": "2026-01-01", "end": "2026-01-12",
+                "short_window": 2, "long_window": 3,
+                "initial_capital": 100000, "commission_rate": 0,
+                "slippage_rate": 0, "lot_size": 100,
+            })
+            assert response.status_code == 200, response.text
+            body = response.json()
+            assert body["symbol"] == "BTTEST"
+            assert body["data"]["records"] == 12
+            assert body["metrics"]["final_equity"] > 0
+            assert len(body["equity_curve"]) == 12
+            assert body["automatic_order_execution"] is False
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
