@@ -127,3 +127,8 @@ def test_parameter_comparison_labels_in_sample_ranking_and_validates_sets():
         compare_parameters(rows, parameter_sets=[(2, 3), (2, 3)])
     with pytest.raises(ValueError):
         compare_parameters(rows, parameter_sets=[(True, 3)])
+
+
+def test_simulator_rejects_non_dictionary_records():
+    with pytest.raises(ValueError, match="dictionary"):
+        run_backtest([None], [])
