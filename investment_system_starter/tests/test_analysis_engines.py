@@ -225,3 +225,29 @@ def test_integrator_marks_status_available_when_all_independent_domains_exist():
     ]
     incomplete = engine.analyze(AnalysisRequest(symbol="TEST"))
     assert incomplete.data_status == DataStatus.partial
+
+
+
+def test_integrator_does_not_treat_unrelated_department_as_required_evidence():
+    from investment_system.common.schemas import AnalysisResult
+
+    class FixedDepartment:
+        def __init__(self, name):
+            self.name = name
+
+        def analyze(self, request):
+            return AnalysisResult(
+                department=self.name, symbol=request.symbol,
+                signal=Signal.bullish, score=0.3, confidence=0.6,
+                summary="test", data_quality=DataQuality.high,
+                data_status=DataStatus.available,
+            )
+
+    engine = IntegratedDecisionEngine()
+    # 新しい部門が増えても、必須の財務データ領域を代替した扱いにはしない。
+    engine.departments = [
+        FixedDepartment("market"), FixedDepartment("macro"),
+        FixedDepartment("flows"), FixedDepartment("sentiment"),
+    ]
+    result = engine.analyze(AnalysisRequest(symbol="TEST"))
+    assert result.data_status == DataStatus.partial
