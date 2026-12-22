@@ -26,7 +26,9 @@ def run_backtest(records: list[dict], signals: list[dict],
     if not isinstance(records, list) or not isinstance(signals, list):
         raise ValueError("records and signals must be lists")
 
-    rows = sorted((dict(r) for r in records), key=lambda r: str(r.get("date", "")))
+    if any(not isinstance(record, dict) for record in records):
+        raise ValueError("each record must be a dictionary")
+    rows = sorted((dict(record) for record in records), key=lambda row: str(row.get("date", "")))
     if any(not {"date", "open", "close"}.issubset(r) for r in rows):
         raise ValueError("each record must contain date, open and close")
     dates = [str(r["date"]) for r in rows]
