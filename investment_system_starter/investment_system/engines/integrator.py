@@ -122,7 +122,9 @@ class IntegratedDecisionEngine:
         elif all(s == DataStatus.stale for s in group_status):
             overall_status = DataStatus.stale
         elif (
-            len({group for group, _, _, _ in group_results}) < len(self.REQUIRED_EVIDENCE_GROUPS)
+            not self.REQUIRED_EVIDENCE_GROUPS.issubset(
+                {group for group, _, _, _ in group_results}
+            )
             or any(s != DataStatus.available for s in group_status)
         ):
             overall_status = DataStatus.partial
