@@ -38,3 +38,28 @@ def test_portfolio_risk_rejects_insufficient_common_history():
 def test_portfolio_risk_rejects_invalid_weights(weights):
     with pytest.raises(ValueError):
         calculate_portfolio_risk({"AAA": _prices("AAA", list(range(100, 125)))}, weights)
+
+
+def test_portfolio_risk_uses_identical_price_intervals_when_a_symbol_has_missing_dates():
+    aaa = [
+        {"date": "2026-01-01", "close": 100},
+        {"date": "2026-01-02", "close": 110},
+        {"date": "2026-01-04", "close": 121},
+        {"date": "2026-01-05", "close": 110},
+    ]
+    bbb = [
+        {"date": "2026-01-01", "close": 100},
+        {"date": "2026-01-02", "close": 90},
+        {"date": "2026-01-03", "close": 95},
+        {"date": "2026-01-04", "close": 100},
+        {"date": "2026-01-05", "close": 105},
+    ]
+    result = calculate_portfolio_risk(
+        {"AAA": aaa, "BBB": bbb},
+        {"AAA": 0.5, "BBB": 0.5},
+        min_observations=3,
+    )
+    # 共通価格日は1/1, 1/2, 1/4, 1/5。3つの同一期間リターンのみを使う。
+    assert result["observations"] == 3
+    assert result["start_date"] == "2026-01-02"
+    assert result["end_date"] == "2026-01-05"
