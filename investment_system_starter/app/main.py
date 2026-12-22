@@ -1,4 +1,7 @@
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.responses import FileResponse, RedirectResponse
 
 from app.routes import router
 from investment_system.data.database import init_db
@@ -19,6 +22,22 @@ app.include_router(
 @app.on_event("startup")
 def startup():
     init_db()
+
+
+DASHBOARD_FILE = (
+    Path(__file__).resolve().parents[1]
+    / "investment_system" / "dashboard" / "templates" / "index.html"
+)
+
+
+@app.get("/", include_in_schema=False)
+def dashboard_home():
+    return RedirectResponse(url="/dashboard")
+
+
+@app.get("/dashboard", include_in_schema=False)
+def dashboard_page():
+    return FileResponse(DASHBOARD_FILE, media_type="text/html")
 
 
 @app.get("/health")

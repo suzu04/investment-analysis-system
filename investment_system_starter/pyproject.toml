@@ -22,3 +22,6 @@ include = ["investment_system*"]
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+investment_system = ["dashboard/templates/*.html"]
