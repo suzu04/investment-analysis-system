@@ -30,6 +30,15 @@ class FlowAnalysis(AnalysisDepartment):
                 limitations=["flowsデータセットに純資金フロー、投資主体別純売買等を登録してください。"],
             )
 
+        # 通常フロー・JPXフローの双方で共通して使う出力領域を初期化する。
+        metrics = {}
+        evidence = []
+        scores = []
+        record = next(
+            (item for item in snapshot.records if isinstance(item, dict)),
+            {},
+        )
+
         # JPXは市場全体統計。Excelの市場区分や掲載単位に揺れがあっても
         # 4レコード全体を確認し、金額データを優先、なければ株数データを使う。
         is_jpx_source = snapshot.source == "jpx_official_investor_type_weekly"
