@@ -546,7 +546,7 @@ def calculate_saved_portfolio_risk(
             if shares <= 0:
                 continue
             price_data = loader.load(symbol, date.min, date.max)
-            freshness = evaluate_freshness("market", price_data.data_as_of, price_data.status)
+            freshness = evaluate_freshness("market", price_data.data_as_of, price_data.latest_status)
             if freshness["status"] in ("stale", "unavailable"):
                 raise HTTPException(
                     status_code=409,
@@ -565,7 +565,7 @@ def calculate_saved_portfolio_risk(
                 risk_warnings.append(freshness["warning"])
             price_metadata[symbol] = {
                 "shares": shares, "source": price_data.source, "quality": price_data.quality,
-                "status": freshness["status"], "data_as_of": price_data.data_as_of,
+                "status": freshness["status"], "historical_status": price_data.status,\n                "latest_snapshot_status": price_data.latest_status, "data_as_of": price_data.data_as_of,
                 "freshness_age_days": freshness["age_days"],
                 "warnings": risk_warnings,
             }
