@@ -621,7 +621,20 @@ def dashboard_overview(db: Session = Depends(get_db)):
         "market": MarketDataRecord, "fundamental": FundamentalDataRecord,
         "macro": MacroDataRecord, "flows": FlowDataRecord,
     }
-    counts = {name: db.query(model).count() for name, model in datasets.items()}
+    snapshot_counts = {name: db.query(model).count() for name, model in datasets.items()}
+    # 1行のDBスナップショットに複数日分の観測値が格納されるため、
+    # 保存スナップショット数とpayload.records内の観測件数を分けて集計する。
+    observation_counts = {}
+    for name, model in datasets.items():
+        total = 0
+        for record in db.query(model).all():
+            payload = record.payload if isinstance(record.payload, dict) else {}
+            records = payload.get("records")
+            if isinstance(records, list):
+                total += len(records)
+            elif payload:
+                total += 1
+        observation_counts[name] = total
     latest_data = {}
     for name, model in datasets.items():
         record = (
@@ -650,7 +663,10 @@ def dashboard_overview(db: Session = Depends(get_db)):
     return {
         "service": "investment-analysis-system",
         "modules": get_modules()["modules"],
-        "dataset_record_counts": counts,
+        # 互換用dataset_record_countsは実際の観測レコード数を返す。
+        "dataset_record_counts": observation_counts,
+        "dataset_snapshot_counts": snapshot_counts,
+        "dataset_observation_counts": observation_counts,
         "latest_data": latest_data,
         "analysis_record_count": db.query(AnalysisRecord).count(),
         "recent_integrated_decisions": recent_decisions,
