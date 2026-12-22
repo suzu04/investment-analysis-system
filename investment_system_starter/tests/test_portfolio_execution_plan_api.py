@@ -191,3 +191,51 @@ def test_portfolio_plan_rejects_stale_market_snapshot():
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+def test_portfolio_risk_api_calculates_realized_volatility_from_shared_database():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    testing_session = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        db = testing_session()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as client:
+            records = []
+            prices = [100, 101, 100, 102, 101, 103, 102, 104, 103, 105,
+                      104, 106, 105, 107, 106, 108, 107, 109, 108, 110,
+                      109, 111, 110, 112, 111]
+            for index, close in enumerate(prices, start=1):
+                records.append({
+                    "date": f"2026-01-{index:02d}", "open": close,
+                    "high": close + 1, "low": close - 1, "close": close,
+                })
+            saved = client.post("/api/v1/data/market", json={
+                "symbol": "RISK-API", "market": "JP", "timeframe": "1d",
+                "source": "test-provider", "quality": "high", "status": "available",
+                "data_as_of": "2026-01-25T00:00:00Z",
+                "payload": {"records": records},
+            })
+            assert saved.status_code == 200, saved.text
+
+            response = client.post("/api/v1/portfolio/risk", json={
+                "symbols": ["RISK-API"], "portfolio_value": 100_000,
+                "holdings": {"RISK-API": 100},
+            })
+            assert response.status_code == 200, response.text
+            body = response.json()
+            assert body["portfolio_annualized_volatility"] > 0
+            assert body["observations"] == 24
+            assert body["cash_weight"] == 1 - body["invested_weight"]
+            assert body["automatic_order_execution"] is False
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
