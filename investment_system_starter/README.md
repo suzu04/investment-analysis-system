@@ -14,14 +14,17 @@ Colabで開発・検証するためのモジュール型投資分析システム
 - `investment_system/portfolio/`: 資金配分・統合分析連動の実行計画
 - `investment_system/backtesting/`: リターン・リスク指標
 - `tests/`: 自動テスト
-- `.github/workflows/tests.yml`: GitHub Actions CI
+- `../colab/Investment_System_Validation.ipynb`: Colab一括検証Notebook
+- `.github/workflows/python-tests.yml`: GitHub Actions CI
 
 ## Colabでセットアップ
 
-GitHubの開発ブランチから取得する場合:
+最短手順はリポジトリの `colab/Investment_System_Validation.ipynb` をColabで開き、検証セルを実行する方法です。このNotebookは専用フォルダ・専用SQLite DBを使用し、既存の作業フォルダとDBを変更しません。
+
+手動でセットアップする場合、GitHubの検証ブランチから取得します:
 
 ```python
-!git clone -b feature/analysis-engine-v1 https://github.com/suzu04/investment-analysis-system.git
+!git clone -b build/risk-backtesting-v1 https://github.com/suzu04/investment-analysis-system.git
 %cd /content/investment-analysis-system/investment_system_starter
 !pip install -r requirements.txt
 !pip install -e .
@@ -54,7 +57,8 @@ Colab上で外部からAPIへアクセスするには、別途Colabのポート�
 | POST | `/api/v1/portfolio/allocate` | 上限付き均等配分 |
 | POST | `/api/v1/portfolio/execution-plan` | 最新統合分析と市場価格に基づくレビュー用売買計画 |
 | POST | `/api/v1/backtesting/metrics` | リターン・ボラティリティ・Sharpe・最大DD |
-| GET | `/api/v1/dashboard/overview` | DB蓄積件数・稼働概要 |
+| POST | `/api/v1/backtesting/run` | 共通DBの市場データを使った売買シミュレーション |
+| GET | `/api/v1/dashboard/overview` | データ品質・最新統合判断・接続状態を含む概要 |
 
 ### 日足株価の取得
 
@@ -116,7 +120,7 @@ Colab上で外部からAPIへアクセスするには、別途Colabのポート�
 pytest -q
 ```
 
-GitHub Actionsは開発ブランチへのpushとmain向けpull requestでテストを実行します。
+GitHub Actionsは `build/risk-backtesting-v1` へのpushと `feature/analysis-engine-v1` 向けpull requestでテストを実行します。
 
 ## 運用上の注意
 
