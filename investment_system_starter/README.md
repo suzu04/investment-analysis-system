@@ -31,6 +31,8 @@ Colabで開発・検証するためのモジュール型投資分析システム
 !pytest -q
 ```
 
+FastAPI起動後、ブラウザで `http://localhost:8000/dashboard` を開くとWebダッシュボードを表示します。トップページ `/` からも移動できます。
+
 FastAPI起動:
 
 ```python
@@ -58,6 +60,7 @@ Colab上で外部からAPIへアクセスするには、別途Colabのポート�
 | POST | `/api/v1/portfolio/execution-plan` | 最新統合分析と市場価格に基づくレビュー用売買計画 |
 | POST | `/api/v1/backtesting/metrics` | リターン・ボラティリティ・Sharpe・最大DD |
 | POST | `/api/v1/backtesting/run` | 共通DBの市場データを使った売買シミュレーション |
+| GET | `/dashboard` | ブラウザで開くWebダッシュボード |
 | GET | `/api/v1/dashboard/overview` | データ品質・最新統合判断・接続状態を含む概要 |
 
 ### 日足株価の取得
@@ -121,6 +124,10 @@ pytest -q
 ```
 
 GitHub Actionsは `build/risk-backtesting-v1` へのpushと `feature/analysis-engine-v1` 向けpull requestでテストを実行します。
+
+## 操作マニュアル
+
+詳しいColabセットアップ、画面の見方、データ取得、分析・リスク評価・ポートフォリオ計画・バックテストの実行手順は [`docs/操作マニュアル.md`](../docs/操作マニュアル.md) を参照してください。
 
 ## 運用上の注意
 
