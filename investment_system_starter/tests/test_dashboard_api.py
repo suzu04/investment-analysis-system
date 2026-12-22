@@ -29,7 +29,10 @@ def test_dashboard_overview_exposes_data_health_and_integrated_decisions():
             symbol="7203.T", market="JP", timeframe="1d",
             source="test-provider", quality="high", status="available",
             data_as_of=datetime(2026, 12, 18, tzinfo=timezone.utc),
-            payload={"records": [{"date": "2026-12-18", "close": 3000}]},
+            payload={"records": [
+                {"date": "2026-12-17", "close": 2990},
+                {"date": "2026-12-18", "close": 3000},
+            ]},
             warnings=[],
         ))
         db.add(AnalysisRecord(
@@ -45,6 +48,9 @@ def test_dashboard_overview_exposes_data_health_and_integrated_decisions():
             assert response.status_code == 200, response.text
             body = response.json()
             assert body["latest_data"]["market"]["symbol"] == "7203.T"
+            assert body["dataset_snapshot_counts"]["market"] == 1
+            assert body["dataset_observation_counts"]["market"] == 2
+            assert body["dataset_record_counts"]["market"] == 2
             assert body["recent_integrated_decisions"][0]["signal"] == "bullish"
             assert body["connections"]["integrated_decision_to_portfolio_plan"] is True
             assert body["connections"]["portfolio_plan_to_order_execution"] is False
