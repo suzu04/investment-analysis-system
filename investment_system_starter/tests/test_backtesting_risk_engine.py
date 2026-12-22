@@ -52,3 +52,33 @@ def test_risk_engine_separates_asset_and_portfolio_volatility_limits():
     )
     assert not portfolio_over.approved_for_review
     assert any("ポートフォリオ全体" in flag for flag in portfolio_over.flags)
+
+
+@pytest.mark.parametrize("bad_close", [float("nan"), float("inf"), 0, -1, True, "100"])
+def test_strategy_rejects_invalid_close_values(bad_close):
+    rows = [
+        {"date": "2026-01-01", "close": 100},
+        {"date": "2026-01-02", "close": bad_close},
+    ]
+    with pytest.raises(ValueError):
+        generate_signals(rows, 1, 2)
+
+
+@pytest.mark.parametrize("bad_value", [float("nan"), float("inf"), True, "100", 0, -1])
+def test_simulator_rejects_invalid_initial_capital(bad_value):
+    rows = [{"date": "2026-01-01", "open": 100, "close": 100}]
+    with pytest.raises(ValueError):
+        run_backtest(rows, [], initial_capital=bad_value)
+
+
+@pytest.mark.parametrize("bad_value", [float("nan"), float("inf"), True, "0.01", -0.1, 1])
+def test_simulator_rejects_invalid_cost_rates(bad_value):
+    rows = [{"date": "2026-01-01", "open": 100, "close": 100}]
+    with pytest.raises(ValueError):
+        run_backtest(rows, [], commission_rate=bad_value)
+
+
+def test_simulator_rejects_invalid_ohlc_prices():
+    rows = [{"date": "2026-01-01", "open": float("nan"), "close": 100}]
+    with pytest.raises(ValueError):
+        run_backtest(rows, [])
