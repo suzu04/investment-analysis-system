@@ -55,6 +55,9 @@ class BacktestDataLoader:
                     day = date.fromisoformat(str(row["date"])[:10])
                     if not start <= day <= end:
                         continue
+                    if snapshot.data_as_of and day > snapshot.data_as_of.date():
+                        invalid_count += 1
+                        continue
                     normalized = dict(row)
                     normalized["date"] = day.isoformat()
                     for key in ("open", "close"):
