@@ -118,17 +118,24 @@ def parse_weekly_workbook(content: bytes, period_start: date, period_end: date) 
                 )
                 if investor is None:
                     continue
-                metric = "value" if any(token in header for token in ("金額", "千円", "Value")) else (
-                    "shares" if any(token in header for token in ("株数", "千株", "Shares")) else None
+                has_value = any(token in header for token in ("金額", "千円", "Value"))
+                has_shares = any(token in header for token in ("株数", "千株", "Shares"))
+                # 見出しに両方が混在する場合は行ごとの区分見出しで判定する。
+                metric = "value" if has_value and not has_shares else (
+                    "shares" if has_shares and not has_value else None
                 )
-                if metric:
-                    net_columns.append((col, investor, metric))
+                net_columns.append((col, investor, metric))
 
             if not net_columns:
                 continue
 
+            active_metric = None
             for row_index, row in enumerate(grid[max_header:], start=max_header):
                 row_text = " ".join(_text(v) for v in row if _text(v))
+                has_value_label = any(token in row_text for token in ("金額", "Value"))
+                has_shares_label = any(token in row_text for token in ("株数", "Shares"))
+                if has_value_label != has_shares_label:
+                    active_metric = "value" if has_value_label else "shares"
                 market = next(
                     (key for key, aliases in MARKET_ALIASES.items()
                      if any(alias in row_text for alias in aliases)),
@@ -137,8 +144,11 @@ def parse_weekly_workbook(content: bytes, period_start: date, period_end: date) 
                 if market is None:
                     continue
                 values_by_metric = {}
-                for col, investor, metric in net_columns:
+                for col, investor, column_metric in net_columns:
                     if col >= len(row):
+                        continue
+                    metric = column_metric or active_metric
+                    if metric is None:
                         continue
                     raw = row[col]
                     if isinstance(raw, bool) or not isinstance(raw, (int, float)):
@@ -152,12 +162,10 @@ def parse_weekly_workbook(content: bytes, period_start: date, period_end: date) 
                     normalized = {f"{name}_net_yen": round(value * 1000, 2)
                                   for name, value in value_map.items()}
                     unit = "JPY"
-                    primary = value_map
                 elif share_map:
                     normalized = {f"{name}_net_shares": round(value * 1000, 2)
                                   for name, value in share_map.items()}
                     unit = "shares"
-                    primary = share_map
                 else:
                     continue
                 if not normalized:
