@@ -10,6 +10,9 @@ from investment_system.common.schemas import (
 )
 from investment_system.engines.integrator import IntegratedDecisionEngine
 from investment_system.engines.risk import RiskManagementEngine
+from investment_system.backtesting.data_loader import BacktestDataLoader
+from investment_system.backtesting.strategy import generate_signals
+from investment_system.backtesting.simulator import run_backtest
 from investment_system.backtesting.metrics import (
     total_return, annualized_return, annualized_volatility, sharpe_ratio, max_drawdown,
 )
@@ -115,6 +118,26 @@ class RiskAssessmentRequest(BaseModel):
     annualized_volatility: float | None = None
     portfolio_weight: float | None = None
     liquidity_value: float | None = None
+
+
+class BacktestRunRequest(BaseModel):
+    symbol: str = Field(..., min_length=1, max_length=32)
+    start: date
+    end: date
+    short_window: int = Field(default=20, gt=0)
+    long_window: int = Field(default=50, gt=1)
+    initial_capital: float = Field(default=1_000_000, gt=0)
+    commission_rate: float = Field(default=0.001, ge=0, lt=1)
+    slippage_rate: float = Field(default=0.0005, ge=0, lt=1)
+    lot_size: int = Field(default=100, gt=0)
+
+    @model_validator(mode="after")
+    def validate_request(self):
+        if self.start > self.end:
+            raise ValueError("startはend以前の日付を指定してください。")
+        if self.short_window >= self.long_window:
+            raise ValueError("short_windowはlong_windowより小さくしてください。")
+        return self
 
 
 class BacktestMetricsRequest(BaseModel):
@@ -444,6 +467,50 @@ def calculate_backtest_metrics(request: BacktestMetricsRequest):
         }
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+
+@router.post("/backtesting/run")
+def run_backtest_from_database(request: BacktestRunRequest, db: Session = Depends(get_db)):
+    """共通DBの最新市場snapshotからバックテストを実行する。"""
+    try:
+        price_data = BacktestDataLoader(db).load(request.symbol, request.start, request.end)
+        signals = generate_signals(price_data.records, request.short_window, request.long_window)
+        simulation = run_backtest(
+            price_data.records, signals, request.initial_capital,
+            request.commission_rate, request.slippage_rate, request.lot_size,
+        )
+        equity = [point["equity"] for point in simulation["curve"]]
+        returns = ([equity[0] / request.initial_capital - 1]
+                   + [equity[i] / equity[i - 1] - 1 for i in range(1, len(equity))]) if equity else []
+        return {
+            "symbol": price_data.symbol,
+            "period": {"start": price_data.records[0]["date"], "end": price_data.records[-1]["date"]},
+            "data": {"source": price_data.source, "quality": price_data.quality,
+                     "status": price_data.status, "data_as_of": price_data.data_as_of,
+                     "warnings": price_data.warnings, "records": len(price_data.records)},
+            "parameters": {"short_window": request.short_window, "long_window": request.long_window,
+                           "initial_capital": request.initial_capital, "commission_rate": request.commission_rate,
+                           "slippage_rate": request.slippage_rate, "lot_size": request.lot_size},
+            "metrics": {
+                "total_return": simulation["total_return"],
+                "annualized_return": annualized_return(returns),
+                "annualized_volatility": annualized_volatility(returns),
+                "sharpe_ratio": sharpe_ratio(returns),
+                "max_drawdown": max_drawdown(returns),
+                "final_equity": simulation["final_equity"],
+                "completed_round_trips": simulation["completed_round_trips"],
+                "open_position_shares": simulation["open_position_shares"],
+            },
+            "signals": signals, "trades": simulation["trades"],
+            "equity_curve": simulation["curve"],
+            "automatic_order_execution": False,
+            "notice": "過去データによる検証結果であり、将来の成績を保証しません。",
+        }
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.get("/dashboard/overview")
