@@ -1,5 +1,6 @@
 """市場環境分析。価格系列からトレンド・変動率・出来高変化を把握する。"""
 import numpy as np
+import pandas as pd
 
 from investment_system.common.schemas import AnalysisRequest, AnalysisResult, Signal
 from investment_system.departments.base import AnalysisDepartment
@@ -45,7 +46,7 @@ class MarketAnalysis(AnalysisDepartment):
         score = float(np.clip(momentum20 * 5, -1, 1))
         if "volume" in frame:
             volume = frame["volume"].apply(lambda value: np.nan if value is None else value)
-            volume = np.asarray(__import__("pandas").to_numeric(volume, errors="coerce"), dtype=float)
+            volume = pd.to_numeric(volume, errors="coerce").to_numpy(dtype=float)
             valid_volume = volume[np.isfinite(volume) & (volume >= 0)]
             volume_ratio = float(np.mean(valid_volume[-5:]) / np.mean(valid_volume[-20:])) if len(valid_volume) >= 20 and np.mean(valid_volume[-20:]) else None
         else:
