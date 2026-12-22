@@ -8,11 +8,16 @@ class FlowAnalysis(AnalysisDepartment):
     name = "flows"
 
     JPX_FIELDS = {
-        "foreign_investors_net_yen": ("海外投資家純売買", 0.35),
-        "investment_trusts_net_yen": ("投資信託純売買", 0.20),
-        "trust_banks_net_yen": ("信託銀行純売買", 0.20),
-        "business_corporations_net_yen": ("事業法人純売買", 0.15),
+        "foreign_investors_net_yen": ("海外投資家純売買", 0.30),
+        "investment_trusts_net_yen": ("投資信託純売買", 0.15),
+        "trust_banks_net_yen": ("信託銀行純売買", 0.15),
+        "business_corporations_net_yen": ("事業法人純売買", 0.10),
         "individuals_net_yen": ("個人純売買", 0.10),
+        "banks_net_yen": ("都銀・地銀等純売買", 0.05),
+        "insurance_net_yen": ("生保・損保純売買", 0.05),
+        "other_corporations_net_yen": ("その他法人純売買", 0.04),
+        "securities_companies_net_yen": ("証券会社純売買", 0.03),
+        "other_financial_net_yen": ("その他金融機関純売買", 0.03),
     }
 
     def analyze(self, request: AnalysisRequest) -> AnalysisResult:
