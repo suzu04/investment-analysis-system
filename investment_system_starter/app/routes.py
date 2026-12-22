@@ -1,5 +1,5 @@
 from typing import Any
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 import math
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -543,9 +543,9 @@ def create_portfolio_execution_plan(
                 analysis_date = datetime.fromisoformat(str(analysis_market_as_of).replace("Z", "+00:00"))
                 snapshot_date = snapshot.data_as_of
                 if analysis_date.tzinfo is None:
-                    analysis_date = analysis_date.replace(tzinfo=datetime.now().astimezone().tzinfo)
+                    analysis_date = analysis_date.replace(tzinfo=timezone.utc)
                 if snapshot_date.tzinfo is None:
-                    snapshot_date = snapshot_date.replace(tzinfo=datetime.now().astimezone().tzinfo)
+                    snapshot_date = snapshot_date.replace(tzinfo=timezone.utc)
                 if analysis_date != snapshot_date:
                     raise HTTPException(
                         status_code=409,
@@ -578,6 +578,19 @@ def create_portfolio_execution_plan(
         if not valid_rows:
             raise HTTPException(status_code=404, detail=f"有効な終値データがありません: {symbol}")
         latest = max(valid_rows, key=lambda row: str(row.get("date", "")))
+        if snapshot.data_as_of:
+            try:
+                latest_price_date = date.fromisoformat(str(latest["date"])[:10])
+                if latest_price_date > snapshot.data_as_of.date():
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"価格行の日付がsnapshot基準日より新しいため、計画を作成できません: {symbol}",
+                    )
+            except ValueError:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"最新価格行の日付を確認できません: {symbol}",
+                )
         prices[symbol] = float(latest["close"])
         warnings = list(snapshot.warnings or [])
         if alignment_warning:
