@@ -19,6 +19,7 @@ from investment_system.backtesting.metrics import (
 )
 from investment_system.portfolio.allocator import capped_equal_weight
 from investment_system.portfolio.planner import build_execution_plan
+from investment_system.portfolio.risk import calculate_portfolio_risk
 from investment_system.data.database import get_db
 from investment_system.data.models import (
     AnalysisRecord, MarketDataRecord, FundamentalDataRecord, MacroDataRecord, FlowDataRecord,
@@ -150,6 +151,46 @@ class PortfolioExecutionPlanRequest(BaseModel):
         unknown = set(self.holdings) - set(self.symbols)
         if unknown:
             raise ValueError(f"holdingsにsymbols未指定の銘柄があります: {sorted(unknown)}")
+        return self
+
+
+class PortfolioRiskRequest(BaseModel):
+    symbols: list[str] = Field(..., min_length=1, max_length=50)
+    portfolio_value: float = Field(..., gt=0)
+    holdings: dict[str, int]
+    periods_per_year: int = Field(default=252, gt=0)
+
+    @field_validator("symbols")
+    @classmethod
+    def normalize_risk_symbols(cls, values):
+        normalized = [value.strip().upper() for value in values if isinstance(value, str)]
+        if len(normalized) != len(values) or any(not value for value in normalized):
+            raise ValueError("symbolsに空欄または文字列以外の値は指定できません。")
+        if len(set(normalized)) != len(normalized):
+            raise ValueError("symbolsに重複した銘柄コードは指定できません。")
+        return normalized
+
+    @field_validator("holdings")
+    @classmethod
+    def validate_risk_holdings(cls, values):
+        normalized = {}
+        for symbol, shares in values.items():
+            key = symbol.strip().upper() if isinstance(symbol, str) else ""
+            if not key or key in normalized:
+                raise ValueError("holdingsの銘柄コードが不正または重複しています。")
+            if isinstance(shares, bool) or not isinstance(shares, int) or shares < 0:
+                raise ValueError("保有株数は0以上の整数で指定してください。")
+            normalized[key] = shares
+        return normalized
+
+    @model_validator(mode="after")
+    def validate_risk_request(self):
+        if set(self.holdings) - set(self.symbols):
+            raise ValueError("holdingsにはsymbolsに含まれる銘柄のみ指定できます。")
+        if not math.isfinite(self.portfolio_value):
+            raise ValueError("portfolio_valueは有限値で指定してください。")
+        if not any(self.holdings.get(symbol, 0) > 0 for symbol in self.symbols):
+            raise ValueError("リスク計算には1銘柄以上の保有株数が必要です。")
         return self
 
 
@@ -480,6 +521,66 @@ def assess_risk(request: RiskAssessmentRequest):
         "flags": result.flags, "metrics": result.metrics,
         "execution_authorized": False,
     }
+
+
+@router.post("/portfolio/risk")
+def calculate_saved_portfolio_risk(
+    request: PortfolioRiskRequest,
+    db: Session = Depends(get_db),
+):
+    """共通DBの価格履歴と保有株数から、現在ポートフォリオの実現ボラティリティを算出する。"""
+    loader = BacktestDataLoader(db)
+    price_records = {}
+    weights = {}
+    data_quality = {}
+    invested_value = 0.0
+    try:
+        for symbol in request.symbols:
+            shares = request.holdings.get(symbol, 0)
+            if shares <= 0:
+                continue
+            price_data = loader.load(symbol, date.min, date.max)
+            if price_data.status in ("stale", "unavailable"):
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"市場データの状態が{price_data.status}のためリスク計算できません: {symbol}",
+                )
+            rows = price_data.records
+            latest = rows[-1]
+            price = float(latest["close"])
+            if price_data.data_as_of and date.fromisoformat(latest["date"]) > price_data.data_as_of:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"価格行の日付がsnapshot基準日より新しいため計算できません: {symbol}",
+                )
+            market_value = price * shares
+            invested_value += market_value
+            price_records[symbol] = rows
+            data_quality[symbol] = {
+                "price": price, "shares": shares, "market_value": market_value,
+                "source": price_data.source, "quality": price_data.quality,
+                "status": price_data.status, "data_as_of": price_data.data_as_of,
+                "warnings": price_data.warnings,
+            }
+        if invested_value > request.portfolio_value + 1e-6:
+            raise ValueError("保有銘柄の時価合計がportfolio_valueを超えています")
+        weights = {
+            symbol: item["market_value"] / request.portfolio_value
+            for symbol, item in data_quality.items()
+        }
+        result = calculate_portfolio_risk(
+            price_records, weights, periods_per_year=request.periods_per_year,
+        )
+        result["portfolio_value"] = request.portfolio_value
+        result["current_invested_value"] = invested_value
+        result["data_quality"] = data_quality
+        result["automatic_order_execution"] = False
+        result["notice"] = "過去の共通取引日リターンから算出した実現リスクであり、将来のリスクを保証しません。"
+        return result
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.post("/portfolio/allocate")
