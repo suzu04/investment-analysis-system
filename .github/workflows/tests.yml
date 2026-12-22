@@ -2,9 +2,14 @@ name: Python tests
 
 on:
   push:
-    branches: [main, "feature/**"]
+    branches:
+      - main
+      - "feature/**"
+      - build/risk-backtesting-v1
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - feature/analysis-engine-v1
 
 jobs:
   test:
