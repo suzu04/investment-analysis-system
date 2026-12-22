@@ -117,14 +117,17 @@ class IntegratedDecisionEngine:
             if group_quality and all(q in (DataQuality.high, DataQuality.medium) for q in group_quality)
             else DataQuality.low if group_quality else DataQuality.unavailable
         )
-        overall_status = (
-            DataStatus.stale
-            if group_status and all(s == DataStatus.stale for s in group_status)
-            else DataStatus.partial
-            if len({group for group, _, _, _ in group_results}) < len(self.REQUIRED_EVIDENCE_GROUPS)
+        if not group_results:
+            overall_status = DataStatus.unavailable
+        elif all(s == DataStatus.stale for s in group_status):
+            overall_status = DataStatus.stale
+        elif (
+            len({group for group, _, _, _ in group_results}) < len(self.REQUIRED_EVIDENCE_GROUPS)
             or any(s != DataStatus.available for s in group_status)
-            else DataStatus.available if group_status else DataStatus.unavailable
-        )
+        ):
+            overall_status = DataStatus.partial
+        else:
+            overall_status = DataStatus.available
         rationale = [f"{r.department}: {r.summary}" for r in results]
         return IntegratedDecision(
             symbol=request.symbol,
