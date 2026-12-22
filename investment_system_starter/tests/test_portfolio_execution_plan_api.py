@@ -302,3 +302,68 @@ def test_portfolio_risk_uses_one_common_valuation_date_for_all_holdings():
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+def test_portfolio_risk_uses_latest_snapshot_freshness_not_old_historical_status():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    testing_session = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        db = testing_session()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as client:
+            today = datetime.now(timezone.utc).date()
+            old_as_of = today - timedelta(days=10)
+            old_records = []
+            for offset in range(5):
+                day = old_as_of - timedelta(days=4 - offset)
+                close = 100 + offset
+                old_records.append({
+                    "date": day.isoformat(), "open": close,
+                    "high": close + 1, "low": close - 1, "close": close,
+                })
+            old_saved = client.post("/api/v1/data/market", json={
+                "symbol": "FRESH-RISK", "market": "JP", "timeframe": "1d",
+                "source": "old-provider", "quality": "low", "status": "stale",
+                "data_as_of": f"{old_as_of.isoformat()}T00:00:00Z",
+                "payload": {"records": old_records},
+            })
+            assert old_saved.status_code == 200, old_saved.text
+
+            current_records = []
+            first_day = today - timedelta(days=24)
+            for index in range(25):
+                day = first_day + timedelta(days=index)
+                close = 100 + index + (index % 3)
+                current_records.append({
+                    "date": day.isoformat(), "open": close,
+                    "high": close + 1, "low": close - 1, "close": close,
+                })
+            latest_saved = client.post("/api/v1/data/market", json={
+                "symbol": "FRESH-RISK", "market": "JP", "timeframe": "1d",
+                "source": "current-provider", "quality": "high", "status": "available",
+                "data_as_of": f"{today.isoformat()}T00:00:00Z",
+                "payload": {"records": current_records},
+            })
+            assert latest_saved.status_code == 200, latest_saved.text
+
+            response = client.post("/api/v1/portfolio/risk", json={
+                "symbols": ["FRESH-RISK"], "portfolio_value": 100_000,
+                "holdings": {"FRESH-RISK": 100},
+            })
+            assert response.status_code == 200, response.text
+            body = response.json()
+            assert body["data_quality"]["FRESH-RISK"]["status"] == "available"
+            assert body["data_quality"]["FRESH-RISK"]["latest_snapshot_status"] == "available"
+            assert body["data_quality"]["FRESH-RISK"]["historical_status"] == "stale"
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
