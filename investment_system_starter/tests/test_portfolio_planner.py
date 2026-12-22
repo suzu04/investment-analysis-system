@@ -77,3 +77,21 @@ def test_retained_neutral_holdings_are_reserved_before_new_buys():
     assert plan["positions"][0]["target_shares"] == 100
     assert plan["positions"][1]["target_shares"] == 500
     assert plan["estimated_cash_after_plan"] >= 0
+
+
+def test_inconsistent_or_invalid_bullish_decision_does_not_force_liquidation():
+    decisions = {
+        "AAA": {"signal": "bullish", "score": float("nan"), "confidence": 0.9},
+        "BBB": {"signal": "bullish", "score": 0.8, "confidence": 0.0},
+    }
+    plan = build_execution_plan(
+        decisions=decisions,
+        prices={"AAA": 1000, "BBB": 500},
+        holdings={"AAA": 100, "BBB": 200},
+        portfolio_value=200_000,
+        max_weight=0.10,
+        lot_size=100,
+    )
+    assert all(position["action"] == "hold" for position in plan["positions"])
+    assert plan["orders"] == []
+    assert plan["estimated_cash_after_plan"] == 0
