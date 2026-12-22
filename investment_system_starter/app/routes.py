@@ -616,17 +616,49 @@ def run_backtest_from_database(request: BacktestRunRequest, db: Session = Depend
 
 @router.get("/dashboard/overview")
 def dashboard_overview(db: Session = Depends(get_db)):
-    """初期ダッシュボード用の稼働・データ蓄積状況。"""
+    """共通データ・部門分析・統合判断の接続状況を返すダッシュボードAPI。"""
     datasets = {
         "market": MarketDataRecord, "fundamental": FundamentalDataRecord,
         "macro": MacroDataRecord, "flows": FlowDataRecord,
     }
     counts = {name: db.query(model).count() for name, model in datasets.items()}
+    latest_data = {}
+    for name, model in datasets.items():
+        record = (
+            db.query(model)
+            .order_by(model.data_as_of.desc(), model.id.desc())
+            .first()
+        )
+        latest_data[name] = None if record is None else {
+            "symbol": record.symbol, "source": record.source,
+            "quality": record.quality, "status": record.status,
+            "data_as_of": record.data_as_of, "warnings": record.warnings or [],
+        }
+
+    recent = (
+        db.query(AnalysisRecord)
+        .filter(AnalysisRecord.department == "integrated")
+        .order_by(AnalysisRecord.created_at.desc(), AnalysisRecord.id.desc())
+        .limit(20)
+        .all()
+    )
+    recent_decisions = [{
+        "symbol": row.symbol, "signal": row.signal, "score": row.score,
+        "confidence": row.confidence, "created_at": row.created_at,
+    } for row in recent]
+
     return {
         "service": "investment-analysis-system",
         "modules": get_modules()["modules"],
         "dataset_record_counts": counts,
+        "latest_data": latest_data,
         "analysis_record_count": db.query(AnalysisRecord).count(),
+        "recent_integrated_decisions": recent_decisions,
+        "connections": {
+            "shared_database_to_analysis": True,
+            "integrated_decision_to_portfolio_plan": True,
+            "portfolio_plan_to_order_execution": False,
+        },
         "database_status": "connected",
         "automatic_order_execution": False,
     }
