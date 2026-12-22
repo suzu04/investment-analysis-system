@@ -66,3 +66,78 @@ def test_backtest_metrics():
     assert annualized_volatility(returns) > 0
     assert isinstance(annualized_return(returns), float)
     assert isinstance(sharpe_ratio(returns), float)
+
+
+def test_integrator_does_not_inflate_confidence_for_correlated_market_departments():
+    from investment_system.common.schemas import AnalysisResult
+
+    class FixedDepartment:
+        def __init__(self, name, score=0.4):
+            self.name = name
+            self.score = score
+
+        def analyze(self, request):
+            return AnalysisResult(
+                department=self.name,
+                symbol=request.symbol,
+                signal=Signal.bullish,
+                score=self.score,
+                confidence=0.6,
+                summary="test",
+                data_quality=DataQuality.high,
+                data_status=DataStatus.available,
+            )
+
+    request = AnalysisRequest(symbol="TEST")
+    single = IntegratedDecisionEngine()
+    single.departments = [FixedDepartment("market")]
+    single_result = single.analyze(request)
+
+    correlated = IntegratedDecisionEngine()
+    correlated.departments = [
+        FixedDepartment("market", 0.4),
+        FixedDepartment("technical", 0.4),
+        FixedDepartment("quant", 0.4),
+    ]
+    correlated_result = correlated.analyze(request)
+
+    # 同一市場価格系列を使う部門を3つに増やしても信頼度は増えない。
+    assert correlated_result.confidence == pytest.approx(single_result.confidence)
+    assert correlated_result.score == pytest.approx(single_result.score)
+    assert any("独立したデータ領域" in flag for flag in correlated_result.risk_flags)
+
+
+def test_integrator_confidence_increases_with_independent_data_domains():
+    from investment_system.common.schemas import AnalysisResult
+
+    class FixedDepartment:
+        def __init__(self, name):
+            self.name = name
+
+        def analyze(self, request):
+            return AnalysisResult(
+                department=self.name,
+                symbol=request.symbol,
+                signal=Signal.bullish,
+                score=0.4,
+                confidence=0.6,
+                summary="test",
+                data_quality=DataQuality.high,
+                data_status=DataStatus.available,
+            )
+
+    request = AnalysisRequest(symbol="TEST")
+    market_only = IntegratedDecisionEngine()
+    market_only.departments = [FixedDepartment("market")]
+    one_domain = market_only.analyze(request)
+
+    diversified = IntegratedDecisionEngine()
+    diversified.departments = [
+        FixedDepartment("market"),
+        FixedDepartment("macro"),
+        FixedDepartment("flows"),
+    ]
+    three_domains = diversified.analyze(request)
+
+    assert three_domains.confidence > one_domain.confidence
+    assert not any("独立したデータ領域" in flag for flag in three_domains.risk_flags)
