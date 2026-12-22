@@ -21,6 +21,7 @@ from investment_system.portfolio.allocator import capped_equal_weight
 from investment_system.portfolio.planner import build_execution_plan
 from investment_system.portfolio.risk import calculate_portfolio_risk
 from investment_system.data.database import get_db
+from investment_system.data.freshness import evaluate_freshness
 from investment_system.data.models import (
     AnalysisRecord, MarketDataRecord, FundamentalDataRecord, MacroDataRecord, FlowDataRecord,
 )
@@ -471,15 +472,19 @@ def run_analysis_from_database(
             quality = DataQuality(item.quality)
         except (ValueError, TypeError):
             quality = DataQuality.unavailable
+        freshness = evaluate_freshness(canonical_name, item.data_as_of, item.status)
         try:
-            status = DataStatus(item.status)
+            status = DataStatus(freshness["status"])
         except (ValueError, TypeError):
             status = DataStatus.unavailable
+        dataset_warnings = list(item.warnings or [])
+        if freshness["warning"]:
+            dataset_warnings.append(freshness["warning"])
         snapshots[canonical_name] = DatasetSnapshot(
             dataset=canonical_name, symbol=item.symbol, market=item.market,
             timeframe=item.timeframe, records=rows, source=item.source,
             fetched_at=item.fetched_at, data_as_of=item.data_as_of,
-            quality=quality, status=status, warnings=item.warnings or [],
+            quality=quality, status=status, warnings=dataset_warnings,
         )
 
     analysis_request = AnalysisRequest(
@@ -541,10 +546,11 @@ def calculate_saved_portfolio_risk(
             if shares <= 0:
                 continue
             price_data = loader.load(symbol, date.min, date.max)
-            if price_data.status in ("stale", "unavailable"):
+            freshness = evaluate_freshness("market", price_data.data_as_of, price_data.status)
+            if freshness["status"] in ("stale", "unavailable"):
                 raise HTTPException(
                     status_code=409,
-                    detail=f"市場データの状態が{price_data.status}のためリスク計算できません: {symbol}",
+                    detail=f"市場データの状態が{freshness['status']}のためリスク計算できません: {symbol}",
                 )
             rows = price_data.records
             latest = rows[-1]
@@ -554,10 +560,14 @@ def calculate_saved_portfolio_risk(
                     detail=f"価格行の日付がsnapshot基準日より新しいため計算できません: {symbol}",
                 )
             price_records[symbol] = rows
+            risk_warnings = list(price_data.warnings)
+            if freshness["warning"]:
+                risk_warnings.append(freshness["warning"])
             price_metadata[symbol] = {
                 "shares": shares, "source": price_data.source, "quality": price_data.quality,
-                "status": price_data.status, "data_as_of": price_data.data_as_of,
-                "warnings": price_data.warnings,
+                "status": freshness["status"], "data_as_of": price_data.data_as_of,
+                "freshness_age_days": freshness["age_days"],
+                "warnings": risk_warnings,
             }
 
         # 各銘柄の最新日が違う場合、保有評価額とリターン系列の基準日が
@@ -679,10 +689,11 @@ def create_portfolio_execution_plan(
         else:
             alignment_warning = "分析履歴に市場データ基準日がないため、価格と判断の同時点性を検証できません。"
 
-        if snapshot.status in ("stale", "unavailable"):
+        freshness = evaluate_freshness("market", snapshot.data_as_of, snapshot.status)
+        if freshness["status"] in ("stale", "unavailable"):
             raise HTTPException(
                 status_code=409,
-                detail=f"市場データの状態が{snapshot.status}のため、ポートフォリオ計画を作成できません: {symbol}",
+                detail=f"市場データの状態が{freshness['status']}のため、ポートフォリオ計画を作成できません: {symbol}",
             )
         rows = snapshot.payload.get("records", []) if isinstance(snapshot.payload, dict) else []
         valid_rows = []
@@ -713,11 +724,14 @@ def create_portfolio_execution_plan(
                 )
         prices[symbol] = float(latest["close"])
         warnings = list(snapshot.warnings or [])
+        if freshness["warning"]:
+            warnings.append(freshness["warning"])
         if alignment_warning:
             warnings.append(alignment_warning)
         data_quality[symbol] = {
             "source": snapshot.source, "quality": snapshot.quality,
-            "status": snapshot.status, "data_as_of": snapshot.data_as_of,
+            "status": freshness["status"], "freshness_age_days": freshness["age_days"],
+            "data_as_of": snapshot.data_as_of,
             "price_date": latest.get("date"),
             "analysis_market_data_as_of": analysis_market_as_of,
             "warnings": warnings,
