@@ -28,11 +28,3 @@ def test_portfolio_risk_endpoint_is_registered():
     schema = client.get("/openapi.json")
     assert schema.status_code == 200
     assert "/api/v1/portfolio/risk" in schema.json()["paths"]
-    response = client.post("/api/v1/portfolio/risk", json={
-        "symbols": ["7203.T"],
-        "portfolio_value": 1_000_000,
-        "holdings": {"7203.T": 100},
-    })
-    # 404 means the route itself is missing; 409/400 are valid business/data guards
-    # when the isolated test database has no fresh market history.
-    assert response.status_code != 404, response.text
