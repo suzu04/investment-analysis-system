@@ -48,6 +48,9 @@ def test_dashboard_overview_exposes_data_health_and_integrated_decisions():
             assert response.status_code == 200, response.text
             body = response.json()
             assert body["latest_data"]["market"]["symbol"] == "7203.T"
+            assert body["latest_data"]["market"]["status"] == "available"
+            assert body["latest_data"]["market"]["freshness_max_age_days"] == 7
+            assert body["latest_data"]["market"]["freshness_age_days"] is not None
             assert body["dataset_snapshot_counts"]["market"] == 1
             assert body["dataset_observation_counts"]["market"] == 2
             assert body["dataset_record_counts"]["market"] == 2
