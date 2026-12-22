@@ -191,3 +191,36 @@ def test_market_departments_normalize_unsorted_duplicate_and_invalid_prices():
     assert technical.metrics["latest_close"] == pytest.approx(124)
     assert any("重複" in warning for warning in market.risks)
     assert any("非数値・非正数" in warning for warning in market.risks)
+
+
+def test_integrator_marks_status_available_when_all_independent_domains_exist():
+    from investment_system.common.schemas import AnalysisResult
+
+    class FixedDepartment:
+        def __init__(self, name):
+            self.name = name
+
+        def analyze(self, request):
+            return AnalysisResult(
+                department=self.name, symbol=request.symbol,
+                signal=Signal.bullish, score=0.3, confidence=0.6,
+                summary="test", data_quality=DataQuality.high,
+                data_status=DataStatus.available,
+            )
+
+    engine = IntegratedDecisionEngine()
+    # 6つの専門部門ではなく、4つの独立データ領域が揃っていることを確認。
+    engine.departments = [
+        FixedDepartment("market"), FixedDepartment("technical"),
+        FixedDepartment("macro"), FixedDepartment("flows"),
+        FixedDepartment("fundamental"),
+    ]
+    result = engine.analyze(AnalysisRequest(symbol="TEST"))
+    assert result.data_status == DataStatus.available
+
+    engine.departments = [
+        FixedDepartment("market"), FixedDepartment("technical"),
+        FixedDepartment("macro"), FixedDepartment("flows"),
+    ]
+    incomplete = engine.analyze(AnalysisRequest(symbol="TEST"))
+    assert incomplete.data_status == DataStatus.partial
