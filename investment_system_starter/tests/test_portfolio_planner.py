@@ -46,3 +46,18 @@ def test_execution_plan_rejects_invalid_portfolio_and_holdings():
     with pytest.raises(ValueError):
         build_execution_plan(decisions=decisions, prices={"AAA": 100},
             holdings={"AAA": 20}, portfolio_value=1000)
+
+
+
+def test_neutral_or_unavailable_signal_does_not_force_liquidation():
+    decisions = {
+        "AAA": {"signal": "neutral", "score": 0.0, "confidence": 0.2},
+        "BBB": {"signal": "unavailable", "score": 0.0, "confidence": 0.0},
+    }
+    plan = build_execution_plan(
+        decisions=decisions, prices={"AAA": 1000, "BBB": 500},
+        holdings={"AAA": 100, "BBB": 200}, portfolio_value=1_000_000,
+        max_weight=0.10, lot_size=100,
+    )
+    assert all(position["action"] == "hold" for position in plan["positions"])
+    assert plan["orders"] == []

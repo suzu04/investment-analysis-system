@@ -510,11 +510,13 @@ def create_portfolio_execution_plan(
             .order_by(AnalysisRecord.created_at.desc(), AnalysisRecord.id.desc())
             .first()
         )
-        payload = analysis.payload if analysis and isinstance(analysis.payload, dict) else {}
+        if analysis is None:
+            raise HTTPException(status_code=404, detail=f"統合分析履歴がありません: {symbol}")
+        payload = analysis.payload if isinstance(analysis.payload, dict) else {}
         decisions[symbol] = {
-            "signal": payload.get("signal", analysis.signal if analysis else "unavailable"),
-            "score": payload.get("score", analysis.score if analysis else 0.0),
-            "confidence": payload.get("confidence", analysis.confidence if analysis else 0.0),
+            "signal": payload.get("signal", analysis.signal),
+            "score": payload.get("score", analysis.score),
+            "confidence": payload.get("confidence", analysis.confidence),
         }
 
         snapshots = service.search_dataset("market", symbol=symbol, limit=1)

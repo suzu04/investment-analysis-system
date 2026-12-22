@@ -47,12 +47,19 @@ def build_execution_plan(decisions, prices, holdings, portfolio_value, max_weigh
         if isinstance(shares, bool) or not isinstance(shares, int) or shares < 0:
             raise ValueError(f"保有株数が不正です: {symbol}")
         current_value += price * shares
-        target_shares = int((portfolio_value * weights[symbol]) // (price * lot_size)) * lot_size
+        signal = decision.get("signal")
+        if signal in ("neutral", "unavailable"):
+            # 中立・分析不能を理由に既存保有を機械的に全売却しない。
+            target_shares = shares
+            target_weight = (price * shares) / portfolio_value
+        else:
+            target_shares = int((portfolio_value * weights[symbol]) // (price * lot_size)) * lot_size
+            target_weight = weights[symbol]
         target_value += price * target_shares
         delta = target_shares - shares
         side = "buy" if delta > 0 else "sell" if delta < 0 else "hold"
-        positions.append({"symbol": symbol, "signal": decision.get("signal"), "score": decision.get("score"),
-            "confidence": decision.get("confidence"), "price": price, "target_weight": weights[symbol],
+        positions.append({"symbol": symbol, "signal": signal, "score": decision.get("score"),
+            "confidence": decision.get("confidence"), "price": price, "target_weight": target_weight,
             "target_shares": target_shares, "current_shares": shares, "action": side, "quantity": abs(delta)})
         if delta:
             orders.append({"symbol": symbol, "side": side, "quantity": abs(delta),

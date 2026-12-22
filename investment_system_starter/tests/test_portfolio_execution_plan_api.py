@@ -58,3 +58,38 @@ def test_portfolio_execution_plan_uses_latest_analysis_and_market_data():
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_execution_plan_requires_integrated_analysis_history():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    testing_session = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        db = testing_session()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as client:
+            saved = client.post("/api/v1/data/market", json={
+                "symbol": "NOANALYSIS", "market": "JP", "timeframe": "1d",
+                "source": "test-provider", "quality": "high", "status": "available",
+                "data_as_of": "2026-01-02T00:00:00Z",
+                "payload": {"records": [{"date": "2026-01-02", "open": 100, "high": 101, "low": 99, "close": 100}]},
+            })
+            assert saved.status_code == 200, saved.text
+            response = client.post("/api/v1/portfolio/execution-plan", json={
+                "symbols": ["NOANALYSIS"], "portfolio_value": 100000,
+                "holdings": {"NOANALYSIS": 100},
+            })
+            assert response.status_code == 404
+            assert "統合分析履歴" in response.json()["detail"]
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
