@@ -61,3 +61,19 @@ def test_neutral_or_unavailable_signal_does_not_force_liquidation():
     )
     assert all(position["action"] == "hold" for position in plan["positions"])
     assert plan["orders"] == []
+
+
+
+def test_retained_neutral_holdings_are_reserved_before_new_buys():
+    decisions = {
+        "BULL": {"signal": "bullish", "score": 0.9, "confidence": 0.9},
+        "NEUTRAL": {"signal": "neutral", "score": 0.0, "confidence": 0.2},
+    }
+    plan = build_execution_plan(
+        decisions=decisions, prices={"BULL": 1000, "NEUTRAL": 1000},
+        holdings={"BULL": 0, "NEUTRAL": 500}, portfolio_value=1_500_000,
+        max_weight=0.10, lot_size=100,
+    )
+    assert plan["positions"][0]["target_shares"] == 100
+    assert plan["positions"][1]["target_shares"] == 500
+    assert plan["estimated_cash_after_plan"] >= 0

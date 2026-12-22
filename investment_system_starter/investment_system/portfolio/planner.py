@@ -39,6 +39,20 @@ def build_execution_plan(decisions, prices, holdings, portfolio_value, max_weigh
     positions, orders = [], []
     current_value = 0.0
     target_value = 0.0
+    # neutral/unavailableは既存保有を維持するため、その評価額を先に確保する。
+    retained_value = 0.0
+    for symbol, decision in decisions.items():
+        price = prices.get(symbol)
+        shares = holdings.get(symbol, 0)
+        if isinstance(price, bool) or not isinstance(price, (int, float)) or not math.isfinite(price) or price <= 0:
+            raise ValueError(f"有効な市場価格がありません: {symbol}")
+        if isinstance(shares, bool) or not isinstance(shares, int) or shares < 0:
+            raise ValueError(f"保有株数が不正です: {symbol}")
+        if decision.get("signal") not in ("bullish", "bearish"):
+            retained_value += price * shares
+    investable_value = portfolio_value - retained_value
+    if investable_value < -1e-6:
+        raise ValueError("中立・分析不能銘柄の保有額がポートフォリオ評価額を超えています")
     for symbol, decision in decisions.items():
         price = prices.get(symbol)
         shares = holdings.get(symbol, 0)
@@ -48,13 +62,13 @@ def build_execution_plan(decisions, prices, holdings, portfolio_value, max_weigh
             raise ValueError(f"保有株数が不正です: {symbol}")
         current_value += price * shares
         signal = decision.get("signal")
-        if signal in ("neutral", "unavailable"):
-            # 中立・分析不能を理由に既存保有を機械的に全売却しない。
+        if signal not in ("bullish", "bearish"):
+            # 中立・分析不能・未知シグナルは既存保有を維持し、買付予算から除外。
             target_shares = shares
             target_weight = (price * shares) / portfolio_value
         else:
-            target_shares = int((portfolio_value * weights[symbol]) // (price * lot_size)) * lot_size
-            target_weight = weights[symbol]
+            target_shares = int((investable_value * weights[symbol]) // (price * lot_size)) * lot_size
+            target_weight = (price * target_shares) / portfolio_value
         target_value += price * target_shares
         delta = target_shares - shares
         side = "buy" if delta > 0 else "sell" if delta < 0 else "hold"
