@@ -21,6 +21,9 @@ def evaluate_freshness(
     """データ種別ごとの最大経過日数を使い、保存状態を壊さず有効状態を返す。"""
     canonical = "flow" if dataset == "flows" else dataset
     max_age = MAX_AGE_DAYS.get(canonical)
+    valid_statuses = {"available", "partial", "unavailable", "stale"}
+    if status not in valid_statuses:
+        status = "unavailable"
     result = {
         "status": status,
         "age_days": None,
@@ -28,6 +31,7 @@ def evaluate_freshness(
         "warning": None,
     }
     if data_as_of is None:
+        result["status"] = "unavailable"
         result["warning"] = "データ基準日がないため鮮度を評価できません。"
         return result
     if max_age is None:
