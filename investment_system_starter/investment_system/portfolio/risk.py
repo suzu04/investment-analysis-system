@@ -30,7 +30,7 @@ def calculate_portfolio_risk(
     if sum(clean_weights.values()) > 1.0000001:
         raise ValueError("risky asset weights cannot exceed 100%")
 
-    return_maps = {}
+    price_maps = {}
     for symbol, rows in price_records.items():
         prices = {}
         for row in rows:
@@ -45,18 +45,28 @@ def calculate_portfolio_risk(
                 prices[day] = close
             except (KeyError, TypeError, ValueError, OverflowError):
                 continue
-        ordered = sorted(prices.items())
-        returns = {}
-        for (previous_day, previous_close), (day, close) in zip(ordered, ordered[1:]):
-            if previous_close > 0:
-                returns[day] = close / previous_close - 1
-        return_maps[symbol] = returns
+        price_maps[symbol] = prices
 
-    common_dates = sorted(set.intersection(*(set(values) for values in return_maps.values())))
-    if len(common_dates) < min_observations:
+    # 各銘柄で別々にリターンを作ってから日付を合わせると、
+    # 欠損日の前後で異なる期間のリターンを同一日として比較してしまう。
+    # 先に全銘柄共通の価格日を確定し、その同一期間からリターンを作る。
+    common_price_dates = sorted(
+        set.intersection(*(set(values) for values in price_maps.values()))
+    )
+    if len(common_price_dates) - 1 < min_observations:
         raise ValueError(
-            f"共通日付のリターン観測数が不足しています: {len(common_dates)} < {min_observations}"
+            f"共通日付のリターン観測数が不足しています: {max(0, len(common_price_dates)-1)} < {min_observations}"
         )
+
+    symbols = list(clean_weights)
+    price_matrix = np.asarray(
+        [[price_maps[symbol][day] for symbol in symbols] for day in common_price_dates],
+        dtype=float,
+    )
+    matrix = price_matrix[1:] / price_matrix[:-1] - 1
+    common_dates = common_price_dates[1:]
+    if not np.isfinite(matrix).all():
+        raise ValueError("returns contain non-finite values")
 
     symbols = list(clean_weights)
     matrix = np.asarray(
