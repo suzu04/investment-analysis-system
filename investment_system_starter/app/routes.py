@@ -531,6 +531,7 @@ def calculate_saved_portfolio_risk(
     """共通DBの価格履歴と保有株数から、現在ポートフォリオの実現ボラティリティを算出する。"""
     loader = BacktestDataLoader(db)
     price_records = {}
+    price_metadata = {}
     weights = {}
     data_quality = {}
     invested_value = 0.0
@@ -547,21 +548,38 @@ def calculate_saved_portfolio_risk(
                 )
             rows = price_data.records
             latest = rows[-1]
-            price = float(latest["close"])
             if price_data.data_as_of and date.fromisoformat(latest["date"]) > price_data.data_as_of:
                 raise HTTPException(
                     status_code=409,
                     detail=f"価格行の日付がsnapshot基準日より新しいため計算できません: {symbol}",
                 )
-            market_value = price * shares
-            invested_value += market_value
             price_records[symbol] = rows
-            data_quality[symbol] = {
-                "price": price, "shares": shares, "market_value": market_value,
-                "source": price_data.source, "quality": price_data.quality,
+            price_metadata[symbol] = {
+                "shares": shares, "source": price_data.source, "quality": price_data.quality,
                 "status": price_data.status, "data_as_of": price_data.data_as_of,
                 "warnings": price_data.warnings,
             }
+
+        # 各銘柄の最新日が違う場合、保有評価額とリターン系列の基準日が
+        # ずれる。全銘柄で共通する最終価格日を評価日として統一する。
+        common_price_dates = set.intersection(*(
+            {str(row["date"])[:10] for row in rows}
+            for rows in price_records.values()
+        )) if price_records else set()
+        if not common_price_dates:
+            raise ValueError("保有銘柄間で共通する価格評価日がありません。")
+        valuation_date = max(common_price_dates)
+        for symbol, rows in price_records.items():
+            valuation_row = next(row for row in rows if str(row["date"])[:10] == valuation_date)
+            price = float(valuation_row["close"])
+            shares = price_metadata[symbol]["shares"]
+            market_value = price * shares
+            invested_value += market_value
+            data_quality[symbol] = {
+                **price_metadata[symbol], "price": price, "price_date": valuation_date,
+                "market_value": market_value,
+            }
+
         if invested_value > request.portfolio_value + 1e-6:
             raise ValueError("保有銘柄の時価合計がportfolio_valueを超えています")
         weights = {
@@ -571,6 +589,7 @@ def calculate_saved_portfolio_risk(
         result = calculate_portfolio_risk(
             price_records, weights, periods_per_year=request.periods_per_year,
         )
+        result["valuation_date"] = valuation_date
         result["portfolio_value"] = request.portfolio_value
         result["current_invested_value"] = invested_value
         result["data_quality"] = data_quality
