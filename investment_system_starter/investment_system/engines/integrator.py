@@ -48,7 +48,9 @@ class IntegratedDecisionEngine:
 
     @classmethod
     def _evidence_group(cls, department_name):
-        return cls.EVIDENCE_GROUPS.get(department_name, department_name)
+        # 独立性を明示的に定義していない新規部門は、証拠として加算しない。
+        # 新しい部門を統合対象にする場合は EVIDENCE_GROUPS への登録が必要。
+        return cls.EVIDENCE_GROUPS.get(department_name)
 
     def analyze(self, request: AnalysisRequest) -> IntegratedDecision:
         results = [department.analyze(request) for department in self.departments]
@@ -64,6 +66,8 @@ class IntegratedDecisionEngine:
             if weight <= 0:
                 continue
             group = self._evidence_group(result.department)
+            if group is None:
+                continue
             grouped.setdefault(group, []).append((result, weight))
 
         group_results = []
@@ -103,6 +107,15 @@ class IntegratedDecisionEngine:
         if missing_groups:
             risks.append(
                 "必須データ領域が不足しています: " + ", ".join(missing_groups)
+            )
+        unclassified_departments = sorted({
+            result.department for result in usable
+            if self._evidence_group(result.department) is None
+        })
+        if unclassified_departments:
+            risks.append(
+                "証拠領域が未定義の部門は統合スコアに加算していません: "
+                + ", ".join(unclassified_departments)
             )
         if group_results:
             risks.append(
