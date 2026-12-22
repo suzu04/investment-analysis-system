@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -23,13 +25,15 @@ def test_portfolio_execution_plan_uses_latest_analysis_and_market_data():
     app.dependency_overrides[get_db] = override_get_db
     try:
         with TestClient(app) as client:
+            today = datetime.now(timezone.utc).date()
+            yesterday = today - timedelta(days=1)
             saved = client.post("/api/v1/data/market", json={
                 "symbol": "PLAN1", "market": "JP", "timeframe": "1d",
                 "source": "test-provider", "quality": "high", "status": "available",
-                "data_as_of": "2026-01-02T00:00:00Z",
+                "data_as_of": f"{today.isoformat()}T00:00:00Z",
                 "payload": {"records": [
-                    {"date": "2026-01-01", "open": 1000, "high": 1010, "low": 990, "close": 1000},
-                    {"date": "2026-01-02", "open": 1100, "high": 1110, "low": 1090, "close": 1100},
+                    {"date": yesterday.isoformat(), "open": 1000, "high": 1010, "low": 990, "close": 1000},
+                    {"date": today.isoformat(), "open": 1100, "high": 1110, "low": 1090, "close": 1100},
                 ]},
             })
             assert saved.status_code == 200, saved.text
@@ -212,15 +216,18 @@ def test_portfolio_risk_api_calculates_realized_volatility_from_shared_database(
             prices = [100, 101, 100, 102, 101, 103, 102, 104, 103, 105,
                       104, 106, 105, 107, 106, 108, 107, 109, 108, 110,
                       109, 111, 110, 112, 111]
-            for index, close in enumerate(prices, start=1):
+            today = datetime.now(timezone.utc).date()
+            first_day = today - timedelta(days=len(prices) - 1)
+            for index, close in enumerate(prices):
+                day = first_day + timedelta(days=index)
                 records.append({
-                    "date": f"2026-01-{index:02d}", "open": close,
+                    "date": day.isoformat(), "open": close,
                     "high": close + 1, "low": close - 1, "close": close,
                 })
             saved = client.post("/api/v1/data/market", json={
                 "symbol": "RISK-API", "market": "JP", "timeframe": "1d",
                 "source": "test-provider", "quality": "high", "status": "available",
-                "data_as_of": "2026-01-25T00:00:00Z",
+                "data_as_of": f"{today.isoformat()}T00:00:00Z",
                 "payload": {"records": records},
             })
             assert saved.status_code == 200, saved.text
@@ -256,18 +263,22 @@ def test_portfolio_risk_uses_one_common_valuation_date_for_all_holdings():
     app.dependency_overrides[get_db] = override_get_db
     try:
         with TestClient(app) as client:
+            today = datetime.now(timezone.utc).date()
             for symbol, last_day, multiplier in [("RISK-A", 25, 1), ("RISK-B", 24, 2)]:
                 records = []
+                first_day = today - timedelta(days=last_day - 1)
                 for day in range(1, last_day + 1):
                     close = (100 + day + (day % 3)) * multiplier
+                    price_date = first_day + timedelta(days=day - 1)
                     records.append({
-                        "date": f"2026-01-{day:02d}", "open": close,
+                        "date": price_date.isoformat(), "open": close,
                         "high": close + 1, "low": close - 1, "close": close,
                     })
+                snapshot_date = first_day + timedelta(days=last_day - 1)
                 saved = client.post("/api/v1/data/market", json={
                     "symbol": symbol, "market": "JP", "timeframe": "1d",
                     "source": "test-provider", "quality": "high", "status": "available",
-                    "data_as_of": f"2026-01-{last_day:02d}T00:00:00Z",
+                    "data_as_of": f"{snapshot_date.isoformat()}T00:00:00Z",
                     "payload": {"records": records},
                 })
                 assert saved.status_code == 200, saved.text
@@ -278,9 +289,10 @@ def test_portfolio_risk_uses_one_common_valuation_date_for_all_holdings():
             })
             assert response.status_code == 200, response.text
             body = response.json()
-            assert body["valuation_date"] == "2026-01-24"
-            assert body["data_quality"]["RISK-A"]["price_date"] == "2026-01-24"
-            assert body["data_quality"]["RISK-B"]["price_date"] == "2026-01-24"
+            common_day = (today - timedelta(days=1)).isoformat()
+            assert body["valuation_date"] == common_day
+            assert body["data_quality"]["RISK-A"]["price_date"] == common_day
+            assert body["data_quality"]["RISK-B"]["price_date"] == common_day
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
