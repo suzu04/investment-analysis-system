@@ -839,11 +839,20 @@ def dashboard_overview(db: Session = Depends(get_db)):
             .order_by(model.data_as_of.desc(), model.id.desc())
             .first()
         )
-        latest_data[name] = None if record is None else {
-            "symbol": record.symbol, "source": record.source,
-            "quality": record.quality, "status": record.status,
-            "data_as_of": record.data_as_of, "warnings": record.warnings or [],
-        }
+        if record is None:
+            latest_data[name] = None
+        else:
+            freshness = evaluate_freshness(name, record.data_as_of, record.status)
+            warnings = list(record.warnings or [])
+            if freshness["warning"]:
+                warnings.append(freshness["warning"])
+            latest_data[name] = {
+                "symbol": record.symbol, "source": record.source,
+                "quality": record.quality, "status": freshness["status"],
+                "freshness_age_days": freshness["age_days"],
+                "freshness_max_age_days": freshness["max_age_days"],
+                "data_as_of": record.data_as_of, "warnings": warnings,
+            }
 
     recent = (
         db.query(AnalysisRecord)
