@@ -48,3 +48,21 @@ def test_backtest_api_rejects_invalid_returns():
         json={"returns": [0.1, -1.2]},
     )
     assert response.status_code == 400
+
+
+def test_risk_api_accepts_distinct_asset_and_portfolio_volatility():
+    response = client.post(
+        "/api/v1/risk/assess",
+        json={
+            "symbol": "TEST",
+            "proposed_weight": 0.05,
+            "annualized_volatility": 0.15,
+            "portfolio_annualized_volatility": 0.25,
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["approved_for_review"] is False
+    assert any("ポートフォリオ全体" in flag for flag in body["flags"])
+    assert body["metrics"]["max_asset_volatility"] == 0.20
+    assert body["execution_authorized"] is False
