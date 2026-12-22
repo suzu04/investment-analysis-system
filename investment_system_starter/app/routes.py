@@ -1,5 +1,6 @@
 from typing import Any
 from datetime import date, datetime
+import math
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -526,21 +527,67 @@ def create_portfolio_execution_plan(
         if not snapshots:
             raise HTTPException(status_code=404, detail=f"市場データがありません: {symbol}")
         snapshot = snapshots[0]
+
+        # 新しい価格と古い統合判断を混在させない。過去データ形式の
+        # 分析履歴で基準日が記録されていない場合は警告付きで互換対応する。
+        department_results = payload.get("department_results", [])
+        market_result = next(
+            (item for item in department_results
+             if isinstance(item, dict) and item.get("department") == "market"),
+            None,
+        ) if isinstance(department_results, list) else None
+        analysis_market_as_of = market_result.get("data_as_of") if market_result else None
+        alignment_warning = None
+        if analysis_market_as_of and snapshot.data_as_of:
+            try:
+                analysis_date = datetime.fromisoformat(str(analysis_market_as_of).replace("Z", "+00:00"))
+                snapshot_date = snapshot.data_as_of
+                if analysis_date.tzinfo is None:
+                    analysis_date = analysis_date.replace(tzinfo=datetime.now().astimezone().tzinfo)
+                if snapshot_date.tzinfo is None:
+                    snapshot_date = snapshot_date.replace(tzinfo=datetime.now().astimezone().tzinfo)
+                if analysis_date != snapshot_date:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"分析判断と最新市場データの基準日が一致しません: {symbol}。先に統合分析を再実行してください。",
+                    )
+            except ValueError:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"分析判断の市場データ基準日を確認できません: {symbol}。先に統合分析を再実行してください。",
+                )
+        else:
+            alignment_warning = "分析履歴に市場データ基準日がないため、価格と判断の同時点性を検証できません。"
+
+        if snapshot.status in ("stale", "unavailable"):
+            raise HTTPException(
+                status_code=409,
+                detail=f"市場データの状態が{snapshot.status}のため、ポートフォリオ計画を作成できません: {symbol}",
+            )
         rows = snapshot.payload.get("records", []) if isinstance(snapshot.payload, dict) else []
-        valid_rows = [
-            row for row in rows
-            if isinstance(row, dict) and isinstance(row.get("close"), (int, float))
-            and not isinstance(row.get("close"), bool) and row.get("close") > 0
-        ]
+        valid_rows = []
+        for row in rows:
+            if not isinstance(row, dict) or not isinstance(row.get("date"), str):
+                continue
+            close = row.get("close")
+            if isinstance(close, bool) or not isinstance(close, (int, float)):
+                continue
+            if not math.isfinite(float(close)) or close <= 0:
+                continue
+            valid_rows.append(row)
         if not valid_rows:
             raise HTTPException(status_code=404, detail=f"有効な終値データがありません: {symbol}")
         latest = max(valid_rows, key=lambda row: str(row.get("date", "")))
         prices[symbol] = float(latest["close"])
+        warnings = list(snapshot.warnings or [])
+        if alignment_warning:
+            warnings.append(alignment_warning)
         data_quality[symbol] = {
             "source": snapshot.source, "quality": snapshot.quality,
             "status": snapshot.status, "data_as_of": snapshot.data_as_of,
             "price_date": latest.get("date"),
-            "warnings": snapshot.warnings or [],
+            "analysis_market_data_as_of": analysis_market_as_of,
+            "warnings": warnings,
         }
 
     try:
