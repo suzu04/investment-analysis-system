@@ -19,7 +19,7 @@ Colabで開発・検証するためのモジュール型投資分析システム
 
 ## Colabでセットアップ
 
-最短手順はリポジトリの `colab/Investment_System_Validation.ipynb` をColabで開き、検証セルを実行する方法です。このNotebookは専用フォルダ・専用SQLite DBを使用し、既存の作業フォルダとDBを変更しません。
+最短手順はリポジトリの `colab/Investment_System_Validation.ipynb` をColabで開き、検証セルを実行する方法です。このNotebookは専用フォルダ・専用SQLite DBを使用し、既存の作業フォルダとDBを変更しません。 [ソースコード一式（ZIP）](https://github.com/suzu04/investment-analysis-system/archive/refs/heads/build/risk-backtesting-v1.zip) からも取得できます。
 
 手動でセットアップする場合、GitHubの検証ブランチから取得します:
 
