@@ -15,8 +15,8 @@ def _row(date, fiscal_end, sales, op, roe="0.12", period="FY", np="100", eps="10
         "DiscDate": date, "DiscTime": "15:00:00", "DiscNo": date.replace("-", ""),
         "Code": "72030", "CurPerType": period, "CurFYEn": fiscal_end,
         "CurPerSt": fiscal_end[:4] + "-04-01", "CurPerEn": fiscal_end,
-        "Sales": str(sales), "OP": str(op), "NP": "100",
-        "EPS": "100.5", "TA": "1000", "Eq": "500", "EqAR": "0.5",
+        "Sales": str(sales), "OP": str(op), "NP": str(np),
+        "EPS": str(eps), "TA": "1000", "Eq": "500", "EqAR": "0.5",
         "BPS": "900", "CFO": str(cfo), "CFI": "-50", "CFF": "-20",
         "ROE": roe, "FSales": "1200", "FOP": "130", "FNP": "110",
         "FEPS": "110", "FDivAnn": "80", "FPayoutRatioAnn": "0.3",
@@ -25,13 +25,20 @@ def _row(date, fiscal_end, sales, op, roe="0.12", period="FY", np="100", eps="10
 
 def test_normalize_financials_compares_same_period_type_prior_fiscal_year():
     rows = [
-        _row("2025-05-10", "2025-03-31", 1000, 100),
-        _row("2026-05-10", "2026-03-31", 1200, 150),
+        _row("2025-05-10", "2025-03-31", 1000, 100, np=80, eps=80),
+        _row("2026-05-10", "2026-03-31", 1200, 150, np=100, eps=100),
     ]
     result = normalize_financial_records(rows)
     latest = result["latest"]
     assert latest["revenue_growth"] == pytest.approx(0.2)
-    assert latest["operating_profit_growth"] == pytest.approx(0.5)\n    assert latest["net_income_growth"] == pytest.approx(0.25)\n    assert latest["earnings_growth"] == pytest.approx(0.25)\n    assert latest["eps_growth"] == pytest.approx(0.25)\n    assert latest["operating_margin"] == pytest.approx(0.125)\n    assert latest["operating_margin_change"] == pytest.approx(0.025)\n    assert latest["debt_to_equity"] == pytest.approx(1.0)\n    assert latest["operating_cash_flow_to_net_income"] == pytest.approx(1.2)
+    assert latest["operating_profit_growth"] == pytest.approx(0.5)
+    assert latest["net_income_growth"] == pytest.approx(0.25)
+    assert latest["earnings_growth"] == pytest.approx(0.25)
+    assert latest["eps_growth"] == pytest.approx(0.25)
+    assert latest["operating_margin"] == pytest.approx(0.125)
+    assert latest["operating_margin_change"] == pytest.approx(0.025)
+    assert latest["debt_to_equity"] == pytest.approx(1.0)
+    assert latest["operating_cash_flow_to_net_income"] == pytest.approx(1.2)
     assert latest["roe"] == pytest.approx(0.12)
     assert latest["equity_ratio"] == pytest.approx(0.5)
     assert latest["forecast_annual_dividend"] == pytest.approx(80)
@@ -41,12 +48,14 @@ def test_normalize_financials_compares_same_period_type_prior_fiscal_year():
 
 def test_normalize_financials_does_not_compare_different_period_types():
     rows = [
-        _row("2025-05-10", "2025-03-31", 1000, 100, period="FY"),
-        _row("2026-02-10", "2026-03-31", 900, 90, period="3Q"),
+        _row("2025-05-10", "2025-03-31", 1000, 100, period="FY", np=80),
+        _row("2026-02-10", "2026-03-31", 900, 90, period="3Q", np=100),
     ]
     latest = normalize_financial_records(rows)["latest"]
     assert latest["revenue_growth"] is None
-    assert latest["operating_profit_growth"] is None\n    assert latest["net_income_growth"] is None\n    assert latest["earnings_growth"] is None
+    assert latest["operating_profit_growth"] is None
+    assert latest["net_income_growth"] is None
+    assert latest["earnings_growth"] is None
 
 
 def test_fetch_requires_api_key_without_making_request(monkeypatch):
