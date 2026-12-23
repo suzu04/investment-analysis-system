@@ -75,9 +75,56 @@ def normalize_financial_records(rows: list[dict[str, Any]]) -> dict[str, Any]:
     sales = _number(latest.get("Sales"))
     operating_profit = _number(latest.get("OP"))
     net_income = _number(latest.get("NP"))
+    eps = _number(latest.get("EPS"))
+    total_assets = _number(latest.get("TA"))
+    equity = _number(latest.get("Eq"))
+    operating_cash_flow = _number(latest.get("CFO"))
+    investing_cash_flow = _number(latest.get("CFI"))
     previous_sales = _number(previous.get("Sales")) if previous else None
     previous_op = _number(previous.get("OP")) if previous else None
     previous_np = _number(previous.get("NP")) if previous else None
+    previous_eps = _number(previous.get("EPS")) if previous else None
+
+    revenue_growth = _growth(sales, previous_sales)
+    operating_profit_growth = _growth(operating_profit, previous_op)
+    net_income_growth = _growth(net_income, previous_np)
+    eps_growth = _growth(eps, previous_eps)
+    operating_margin = operating_profit / sales if operating_profit is not None and sales else None
+    net_margin = net_income / sales if net_income is not None and sales else None
+    previous_operating_margin = (
+        previous_op / previous_sales
+        if previous_op is not None and previous_sales else None
+    )
+    previous_net_margin = (
+        previous_np / previous_sales
+        if previous_np is not None and previous_sales else None
+    )
+    operating_margin_change = (
+        operating_margin - previous_operating_margin
+        if operating_margin is not None and previous_operating_margin is not None else None
+    )
+    net_margin_change = (
+        net_margin - previous_net_margin
+        if net_margin is not None and previous_net_margin is not None else None
+    )
+    equity_ratio = _number(latest.get("EqAR"))
+    debt_to_equity = (
+        (total_assets - equity) / equity
+        if total_assets is not None and equity is not None and equity > 0
+        and total_assets >= equity else None
+    )
+    cash_flow_to_net_income = (
+        operating_cash_flow / abs(net_income)
+        if operating_cash_flow is not None and net_income is not None and net_income != 0 else None
+    )
+    free_cash_flow = (
+        operating_cash_flow + investing_cash_flow
+        if operating_cash_flow is not None and investing_cash_flow is not None else None
+    )
+    free_cash_flow_to_assets = (
+        free_cash_flow / total_assets
+        if free_cash_flow is not None and total_assets is not None and total_assets > 0 else None
+    )
 
     normalized = {
         "disclosure_date": latest.get("DiscDate"),
@@ -92,13 +139,14 @@ def normalize_financial_records(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "operating_profit": operating_profit,
         "ordinary_profit": _number(latest.get("OdP")),
         "net_income": net_income,
-        "eps": _number(latest.get("EPS")),
-        "total_assets": _number(latest.get("TA")),
-        "equity": _number(latest.get("Eq")),
-        "equity_ratio": _number(latest.get("EqAR")),
+        "eps": eps,
+        "total_assets": total_assets,
+        "equity": equity,
+        "equity_ratio": equity_ratio,
+        "debt_to_equity": debt_to_equity,
         "bps": _number(latest.get("BPS")),
-        "operating_cash_flow": _number(latest.get("CFO")),
-        "investing_cash_flow": _number(latest.get("CFI")),
+        "operating_cash_flow": operating_cash_flow,
+        "investing_cash_flow": investing_cash_flow,
         "financing_cash_flow": _number(latest.get("CFF")),
         "cash_and_equivalents": _number(latest.get("CashEq")),
         "roe": _number(latest.get("ROE")),
@@ -108,11 +156,19 @@ def normalize_financial_records(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "forecast_eps": _number(latest.get("FEPS")),
         "forecast_annual_dividend": _number(latest.get("FDivAnn")),
         "forecast_payout_ratio": _number(latest.get("FPayoutRatioAnn")),
-        "revenue_growth": _growth(sales, previous_sales),
-        "earnings_growth": _growth(
-            operating_profit if operating_profit is not None else net_income,
-            previous_op if operating_profit is not None else previous_np,
-        ),
+        "revenue_growth": revenue_growth,
+        "operating_profit_growth": operating_profit_growth,
+        "net_income_growth": net_income_growth,
+        "eps_growth": eps_growth,
+        # 旧APIとの互換名。earningsは純利益の成長率として統一する。
+        "earnings_growth": net_income_growth,
+        "operating_margin": operating_margin,
+        "net_margin": net_margin,
+        "operating_margin_change": operating_margin_change,
+        "net_margin_change": net_margin_change,
+        "operating_cash_flow_to_net_income": cash_flow_to_net_income,
+        "free_cash_flow": free_cash_flow,
+        "free_cash_flow_to_assets": free_cash_flow_to_assets,
         "comparable_period_disclosure_date": previous.get("DiscDate") if previous else None,
         "comparison_basis": "same_period_type_previous_fiscal_year_cumulative",
         "raw": latest,
@@ -123,7 +179,7 @@ def normalize_financial_records(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "data_as_of": latest.get("DiscDate"),
         "warnings": [
             "Freeプランの財務データは原則12週間遅延します。短期売買の最新決算検知には使用できません。",
-            "Sales/OP/NPは四半期単体ではなく期首からの累計値です。同じ期間区分の前年累計値と比較しています。",
+            "Sales/OP/NP/EPSの成長率・利益率変化は、同じ期間区分の前年累計値と比較しています。四半期単体の成長率ではありません。",
             "ROE・自己資本比率は開示値をそのまま使用します。業種差・会計基準・一時損益の補正は未実施です。",
             "J-Quantsの数値はXBRL由来です。PDF表示値と異なる場合や、XBRL未提出の開示が収録されない場合があります。",
         ],
