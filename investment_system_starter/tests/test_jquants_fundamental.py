@@ -10,14 +10,14 @@ from investment_system.data.providers.jquants_fundamental import (
 )
 
 
-def _row(date, fiscal_end, sales, op, roe="0.12", period="FY"):
+def _row(date, fiscal_end, sales, op, roe="0.12", period="FY", np="100", eps="100.5", cfo="120"):
     return {
         "DiscDate": date, "DiscTime": "15:00:00", "DiscNo": date.replace("-", ""),
         "Code": "72030", "CurPerType": period, "CurFYEn": fiscal_end,
         "CurPerSt": fiscal_end[:4] + "-04-01", "CurPerEn": fiscal_end,
         "Sales": str(sales), "OP": str(op), "NP": "100",
         "EPS": "100.5", "TA": "1000", "Eq": "500", "EqAR": "0.5",
-        "BPS": "900", "CFO": "120", "CFI": "-50", "CFF": "-20",
+        "BPS": "900", "CFO": str(cfo), "CFI": "-50", "CFF": "-20",
         "ROE": roe, "FSales": "1200", "FOP": "130", "FNP": "110",
         "FEPS": "110", "FDivAnn": "80", "FPayoutRatioAnn": "0.3",
     }
@@ -31,7 +31,7 @@ def test_normalize_financials_compares_same_period_type_prior_fiscal_year():
     result = normalize_financial_records(rows)
     latest = result["latest"]
     assert latest["revenue_growth"] == pytest.approx(0.2)
-    assert latest["earnings_growth"] == pytest.approx(0.5)
+    assert latest["operating_profit_growth"] == pytest.approx(0.5)\n    assert latest["net_income_growth"] == pytest.approx(0.25)\n    assert latest["earnings_growth"] == pytest.approx(0.25)\n    assert latest["eps_growth"] == pytest.approx(0.25)\n    assert latest["operating_margin"] == pytest.approx(0.125)\n    assert latest["operating_margin_change"] == pytest.approx(0.025)\n    assert latest["debt_to_equity"] == pytest.approx(1.0)\n    assert latest["operating_cash_flow_to_net_income"] == pytest.approx(1.2)
     assert latest["roe"] == pytest.approx(0.12)
     assert latest["equity_ratio"] == pytest.approx(0.5)
     assert latest["forecast_annual_dividend"] == pytest.approx(80)
@@ -46,7 +46,7 @@ def test_normalize_financials_does_not_compare_different_period_types():
     ]
     latest = normalize_financial_records(rows)["latest"]
     assert latest["revenue_growth"] is None
-    assert latest["earnings_growth"] is None
+    assert latest["operating_profit_growth"] is None\n    assert latest["net_income_growth"] is None\n    assert latest["earnings_growth"] is None
 
 
 def test_fetch_requires_api_key_without_making_request(monkeypatch):
