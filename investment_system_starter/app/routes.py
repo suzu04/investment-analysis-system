@@ -29,6 +29,7 @@ from investment_system.data.services.data_service import DataService
 from investment_system.data.services.market_data_service import MarketDataService
 from investment_system.data.providers.registry import list_providers
 from investment_system.data.providers.jpx_investor_type import fetch_latest_weekly, JPXDataError
+from investment_system.data.providers.boj_macro import fetch_latest_macro, BOJDataError
 
 
 router = APIRouter()
@@ -360,6 +361,48 @@ def fetch_market_data_batch(
         "automatic_order_execution": False,
         "notice": "銘柄ごとに独立して保存します。失敗した銘柄以外の取得結果は保持されます。",
     }
+
+
+@router.post("/data/fetch/macro/boj")
+def fetch_boj_macro_data(db: Session = Depends(get_db)):
+    """日本銀行公式APIから主要マクロ指標を取得し、共通DBへ保存する。"""
+    try:
+        result = fetch_latest_macro()
+        service = DataService(db)
+        item = service.save_dataset(
+            "macro",
+            {
+                "symbol": None,
+                "market": "JP",
+                "timeframe": "mixed",
+                "data_as_of": result["data_as_of"],
+                "source": result["source"],
+                "quality": "medium",
+                "status": "available",
+                "payload": {
+                    "scope": "japan_macro_indicators",
+                    "records": result["records"],
+                    "observation_dates": result["observation_dates"],
+                },
+                "warnings": result["warnings"],
+            },
+        )
+        return {
+            "dataset": serialize_dataset(item),
+            "records": len(result["records"]),
+            "series_count": result["series_count"],
+            "observation_dates": result["observation_dates"],
+            "automatic_order_execution": False,
+        }
+    except (BOJDataError, ValueError) as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc))
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=502,
+            detail=f"日本銀行マクロデータの取得に失敗しました: {type(exc).__name__}",
+        )
 
 
 @router.post("/data/fetch/flows/jpx")
