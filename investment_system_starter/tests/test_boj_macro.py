@@ -51,8 +51,8 @@ def test_fetch_latest_macro_builds_normalized_record():
 
     session = Mock()
     session.get.side_effect = [
-        response([("202612", 0.50), ("20261202", 0.60)]),
-        response([("202612", 150.0), ("20261202", 153.0)]),
+        response([("20261201", 0.50), ("20261202", 0.60)]),
+        response([("20261201", 150.0), ("20261202", 153.0)]),
         response([("202611", 2.1), ("202612", 2.3)]),
         response([("202611", 1.2), ("202612", 1.4)]),
     ]
