@@ -179,7 +179,7 @@ def normalize_financial_records(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "data_as_of": latest.get("DiscDate"),
         "warnings": [
             "Freeプランの財務データは原則12週間遅延します。短期売買の最新決算検知には使用できません。",
-            "Sales/OP/NP/EPSの成長率・利益率変化は、同じ期間区分の前年累計値と比較しています。四半期単体の成長率ではありません。",
+            "Sales/OP/NP/EPSは四半期単体ではなく期首からの累計値です。成長率・利益率変化は同じ期間区分の前年累計値と比較しています。",
             "ROE・自己資本比率は開示値をそのまま使用します。業種差・会計基準・一時損益の補正は未実施です。",
             "J-Quantsの数値はXBRL由来です。PDF表示値と異なる場合や、XBRL未提出の開示が収録されない場合があります。",
         ],
