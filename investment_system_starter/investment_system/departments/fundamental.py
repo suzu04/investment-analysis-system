@@ -56,7 +56,7 @@ class FundamentalAnalysis(AnalysisDepartment):
         "financing_cash_flow", "cash_and_equivalents", "roe",
         "forecast_revenue", "forecast_operating_profit", "forecast_net_income",
         "forecast_eps", "forecast_annual_dividend", "forecast_payout_ratio",
-        "revenue_growth", "operating_profit_growth", "net_income_growth",
+        "revenue_growth", "operating_profit_growth", "net_income_growth", "pe", "pb",
         "earnings_growth", "eps_growth", "operating_margin", "net_margin",
         "operating_margin_change", "net_margin_change",
         "operating_cash_flow_to_net_income", "free_cash_flow",
