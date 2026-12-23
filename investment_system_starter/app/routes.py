@@ -30,6 +30,7 @@ from investment_system.data.services.market_data_service import MarketDataServic
 from investment_system.data.providers.registry import list_providers
 from investment_system.data.providers.jpx_investor_type import fetch_latest_weekly, JPXDataError
 from investment_system.data.providers.boj_macro import fetch_latest_macro, BOJDataError
+from investment_system.data.providers.jquants_fundamental import fetch_latest_financials, JQuantsDataError
 
 
 router = APIRouter()
@@ -361,6 +362,62 @@ def fetch_market_data_batch(
         "automatic_order_execution": False,
         "notice": "銘柄ごとに独立して保存します。失敗した銘柄以外の取得結果は保持されます。",
     }
+
+
+@router.post("/data/fetch/fundamental/jquants")
+def fetch_jquants_fundamental_data(
+    symbol: str = Query(default="7203.T", min_length=1, max_length=32),
+    code: str | None = Query(default=None, min_length=4, max_length=5),
+    db: Session = Depends(get_db),
+):
+    """J-Quants API V2の財務サマリーを取得し、共通fundamentalデータセットへ保存する。"""
+    try:
+        result = fetch_latest_financials(symbol=symbol, code=code)
+        disclosed = result.get("data_as_of")
+        data_as_of = (
+            datetime.strptime(disclosed, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            if disclosed else None
+        )
+        service = DataService(db)
+        item = service.save_dataset(
+            "fundamental",
+            {
+                "symbol": symbol,
+                "market": "JP",
+                "timeframe": "quarterly",
+                "data_as_of": data_as_of,
+                "source": result["source"],
+                "quality": result["quality"],
+                "status": result["status"],
+                "payload": {
+                    "scope": "single_equity_fundamental_summary",
+                    "records": [result["latest"]],
+                    "raw_record_count": len(result["records"]),
+                    "code": result["code"],
+                    "comparison_basis": result["latest"]["comparison_basis"],
+                },
+                "warnings": result["warnings"],
+            },
+        )
+        return {
+            "dataset": serialize_dataset(item),
+            "symbol": symbol,
+            "code": result["code"],
+            "raw_record_count": len(result["records"]),
+            "latest_disclosure_date": disclosed,
+            "automatic_order_execution": False,
+        }
+    except JQuantsDataError as exc:
+        db.rollback()
+        message = str(exc)
+        status_code = 503 if "未設定" in message else 422
+        raise HTTPException(status_code=status_code, detail=message)
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=502,
+            detail=f"J-Quants財務データの取得・保存に失敗しました: {type(exc).__name__}",
+        )
 
 
 @router.post("/data/fetch/macro/boj")
