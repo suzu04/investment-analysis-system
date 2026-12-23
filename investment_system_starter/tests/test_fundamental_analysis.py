@@ -51,7 +51,7 @@ def test_fundamental_analysis_scores_growth_profitability_balance_and_cashflow()
 
 
 def test_fundamental_analysis_uses_only_available_metrics_and_excludes_per_pb():
-    record = {"revenue_growth": 0.10, "earnings_growth": -0.10, "pe": 8, "pb": 0.8}
+    record = {"revenue_growth": 0.10, "net_income_growth": -0.10, "pe": 8, "pb": 0.8}
     result = FundamentalAnalysis().analyze(
         AnalysisRequest(symbol="7203.T", datasets={"fundamental": _snapshot(record)})
     )
