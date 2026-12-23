@@ -21,3 +21,10 @@ def test_equal_weight():
 
 def test_max_drawdown():
     assert max_drawdown([0.1, -0.2]) < 0
+
+
+
+def test_portfolio_risk_endpoint_is_registered():
+    schema = client.get("/openapi.json")
+    assert schema.status_code == 200
+    assert "/api/v1/portfolio/risk" in schema.json()["paths"]

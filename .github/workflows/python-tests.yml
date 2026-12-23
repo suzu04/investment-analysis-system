@@ -1,0 +1,49 @@
+name: Python tests
+
+on:
+  push:
+    branches: ["build/risk-backtesting-v1"]
+  pull_request:
+    branches: ["feature/analysis-engine-v1"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: investment_system_starter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: investment_system_starter/pyproject.toml
+      - name: Install project and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+          pip install pytest httpx
+      - name: Run test suite
+        run: pytest -q
+
+      - name: Validate Colab notebook Python syntax
+        run: |
+          python - <<'PY'
+          import ast
+          import json
+          from pathlib import Path
+
+          notebook_path = Path("../colab/Investment_System_Validation.ipynb")
+          notebook = json.loads(notebook_path.read_text(encoding="utf-8"))
+          code_cells = [
+              "".join(cell.get("source", []))
+              for cell in notebook.get("cells", [])
+              if cell.get("cell_type") == "code"
+          ]
+          if not code_cells:
+              raise SystemExit("No Python code cells found in the Colab notebook.")
+          for index, source in enumerate(code_cells, start=1):
+              ast.parse(source, filename=f"colab-code-cell-{index}")
+          print(f"Notebook JSON valid; {len(code_cells)} Python code cell(s) passed AST syntax validation.")
+          PY
