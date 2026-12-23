@@ -566,6 +566,17 @@ def run_analysis_from_database(
                 if record.symbol is None
                 and record.source == "jpx_official_investor_type_weekly"
             ][:1]
+        # 日本銀行マクロ統計は市場全体・国内経済の観測値としてsymbol=NULLで保存する。
+        # 個別銘柄データがない場合に限り、同一市場のBOJ公式マクロsnapshotを補完する。
+        if not records and dataset == "macro":
+            market_macro_records = service.search_dataset(
+                dataset="macro", symbol=None, market=request.market, limit=100
+            )
+            records = [
+                record for record in market_macro_records
+                if record.symbol is None
+                and record.source == "boj_time_series_api"
+            ][:1]
         if not records:
             continue
         item = records[0]
