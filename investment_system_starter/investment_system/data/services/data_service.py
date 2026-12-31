@@ -100,10 +100,11 @@ class DataService:
                 schema_version="1.0",
             )
             self.session.add(shared)
+            self.session.flush()
+            item.shared_dataset_id = shared.id
             self.session.commit()
             self.session.refresh(item)
             self.session.refresh(shared)
-            item.shared_dataset_id = shared.id
 
             return item
 
