@@ -167,8 +167,16 @@ def get_modules():
 @router.get("/departments")
 def get_department_registry():
     """13部門の役割・入力データ・出力レポート・実装状況を返す。"""
+    supported = set(supported_analysis_departments())
     departments = list_departments()
-    return {"count": len(departments), "departments": departments}
+    for department in departments:
+        department["analysis_endpoint_available"] = department["department_id"] in supported
+        department["analysis_execution"] = (
+            "independent_analyzer" if department["analysis_endpoint_available"]
+            else "data_workspace_and_report_storage_only"
+        )
+    return {"count": len(departments), "departments": departments,
+            "independent_analyzer_count": len(supported)}
 
 
 @router.get("/departments/{department_id}")
