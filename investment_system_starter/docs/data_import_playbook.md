@@ -162,4 +162,4 @@ research_packは、含まれる各データセットについて `/api/v1/datase
 
 分析エンジンへ渡す際、`payload.records`（または対応する`holdings`）のうちオブジェクト形式でない行は分析対象から除外します。除外が発生した場合は警告・件数を入力マニフェストに残し、その分析レポートを `partial` として扱います。レポートの `input_dataset_ids` と `used_dataset_ids` は、同じ論理データ種別の重複・別名を整理した後、分析リクエストに実際に渡したスナップショットを示します。より新しいスナップショットに置き換えられたIDは `excluded_dataset_details` に理由を記録します。
 
-部門一覧の `/api/v1/departments/readiness` でも、必要データの有無に加えて各入力の鮮度を確認できます。`stale_count` と `unknown_freshness_count` を確認し、`readiness_state` が `stale_data_present` または `freshness_unknown` の場合は、データが存在していても更新時点を確認してから分析してください。
+部門一覧の `/api/v1/departments/readiness` でも、必要データの有無に加えて各入力の鮮度を確認できます。`available_count` はデータの存在数、`fresh_count` / `stale_count` / `unknown_freshness_count` / `unavailable_freshness_count` は鮮度判定の内訳です。`departments_with_complete_data` は種別の充足数であり鮮度を保証しません。鮮度まで確認できた部門数は `departments_with_fresh_data` で確認してください。`readiness_state` が `stale_data_present` または `freshness_unknown` の場合は、データが存在していても更新時点を確認してから分析してください。
