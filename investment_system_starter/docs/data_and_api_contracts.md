@@ -243,3 +243,13 @@ A department being registered does not mean its full institutional-grade data co
 - 初期の鮮度目安は market=3日、macro=14日、flow=10日、fundamental=120日。
 - 判定は `data_as_of` を優先し、未設定時は `fetched_at` を使う。状態は fresh / stale / unknown / unavailable。
 - これは更新漏れを見つけるための運用目安であり、各データの公表頻度・休場日・提供元の更新仕様に合わせて調整する。
+
+
+## 部門別データ参照
+
+- `GET /api/v1/departments/{department_id}/workspace-data` は、部門ごとの必要データ種別と、保存済み共通スナップショットの最新状態を照合する。
+- `subject` を指定すると銘柄・対象を絞り込める。未指定時は各データ種別の最新スナップショットを返す。
+- 必要データ種別ごとに available / missing を返し、取得率を算出する。
+- まだ取得経路がないデータ種別も必要要件として残し、欠損を明示する。別種のデータで代用したり、値を推定して埋めたりしない。
+- 用途別の既存データテーブルと共通スナップショットは `shared_dataset_id` で結び、保存時に同一トランザクションで関連付ける。
+- 既存DBでは起動時に不足列を追加する後方互換処理を行う。
