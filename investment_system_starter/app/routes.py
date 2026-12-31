@@ -174,9 +174,10 @@ def get_department_registry():
     departments = list_departments()
     for department in departments:
         department["analysis_endpoint_available"] = department["department_id"] in supported
-        department["workflow_endpoint_available"] = department["department_id"] == "research_pack"
+        department["workflow_endpoint_available"] = department["department_id"] in {"research_pack", "overall"}
         department["analysis_execution"] = (
             "independent_analyzer" if department["analysis_endpoint_available"]
+            else "platform_overview_workflow" if department["department_id"] == "overall"
             else "report_aggregation_workflow" if department["workflow_endpoint_available"]
             else "data_workspace_and_report_storage_only"
         )
@@ -243,7 +244,7 @@ def get_departments_readiness(
             "name": department["name"],
             "implementation_status": department["implementation_status"],
             "analysis_supported": department_id in supported_analysis_departments(),
-            "workflow_supported": department_id == "research_pack",
+            "workflow_supported": department_id in {"research_pack", "overall"},
             "required_count": len(required_types),
             "available_count": len(available),
             "missing_count": len(missing),
@@ -609,6 +610,131 @@ def calculate_backtest_metrics(request: BacktestMetricsRequest):
         }
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/system/overview-report")
+def create_system_overview_report(db: Session = Depends(get_db)):
+    """共通データ・提供元・部門・レポートの運用状況をoverallレポートとして保存する。"""
+    freshness = get_dataset_freshness_status(db=db)
+    snapshots = db.query(DatasetSnapshotRecord).order_by(
+        DatasetSnapshotRecord.fetched_at.desc()
+    ).limit(5000).all()
+    departments = []
+    for department in list_departments():
+        department_id = department["department_id"]
+        required_types = get_department_dataset_requirements(department_id)
+        available_types = {
+            item.dataset_type for item in snapshots
+            if item.status in ("available", "partial")
+        }
+        missing = sorted(set(required_types) - available_types)
+        report_query = db.query(DepartmentReportRecord).filter(
+            DepartmentReportRecord.department_id == department_id
+        )
+        latest = report_query.order_by(
+            DepartmentReportRecord.generated_at.desc()
+        ).first()
+        departments.append({
+            "department_id": department_id,
+            "name": department["name"],
+            "implementation_status": department["implementation_status"],
+            "analysis_supported": department_id in supported_analysis_departments(),
+            "workflow_supported": department_id in {"overall", "research_pack"},
+            "report_count": report_query.count(),
+            "latest_report_id": latest.id if latest else None,
+            "latest_report_at": latest.generated_at.isoformat() if latest else None,
+            "missing_dataset_types": missing,
+        })
+
+    dataset_type_counts = {}
+    quality_counts = {}
+    status_counts = {}
+    warning_items = []
+    for item in snapshots:
+        dataset_type_counts[item.dataset_type] = dataset_type_counts.get(item.dataset_type, 0) + 1
+        quality_counts[item.quality] = quality_counts.get(item.quality, 0) + 1
+        status_counts[item.status] = status_counts.get(item.status, 0) + 1
+        for warning in (item.warnings or []):
+            warning_items.append({
+                "dataset_id": item.id, "dataset_type": item.dataset_type,
+                "subject": item.subject, "provider": item.provider,
+                "warning": str(warning),
+            })
+    warning_items = warning_items[:100]
+    report_status_counts = {
+        status: db.query(DepartmentReportRecord).filter(
+            DepartmentReportRecord.status == status
+        ).count()
+        for status in ("available", "partial", "unavailable", "failed")
+    }
+    provider_coverage = get_data_coverage()
+    provider_items = provider_coverage.get("coverage", [])
+    provider_status_counts = {}
+    for item in provider_items:
+        state = item.get("status", "unknown")
+        provider_status_counts[state] = provider_status_counts.get(state, 0) + 1
+
+    missing_department_inputs = [
+        {"department_id": item["department_id"], "dataset_types": item["missing_dataset_types"]}
+        for item in departments if item["missing_dataset_types"]
+    ]
+    degraded = (
+        freshness["counts"].get("stale", 0)
+        + freshness["counts"].get("unavailable", 0)
+        + status_counts.get("partial", 0)
+        + status_counts.get("failed", 0)
+        + len(missing_department_inputs)
+    )
+    status = "partial" if degraded or warning_items else "available"
+    body = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "database": {
+            "status": "connected",
+            "dataset_snapshot_count": len(snapshots),
+            "department_report_count": sum(report_status_counts.values()),
+        },
+        "datasets": {
+            "counts_by_type": dataset_type_counts,
+            "counts_by_quality": quality_counts,
+            "counts_by_status": status_counts,
+            "freshness_counts": freshness["counts"],
+            "freshness_rules_days": freshness["freshness_rules_days"],
+            "freshness_items": freshness["results"],
+        },
+        "providers": {
+            "coverage_status_counts": provider_status_counts,
+            "coverage": provider_items,
+        },
+        "departments": departments,
+        "reports": {"counts_by_status": report_status_counts},
+        "missing_department_inputs": missing_department_inputs,
+        "recent_warnings": warning_items,
+        "notice": "これはシステム運用状況の集計です。データの正確性・完全性や投資判断の妥当性を保証しません。",
+    }
+    report = DepartmentReportRecord(
+        department_id="overall",
+        title="システム状況レポート",
+        subject=None,
+        status=status,
+        input_dataset_ids=[item.id for item in snapshots],
+        upstream_report_ids=[],
+        body=body,
+        methodology="共通データスナップショット、既存の鮮度判定、データ提供元カタログ、13部門の定義、部門レポート件数を読み取り集計。",
+        limitations=[
+            "取得状況はDBに登録されたスナップショットに基づき、外部提供元の実稼働やデータ内容の正しさを独立検証しません。",
+            "必要データの有無は種別単位の概況であり、対象銘柄・期間・単位の適合性までは保証しません。",
+            "鮮度の閾値は初期目安です。休場日・公表周期・提供元の遅延を完全には考慮しません。",
+            "このレポートは運用管理用であり、市場分析・投資推奨・自動発注を行いません。",
+        ],
+    )
+    try:
+        db.add(report)
+        db.commit()
+        db.refresh(report)
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="システム状況レポートの保存に失敗しました。")
+    return {"report": serialize_department_report(report), "status": status, "overview": body}
 
 
 @router.get("/dashboard/overview")
@@ -1111,7 +1237,7 @@ def summarize_department_reports(db: Session = Depends(get_db)):
             "name": department["name"],
             "implementation_status": department["implementation_status"],
             "analysis_endpoint_available": department_id in supported_analysis_departments(),
-            "workflow_endpoint_available": department_id == "research_pack",
+            "workflow_endpoint_available": department_id in {"research_pack", "overall"},
             "report_count": report_count,
             "status_counts": status_counts,
             "latest_report": serialize_department_report(latest) if latest else None,
