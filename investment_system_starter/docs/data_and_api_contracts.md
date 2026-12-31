@@ -289,3 +289,5 @@ A department being registered does not mean its full institutional-grade data co
 - Other departments return HTTP 501 with the currently supported analyzer list. Their workspace definitions, dataset requirements, data storage, and report storage remain available; no placeholder analysis is generated.
 - The stored report records the exact input dataset IDs, missing required dataset types, input warnings, methodology, and limitations. Partial input produces a partial report.
 - This endpoint does not call the integrated decision engine and does not produce an automatic cross-department investment verdict.
+
+- `GET /api/v1/departments` now exposes `analysis_endpoint_available` and `analysis_execution` per department, so the UI can distinguish a runnable specialist analyzer from a workspace that currently provides data requirements and report storage only.
