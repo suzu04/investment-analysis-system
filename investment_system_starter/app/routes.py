@@ -891,6 +891,13 @@ def create_department_report(
     db: Session = Depends(get_db),
 ):
     """部門レポートを保存し、入力データ・上流レポートとの接続を保持する。"""
+    if get_department(request.department_id) is None:
+        raise HTTPException(status_code=404, detail="Department not found")
+    if request.status not in ("available", "partial", "unavailable", "failed"):
+        raise HTTPException(
+            status_code=422,
+            detail="statusはavailable / partial / unavailable / failedのいずれかにしてください。",
+        )
     missing_datasets = [
         item_id for item_id in request.input_dataset_ids
         if db.get(DatasetSnapshotRecord, item_id) is None
