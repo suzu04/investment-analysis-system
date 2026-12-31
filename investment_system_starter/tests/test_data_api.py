@@ -796,7 +796,7 @@ def test_department_readiness_distinguishes_stale_data_from_missing_data(client)
 def test_analysis_marks_unknown_freshness_as_partial_and_discloses_it(client):
     subject = "UNKNOWN-FRESHNESS-ANALYSIS-TEST"
     saved = client.post("/api/v1/datasets", json={
-        "dataset_type": "market",
+        "dataset_type": "custom_metric",
         "subject": subject,
         "provider": "ci-unknown-freshness",
         "quality": "high",
