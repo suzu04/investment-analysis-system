@@ -25,13 +25,13 @@ DATA_COVERAGE = [
     {
         "dataset_type": "fundamental",
         "label": "企業財務・バリュエーション",
-        "status": "partial",
+        "status": "unavailable",
         "provider": None,
         "access": "manual_import_or_future_adapter",
         "api_key_required": None,
         "license_note": "現在、専用の安定した取得アダプターは未接続。",
         "limitations": [
-            "Yahoo Financeの一部項目を取得できる場合があるが、現行の取得APIとして保証しない。",
+            "現在の接続済みアダプターは価格データ専用で、財務データ取得は実装されていない。",
             "決算期・会計基準・通貨・更新日を明示したデータ投入が必要。",
         ],
     },
