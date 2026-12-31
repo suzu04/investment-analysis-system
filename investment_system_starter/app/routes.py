@@ -343,7 +343,13 @@ def get_department_workspace_data(
         "required_dataset_types": required_types,
         "available_count": len(available),
         "missing_count": len(missing),
-        "coverage": round(len(available) / len(required_types), 4) if required_types else 1.0,
+        "coverage": round(len(available) / len(required_types), 4) if required_types else None,
+        "readiness_state": (
+            "data_requirements_met" if required_types and not missing
+            else "data_requirements_missing" if required_types
+            else "workflow_available" if department_id in {"overall", "research_pack"}
+            else "no_fixed_dataset_requirement"
+        ),
         "available": available,
         "missing": missing,
         "notice": "不足データは自動補完せず、部門分析時に未取得として扱います。",
