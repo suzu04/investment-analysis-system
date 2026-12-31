@@ -638,6 +638,7 @@ def test_markdown_research_package_highlights_stale_dataset_freshness(client):
     markdown = exported.json()["content"]
     assert "### Dataset freshness" in markdown
     assert "stale" in markdown
+    assert "observation date" in markdown
     assert "dataset_freshness" in markdown
 
 def test_explicit_analysis_dataset_selection_reports_exclusion_reasons(client):
