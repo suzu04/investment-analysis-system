@@ -226,6 +226,8 @@ The repository currently implements the initial usable workflow in code. This is
 - Manual JSON dataset registration and batch registration are available; market-data retrieval currently uses the Yahoo Finance daily adapter.
 - A saved `overall` report inventories all 13 departments and their report/data readiness.
 - A saved `research_pack` report preserves differences and unknowns rather than forcing a central conclusion.
+- Research-package review derives date coverage from dated input records and flags different coverage ranges for the same dataset type across reports; undated records remain unclassified rather than being assigned guessed periods.
+- Markdown export includes per-report dataset coverage, so an external AI can distinguish reports based on different observation windows. This is a consistency warning, not a claim that different periods are inherently invalid.
 - Markdown export is the current AI handoff format. External AI invocation is user-directed.
 
 ### Explicitly incomplete / operational dependencies
