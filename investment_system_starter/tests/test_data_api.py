@@ -793,3 +793,32 @@ def test_department_readiness_distinguishes_stale_data_from_missing_data(client)
     assert market["readiness_state"] == "stale_data_present"
     assert market["available"][0]["freshness"] == "stale"
 
+def test_analysis_marks_unknown_freshness_as_partial_and_discloses_it(client):
+    subject = "UNKNOWN-FRESHNESS-ANALYSIS-TEST"
+    saved = client.post("/api/v1/datasets", json={
+        "dataset_type": "market",
+        "subject": subject,
+        "provider": "ci-unknown-freshness",
+        "quality": "high",
+        "status": "available",
+        "coverage": {"records": 5},
+        "payload": {"records": [
+            {"date": "2026-12-27", "close": 97},
+            {"date": "2026-12-28", "close": 98},
+            {"date": "2026-12-29", "close": 99},
+            {"date": "2026-12-30", "close": 100},
+            {"date": "2026-12-31", "close": 101},
+        ]},
+        "warnings": [],
+    })
+    assert saved.status_code == 200, saved.text
+    response = client.post("/api/v1/departments/market/analyze", json={
+        "subject": subject,
+        "dataset_ids": [saved.json()["dataset_id"]],
+    })
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "partial"
+    assert body["report"]["body"]["input_dataset_manifest"][0]["freshness"]["state"] == "unknown"
+    assert any("鮮度を確認できません" in item for item in body["report"]["limitations"])
+
