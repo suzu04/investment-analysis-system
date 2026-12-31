@@ -1,3 +1,4 @@
+import pytest
 from investment_system.common.schemas import AnalysisRequest, DatasetSnapshot, DataQuality, DataStatus, Signal
 from investment_system.departments.sector_analysis import SectorAnalysis
 from investment_system.departments.runner import run_department_analysis, supported_analysis_departments
@@ -53,7 +54,7 @@ def test_sector_analysis_aggregates_flow_fundamental_and_earnings_by_symbol():
     })
     result = SectorAnalysis().analyze(request)
     sector = result.metrics["sectors"]["Industrials"]
-    assert sector["revenue_growth_median"] == .15
+    assert sector["revenue_growth_median"] == pytest.approx(.15)
     assert sector["flow_totals"]["net_flow"] == 80
     assert sector["earnings_surprise_pct_median"] == .1
 
