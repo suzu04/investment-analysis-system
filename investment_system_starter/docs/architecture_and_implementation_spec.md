@@ -1,0 +1,198 @@
+# Investment Intelligence Platform — Architecture & Implementation Specification
+
+## 1. Product definition
+
+This repository is being evolved into an investment data and intelligence preparation platform.
+
+Primary purpose:
+- Collect data from external providers and user-supplied files.
+- Normalize, timestamp, validate, retain, and expose data with provenance and quality metadata.
+- Run specialist calculations and domain analyses independently.
+- Preserve cross-department connections through shared datasets and explicit report references.
+- Produce reusable reports and AI-ready export packages for user-directed analysis.
+
+Non-goals:
+- No automatic final investment verdict or mandatory multi-agent orchestration.
+- No automatic order placement or trading.
+- No requirement to implement every advanced analytical method internally when a reliable specialist tool already exists.
+
+The user chooses which reports/data to send to ChatGPT or another AI for final synthesis.
+
+## 2. Architecture
+
+1. External sources and tools
+   - Market prices, indices, FX, rates, fundamentals, earnings, macro, flows, derivatives, news/events.
+   - APIs, file imports, and manual records are all valid input methods.
+   - Provider availability, licensing, delay, and coverage must be explicit.
+
+2. Shared data platform
+   - Provider adapters, ingestion jobs, normalization, validation, persistence, query services.
+   - Every dataset carries source, provider, observed/as-of time, fetched time, units, coverage, quality, status, and warnings.
+   - Raw/source payload should be retained where practical; normalized records are the common analytical interface.
+
+3. Specialist departments
+   - Each department reads shared datasets and writes a specialist report.
+   - Departments may reference reports from other departments but must not duplicate data ingestion.
+   - Missing data produces an explicit unavailable/partial result, never fabricated neutral metrics.
+
+4. Shared report store
+   - Versioned reports with department, subject, period, generated time, source dataset IDs, methodology, evidence, metrics, caveats, and linked reports.
+   - Reports remain readable independently and can be compared across time.
+
+5. User interface and export
+   - Market overview, department workspaces, asset pages, report history/search, data health, and export.
+   - Exports: Markdown/PDF for narrative, CSV/XLSX for tables, JSON for structured machine-readable context.
+   - AI package should include selected reports, key underlying data, source/time/quality metadata, and limitations.
+
+6. Optional external analysis
+   - Manual/on-demand use of ChatGPT or other AI.
+   - Future orchestration may be added as an optional layer, not a dependency of the core platform.
+
+## 3. Specialist departments (13)
+
+1. Overall information management: refresh status, coverage, stale/missing data, report index.
+2. Market analysis: indices, breadth where available, rates, FX, macro regime, monetary policy.
+3. Market structure: futures/options, open interest, IV/skew/term structure, positioning and microstructure where data exists.
+4. Flow analysis: investor-category flows, ETF flows, margin/credit, fund flows.
+5. Sector analysis: relative strength, sector rotation, industry breadth, earnings-cycle context.
+6. Leading indicators and idea discovery: unusual price/volume, momentum, catalysts, screening and candidate lists.
+7. Company analysis: financial statements, earnings, guidance, valuation, quality, competitive context.
+8. Technical analysis: trend, moving averages, RSI/MACD, volatility bands, levels, volume.
+9. AI and quant research: factors, cross-sectional/time-series statistics, correlations, anomaly detection, validated models.
+10. Cross-department research pack: organizes linked evidence and disagreements; it does not issue an automated buy/sell verdict.
+11. Risk analysis: volatility, drawdown, liquidity, correlation, scenario/stress analysis.
+12. Portfolio analysis: allocation, concentration, exposures, diversification and scenario sensitivity.
+13. Trade planning: entry/exit scenarios, sizing, costs, liquidity and staged execution plans; no order execution.
+
+## 4. Cross-department connections
+
+Connections are implemented through shared identifiers and references, not a monolithic decision engine.
+
+Examples:
+- Market regime -> sector relative strength -> candidate discovery.
+- Market structure and flow -> leading-indicator context -> risk caveats.
+- Company fundamentals + sector context + technical state -> company research pack.
+- Quant factors -> candidate discovery and portfolio exposure analysis.
+- Risk metrics -> portfolio analysis and trade planning.
+- Every department report links to the exact input dataset snapshots and relevant upstream reports.
+
+A report must distinguish:
+- observed facts,
+- calculated metrics,
+- interpretation,
+- assumptions/estimates,
+- unavailable information.
+
+## 5. Common data contract
+
+Each dataset snapshot should expose:
+- dataset_type, subject/symbol, market, timeframe/frequency
+- records (normalized records)
+- source_id, provider, source_url/reference when available
+- observed_at / data_as_of, fetched_at
+- unit, currency, timezone
+- quality: high | medium | low | unavailable
+- status: available | partial | stale | unavailable
+- coverage_start, coverage_end, observation_count
+- warnings, limitations, raw_payload_reference
+
+Each record should preserve its observation date/time and relevant unit/currency. Do not silently mix adjusted and unadjusted prices, currencies, timezones, or reporting periods.
+
+## 6. Report contract
+
+A department report should include:
+- report_id, department_id, subject, period
+- generated_at, data_as_of, input_dataset_ids, upstream_report_ids
+- status and data-quality summary
+- executive summary and findings
+- metrics and chart-ready series
+- evidence/source references
+- interpretation and risks
+- methodology, assumptions, limitations
+- follow-up questions or data gaps
+
+Report status: complete | partial | unavailable | stale | failed.
+A department can complete with partial data only when the gaps are disclosed.
+
+## 7. Data provider strategy
+
+Provider adapters must be replaceable and must declare:
+- supported datasets, markets, symbols, intervals, history depth
+- authentication requirements and rate limits
+- price delay and update cadence
+- licensing/redistribution constraints
+- reliability/known limitations
+
+Initial public market price adapter may reuse yfinance as a non-official, best-effort source. It must not be represented as an institutional-grade or guaranteed feed.
+
+Japanese investor flows, derivatives, and detailed positioning are data-access risks. Do not claim coverage until a provider is connected and sample data validated. Support CSV/manual import as a practical fallback.
+
+## 8. External specialist tools
+
+Use external tools where they are materially better or reduce maintenance:
+- Backtesting: an external engine or dedicated package; this platform stores inputs, assumptions, results, and report links.
+- Portfolio optimization: specialist library/tool; this platform stores portfolio inputs and outputs with assumptions.
+- Chart rendering: chart library, not bespoke chart engine.
+- AI synthesis: user-directed external AI, optional export package.
+
+External tool adapters should be isolated behind service interfaces. Their outputs are stored as reports/datasets and are not allowed to bypass provenance metadata.
+
+## 9. Implementation boundaries and order
+
+Phase A — foundation:
+- Align module taxonomy and remove automatic final-decision coupling from the user-facing workflow.
+- Finalize dataset/report contracts and IDs.
+- Add report storage and dataset provenance/quality coverage.
+- Establish provider adapter and import interfaces.
+
+Phase B — initial usable departments:
+- Overall information management, market, technical, fundamentals, macro, flow (where data exists), sector, discovery, risk, portfolio, trade planning, quant, cross-department research pack.
+- Start with honest coverage and usable basic reports; advanced subfeatures can remain explicitly unavailable.
+
+Phase C — interface and export:
+- Department pages, market dashboard, report history, AI-ready export bundle.
+- One consolidated end-to-end smoke check.
+
+Phase D — coverage upgrades:
+- Add paid/official data sources only after access and licensing are confirmed.
+- Extend derivatives, institutional flows, advanced quant, and model validation.
+
+## 10. Completion criteria
+
+The initial release is usable when:
+1. At least one real provider can fetch and store supported market data.
+2. A user can import additional datasets using a documented common format.
+3. Each of the 13 departments is registered, with a clear input contract and report status; implemented departments produce reports, and unavailable ones disclose missing data/features.
+4. Reports retain source, timestamps, quality, assumptions, and linked input IDs.
+5. Cross-department links can be followed without a central automated verdict.
+6. Reports/data can be exported as a coherent AI-ready package.
+7. The UI makes stale, partial, unavailable, and estimated data visible.
+8. No automated trading is present.
+
+## 11. Validation policy
+
+Do not build a large test suite as the primary development activity. Use:
+- static/import checks during implementation,
+- a small set of automated checks for shared contracts and critical transformations,
+- one consolidated end-to-end smoke run at integration time.
+
+Do not require repeated user-side Colab runs for every small change. User action should normally be limited to credentials/permissions and one consolidated setup/run step where needed. Never claim a live provider integration works without actually verifying it.
+
+## 12. Existing code disposition (initial repository review)
+
+Reusable foundation identified:
+- FastAPI application and API routing.
+- SQLAlchemy database layer and common dataset records.
+- Provider registry and yfinance market data adapter.
+- Market data validation and ingestion service.
+- Common data schemas and initial market, flow, fundamental, technical, and quant analysis modules.
+- Existing backtesting metrics and portfolio allocation utilities may be retained as optional helpers, not treated as the core product.
+
+Needs redesign or extension:
+- Existing /analysis/run and IntegratedDecisionEngine coupling should not define the new product workflow.
+- Existing module registry has a different/incomplete taxonomy.
+- Dataset storage currently uses a small set of broad tables and JSON payloads; add stable dataset/report identifiers, provenance, coverage and versioning before broad expansion.
+- Current yfinance-only provider registry is insufficient for derivatives, institutional flows, macro and comprehensive fundamentals.
+- Existing specialist implementations are starter-level rule-based analyses; document limitations and avoid presenting them as institutional-grade conclusions.
+
+This document is the baseline implementation contract. Any deviation should be recorded here before it creates cross-module inconsistency.
