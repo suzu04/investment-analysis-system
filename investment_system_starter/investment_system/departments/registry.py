@@ -136,7 +136,7 @@ DEPARTMENT_DATASET_REQUIREMENTS = {
     "company": ["fundamental", "earnings", "guidance"],
     "technical": ["market", "corporate_actions"],
     "quant": ["market", "fundamental", "macro", "flow", "derivatives"],
-    "research_pack": ["market", "macro", "flow", "fundamental", "derivatives", "news"],
+    "research_pack": [],
     "risk": ["market", "derivatives", "liquidity"],
     "portfolio": ["portfolio_input"],
     "trade_planning": ["trade_planning_input", "market"],
