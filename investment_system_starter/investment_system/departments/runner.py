@@ -7,6 +7,7 @@ from investment_system.departments.fundamental import FundamentalAnalysis
 from investment_system.departments.quant import QuantAnalysis
 from investment_system.departments.risk_analysis import RiskAnalysis
 from investment_system.departments.portfolio_analysis import PortfolioAnalysis
+from investment_system.departments.trade_planning import TradePlanningAnalysis
 
 
 DEPARTMENT_ANALYZERS = {
@@ -17,6 +18,7 @@ DEPARTMENT_ANALYZERS = {
     "quant": QuantAnalysis,
     "risk": RiskAnalysis,
     "portfolio": PortfolioAnalysis,
+    "trade_planning": TradePlanningAnalysis,
 }
 
 DATASET_ALIASES = {
