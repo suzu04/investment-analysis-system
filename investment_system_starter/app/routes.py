@@ -1201,9 +1201,22 @@ def analyze_department_from_shared_data(
         item for item in required_types
         if _canonical_dataset_type(item) not in loaded_canonical_types
     )
+    input_freshness = {
+        item.id: dataset_freshness({
+            "dataset_type": item.dataset_type,
+            "data_as_of": item.data_as_of,
+            "fetched_at": item.fetched_at,
+            "status": item.status,
+        })
+        for item in selected
+    }
     degraded_inputs = [
         item for item in selected
-        if item.status not in ("available",) or item.quality in ("low", "unavailable")
+        if (
+            item.status not in ("available",)
+            or item.quality in ("low", "unavailable")
+            or input_freshness[item.id]["state"] == "stale"
+        )
     ]
     report_status = (
         "partial"
@@ -1225,6 +1238,7 @@ def analyze_department_from_shared_data(
                 "fetched_at": item.fetched_at.isoformat() if item.fetched_at else None,
                 "quality": item.quality,
                 "status": item.status,
+                "freshness": input_freshness[item.id],
             }
             for item in selected
         ],
