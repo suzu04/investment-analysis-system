@@ -261,3 +261,12 @@ A department being registered does not mean its full institutional-grade data co
 - `include_lineage=false` を指定すると、指定されたレポートとデータだけを含める。
 - 上流レポートは循環参照があっても重複収集しない。参照先が削除・欠損している場合はIDを明示する。
 - パッケージにはデータ・レポートの件数、生成日時、参照元を含め、後から根拠を追跡できるようにする。
+
+## Provider capability and data coverage catalog
+
+- `GET /api/v1/data/providers` returns both registered providers and the platform-wide data coverage catalog.
+- `available` means an implemented acquisition adapter exists; `partial` means only limited/best-effort fields or coverage; `unavailable` means no acquisition adapter is connected.
+- The only currently registered provider is the yfinance-based Yahoo Finance adapter for best-effort daily OHLCV. It is not an official institutional feed and is not treated as real-time data.
+- Fundamentals, earnings/guidance, macro/rates/FX, investor flows, derivatives, and news/events are explicitly marked partial or unavailable until a real adapter or documented manual import is implemented.
+- Derivatives and institutional flow data must not be inferred from ordinary OHLCV. Paid/official feed contracts and redistribution rights must be checked before enabling those sources.
+- Provider coverage is descriptive metadata; it does not claim that credentials, licensing, or live access have been configured.
