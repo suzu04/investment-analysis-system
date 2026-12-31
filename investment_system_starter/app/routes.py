@@ -25,6 +25,7 @@ from investment_system.data.services.market_data_service import MarketDataServic
 from investment_system.data.providers.registry import list_providers, get_data_coverage
 from investment_system.departments.registry import list_departments, get_department, get_department_dataset_requirements
 from investment_system.departments.runner import run_department_analysis, supported_analysis_departments
+from investment_system.departments.research_pack import review_research_package
 
 
 router = APIRouter()
@@ -696,6 +697,17 @@ class ResearchPackageRequest(BaseModel):
     include_lineage: bool = True
 
 
+class ResearchPackAnalysisRequest(ResearchPackageRequest):
+    subject: str | None = Field(default=None, max_length=128)
+    title: str | None = Field(default=None, max_length=256)
+
+    @model_validator(mode="after")
+    def require_material(self):
+        if not self.report_ids and not self.dataset_ids:
+            raise ValueError("report_idsまたはdataset_idsを1件以上指定してください。")
+        return self
+
+
 class DepartmentAnalysisRunRequest(BaseModel):
     subject: str = Field(..., min_length=1, max_length=128)
     dataset_ids: list[str] | None = Field(default=None, max_length=100)
@@ -1224,7 +1236,7 @@ def build_research_package(
         serialize_department_report(item)
         for item in sorted(reports_by_id.values(), key=lambda value: value.generated_at)
     ]
-    return {
+    package = {
         "package_type": "investment_research_package",
         "created_at": datetime.now(timezone.utc).isoformat(),
         "include_lineage": request.include_lineage,
@@ -1236,6 +1248,56 @@ def build_research_package(
         "missing_report_ids": sorted(missing_report_ids),
         "notice": "この資料は分析用データの整理物であり、自動的な投資判断・売買指示ではありません。",
     }
+    package["review"] = review_research_package(package)
+    return package
+
+
+@router.post("/research-packages/analyze-and-save")
+def analyze_and_save_research_package(
+    request: ResearchPackAnalysisRequest,
+    db: Session = Depends(get_db),
+):
+    """選択レポートを横断点検し、research_pack部門のレポートとして保存する。"""
+    package_request = ResearchPackageRequest(
+        report_ids=request.report_ids, dataset_ids=request.dataset_ids,
+        include_lineage=request.include_lineage,
+    )
+    package = build_research_package(package_request, db)
+    review = package["review"]
+    subjects = sorted(review["subject_distribution"])
+    subject = request.subject or (subjects[0] if len(subjects) == 1 else None)
+    report_status = "partial" if review["issues"] or review["unverified_items"] else "available"
+    report_ids = [item["report_id"] for item in package["reports"]]
+    dataset_ids = [item["dataset_id"] for item in package["datasets"]]
+    report = DepartmentReportRecord(
+        department_id="research_pack",
+        title=request.title or (f"統合分析資料 - {subject}" if subject else "統合分析資料"),
+        subject=subject, status=report_status,
+        input_dataset_ids=dataset_ids, upstream_report_ids=report_ids,
+        body={
+            "package_type": package["package_type"], "created_at": package["created_at"],
+            "review": review, "included_report_ids": report_ids,
+            "included_dataset_ids": dataset_ids,
+            "missing_report_ids": package["missing_report_ids"],
+            "missing_dataset_ids": package["missing_dataset_ids"],
+            "notice": review["notice"],
+        },
+        methodology="選択された部門レポートと明示された入力データ・上流レポートを収集し、対象の混在、部門重複、シグナルの方向性不一致、品質・状態・警告・制約を横断点検。",
+        limitations=[
+            "部門間の相違は自動解消せず、各部門の根拠・対象期間・前提を人間または外部AIが確認してください。",
+            "異なるsubject、期間、通貨、単位のレポートは直接比較できない場合があります。",
+            "この資料は情報整理であり、最終投資判断・売買推奨・発注を行いません。",
+        ] + [item["text"] for item in review["limitations"]],
+    )
+    try:
+        db.add(report)
+        db.commit()
+        db.refresh(report)
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="統合分析資料レポートの保存に失敗しました。")
+    return {"report": serialize_department_report(report), "package": package,
+            "status": report_status, "notice": review["notice"]}
 
 
 @router.post("/research-packages/export-markdown")
@@ -1306,6 +1368,28 @@ def export_research_package_markdown(
             "~~~",
             "",
         ])
+    review = package.get("review") or {}
+    lines.extend(["## Cross-department review", "", "### Signal distribution (not a consensus score)", ""])
+    for signal, count in sorted((review.get("signal_distribution") or {}).items()):
+        lines.append(f"- {signal}: {count}")
+    if not review.get("signal_distribution"):
+        lines.append("- シグナル情報を抽出できるレポートはありません。")
+    lines.extend(["", "### Differences and consistency checks", ""])
+    for issue in review.get("issues") or []:
+        lines.append(f"- [{issue.get('type')}] {issue.get('message')}")
+    if not review.get("issues"):
+        lines.append("- 明示的な相違点は検出されませんでした（矛盾がないことの保証ではありません）。")
+    lines.extend(["", "### Unverified items", ""])
+    for item in review.get("unverified_items") or []:
+        lines.append(f"- {json.dumps(item, ensure_ascii=False, default=str)}")
+    if not review.get("unverified_items"):
+        lines.append("- 未確認項目は検出されませんでした。")
+    lines.extend(["", "### Report limitations", ""])
+    for item in review.get("limitations") or []:
+        lines.append(f"- {item.get('report_id')}: {item.get('text')}")
+    if not review.get("limitations"):
+        lines.append("- 各レポートに記載された制約事項はありません。")
+    lines.append("")
     lines.extend(["## Missing references", ""])
     lines.append("- Missing dataset IDs: " + (", ".join(package["missing_dataset_ids"]) or "None"))
     lines.append("- Missing report IDs: " + (", ".join(package["missing_report_ids"]) or "None"))
