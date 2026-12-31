@@ -11,7 +11,7 @@ DEPARTMENTS = [
         "description": "データ更新、品質、分析範囲、レポート、情報不足を横断管理する。",
         "inputs": ["all_datasets", "ingestion_runs", "department_reports"],
         "outputs": ["coverage_report", "data_health_report"],
-        "implementation_status": "planned",
+        "implementation_status": "partial",
     },
     {
         "department_id": "market",
@@ -127,7 +127,7 @@ def get_department(department_id: str):
 
 # 部門が参照する共通データ種別。未実装データも要件として明示し、存在しない値は欠損扱いにする。
 DEPARTMENT_DATASET_REQUIREMENTS = {
-    "overall": ["market", "macro", "flow", "fundamental", "derivatives", "news"],
+    "overall": [],
     "market": ["market", "macro"],
     "market_structure": ["market", "derivatives", "options_surface", "futures", "positioning"],
     "flows": ["flow", "etf_flows", "margin_credit", "positioning"],
