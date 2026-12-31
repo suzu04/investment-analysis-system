@@ -549,6 +549,10 @@ class DatasetSnapshotWriteRequest(BaseModel):
     schema_version: str = "1.0"
 
 
+class DatasetSnapshotBatchWriteRequest(BaseModel):
+    datasets: list[DatasetSnapshotWriteRequest] = Field(..., min_length=1, max_length=500)
+
+
 class DepartmentReportWriteRequest(BaseModel):
     department_id: str = Field(..., min_length=1, max_length=64)
     title: str = Field(..., min_length=1, max_length=256)
@@ -628,6 +632,31 @@ def create_dataset_snapshot(
         db.rollback()
         raise HTTPException(status_code=500, detail="データセットの保存に失敗しました。")
     return serialize_snapshot(item)
+
+
+@router.post("/datasets/batch")
+def create_dataset_snapshot_batch(
+    request: DatasetSnapshotBatchWriteRequest,
+    db: Session = Depends(get_db),
+):
+    """外部データを共通スナップショット形式でまとめて登録する。"""
+    items = [
+        DatasetSnapshotRecord(**item.model_dump())
+        for item in request.datasets
+    ]
+    try:
+        db.add_all(items)
+        db.commit()
+        for item in items:
+            db.refresh(item)
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="データセット一括保存に失敗しました。")
+    return {
+        "saved_count": len(items),
+        "datasets": [serialize_snapshot(item) for item in items],
+        "notice": "入力データを加工・推定せず、受け取った内容をスナップショットとして保存しました。",
+    }
 
 
 @router.get("/datasets")
