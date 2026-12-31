@@ -46,7 +46,7 @@ form .fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;
 </div>
 <div class="panel"><h2>データ提供範囲</h2><div id="coverage" class="list"><div class="empty">読み込み中</div></div></div>
 </section>
-<section class="panel"><h2>部門別分析を実行</h2><p>対応済みの専門分析を1部門ずつ実行します。不足データは推測で補わず、部分分析として保存します。</p>
+<section class="panel"><h2>部門別分析を実行</h2><p>対応済みの専門分析を1部門ずつ、または11部門まとめて実行できます。一括実行では各部門の個別レポートを保存し、相違点を点検したAI向けMarkdown資料まで作成します。不足データは推測で補わず、部分分析として保存します。</p>
 <div class="fields"><div><label>分析部門</label><select id="analysisDepartment"></select></div><div><label>対象（銘柄コードなど）</label><input id="analysisSubject" value="7203.T"></div><div style="align-self:end"><button type="button" onclick="inspectWorkspace()">必要データを確認</button></div><div style="align-self:end"><button type="button" onclick="runDepartmentAnalysis()">この部門を分析</button><button type="button" class="secondary" onclick="runAllDepartmentAnalyses()">11部門を一括分析・AI資料作成</button></div></div>
 <div id="workspaceResult" class="list"><div class="empty">部門と対象を選び「必要データを確認」を押してください。</div></div><pre id="analysisResult" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1422;border:1px solid var(--line);border-radius:8px;padding:12px;max-height:360px;overflow:auto"></pre></section><section class="panel"><h2>外部データ・手動データを一括登録</h2><p>契約データ、公式統計、CSV等を共通形式に整えてJSONで登録します。CSVの自動解釈や単位変換は行わず、元データの意味を保ったまま保存します（最大500件）。</p><label>データセットJSON（datasets配列）</label><textarea id="datasetImportContent" rows="11" style="width:100%;background:#0b1422;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:12px;font:12px/1.5 ui-monospace,monospace">{
   "datasets": [
