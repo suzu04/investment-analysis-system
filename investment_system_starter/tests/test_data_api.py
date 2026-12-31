@@ -717,6 +717,7 @@ def test_analysis_reports_malformed_record_drops_as_partial_input(client):
     assert len(manifest["normalization_warnings"]) == 1
     assert "1件除外" in manifest["normalization_warnings"][0]
     assert body["report"]["body"]["analysis"]["data_status"] == "partial"
+    assert any("正規化警告" in item for item in body["report"]["limitations"])
 
 
 def test_analysis_lineage_contains_only_newest_snapshot_actually_used(client):
