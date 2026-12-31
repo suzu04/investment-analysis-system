@@ -250,6 +250,12 @@ def get_departments_readiness(
                     "provider": provider_info.get("provider"),
                 })
             else:
+                freshness_info = dataset_freshness({
+                    "dataset_type": item.dataset_type,
+                    "data_as_of": item.data_as_of,
+                    "fetched_at": item.fetched_at,
+                    "status": item.status,
+                })
                 available.append({
                     "dataset_type": dataset_type,
                     "dataset_id": item.id,
@@ -258,7 +264,12 @@ def get_departments_readiness(
                     "status": item.status,
                     "data_as_of": item.data_as_of,
                     "provider": item.provider,
+                    "freshness": freshness_info["state"],
+                    "age_days": freshness_info["age_days"],
+                    "freshness_threshold_days": freshness_info["threshold_days"],
                 })
+        stale_count = sum(item["freshness"] == "stale" for item in available)
+        unknown_freshness_count = sum(item["freshness"] == "unknown" for item in available)
         report_count = db.query(DepartmentReportRecord).filter(
             DepartmentReportRecord.department_id == department_id
         ).count()
@@ -271,8 +282,17 @@ def get_departments_readiness(
             "required_count": len(required_types),
             "available_count": len(available),
             "missing_count": len(missing),
+            "stale_count": stale_count,
+            "unknown_freshness_count": unknown_freshness_count,
             "coverage": round(len(available) / len(required_types), 4) if required_types else None,
-            "readiness_state": "data_requirements_met" if required_types and not missing else "data_requirements_missing" if required_types else "workflow_available" if department_id in {"overall", "research_pack"} else "no_fixed_dataset_requirement",
+            "readiness_state": (
+                "data_requirements_missing" if required_types and missing
+                else "stale_data_present" if required_types and stale_count
+                else "freshness_unknown" if required_types and unknown_freshness_count
+                else "data_requirements_met" if required_types
+                else "workflow_available" if department_id in {"overall", "research_pack"}
+                else "no_fixed_dataset_requirement"
+            ),
             "available": available,
             "missing": missing,
             "report_count": report_count,
@@ -281,6 +301,8 @@ def get_departments_readiness(
         "subject": subject,
         "department_count": len(results),
         "departments_with_complete_data": sum(x["required_count"] > 0 and x["missing_count"] == 0 for x in results),
+        "departments_with_stale_data": sum(x["stale_count"] > 0 for x in results),
+        "departments_with_unknown_freshness": sum(x["unknown_freshness_count"] > 0 for x in results),
         "departments_without_fixed_dataset_requirements": sum(x["required_count"] == 0 for x in results),
         "departments_with_analysis_runner": sum(x["analysis_supported"] for x in results),
         "departments": results,
