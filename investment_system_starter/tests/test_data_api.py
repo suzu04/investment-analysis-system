@@ -282,3 +282,53 @@ def test_batch_all_departments_returns_partial_reports_when_inputs_are_missing(c
     assert all(item["status"] == "partial" for item in body["results"])
     assert all(item["report"]["input_dataset_ids"] == [] for item in body["results"])
     assert all(item["report"]["body"]["notice"] for item in body["results"])
+
+
+
+def test_workflow_only_departments_do_not_claim_full_dataset_coverage(client):
+    response = client.get("/api/v1/departments/readiness")
+    assert response.status_code == 200, response.text
+    departments = {item["department_id"]: item for item in response.json()["departments"]}
+    for department_id in ("overall", "research_pack"):
+        item = departments[department_id]
+        assert item["workflow_supported"] is True
+        assert item["required_count"] == 0
+        assert item["coverage"] is None
+        assert item["readiness_state"] == "workflow_available"
+
+
+def test_research_pack_endpoint_saves_conflict_review_and_exports_lineage(client):
+    report_ids = []
+    for department_id, signal in (("market", "bullish"), ("flows", "bearish")):
+        saved = client.post("/api/v1/reports", json={
+            "department_id": department_id,
+            "title": f"CI {department_id} report",
+            "subject": "RESEARCH-PACK-TEST",
+            "status": "available",
+            "input_dataset_ids": [],
+            "upstream_report_ids": [],
+            "body": {"analysis": {"signal": signal}},
+            "methodology": "CI test",
+            "limitations": [],
+        })
+        assert saved.status_code == 200, saved.text
+        report_ids.append(saved.json()["report_id"])
+
+    built = client.post("/api/v1/research-packages/analyze-and-save", json={
+        "report_ids": report_ids,
+        "include_lineage": True,
+    })
+    assert built.status_code == 200, built.text
+    body = built.json()
+    assert body["report"]["department_id"] == "research_pack"
+    assert body["report"]["status"] == "partial"
+    assert set(body["report"]["upstream_report_ids"]) == set(report_ids)
+    assert any(item["type"] == "directional_disagreement" for item in body["package"]["review"]["issues"])
+
+    exported = client.post("/api/v1/research-packages/export-markdown", json={
+        "report_ids": [body["report"]["report_id"]],
+        "include_lineage": True,
+    })
+    assert exported.status_code == 200, exported.text
+    assert "CI market report" in exported.json()["content"]
+    assert "CI flows report" in exported.json()["content"]
