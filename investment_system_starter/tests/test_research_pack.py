@@ -73,3 +73,35 @@ def test_review_does_not_flag_shared_identical_periods():
     ]
     result = review_research_package({"reports": reports, "datasets": [dataset]})
     assert not any(x["type"] == "inconsistent_data_periods" for x in result["issues"])
+
+
+
+def test_review_flags_metadata_conflicts_for_same_subject_and_dataset_type():
+    datasets = [
+        {"dataset_id": "m-jpy", "dataset_type": "market", "subject": "7203.T",
+         "unit": "JPY/share", "currency": "JPY", "timezone": "Asia/Tokyo",
+         "quality": "high", "status": "available", "payload": {}},
+        {"dataset_id": "m-usd", "dataset_type": "market", "subject": "7203.T",
+         "unit": "USD/share", "currency": "USD", "timezone": "UTC",
+         "quality": "high", "status": "available", "payload": {}},
+    ]
+    reports = [
+        {"report_id": "r1", "department_id": "market", "status": "available",
+         "input_dataset_ids": ["m-jpy"], "body": {}},
+        {"report_id": "r2", "department_id": "technical", "status": "available",
+         "input_dataset_ids": ["m-usd"], "body": {}},
+    ]
+    result = review_research_package({"reports": reports, "datasets": datasets})
+    issue = next(x for x in result["issues"] if x["type"] == "inconsistent_data_metadata")
+    assert {item["field"] for item in issue["details"]} == {"unit", "currency", "timezone"}
+
+
+def test_review_does_not_compare_metadata_across_different_subjects():
+    datasets = [
+        {"dataset_id": "jpy", "dataset_type": "market", "subject": "7203.T",
+         "unit": "JPY/share", "currency": "JPY", "quality": "high", "status": "available"},
+        {"dataset_id": "usd", "dataset_type": "market", "subject": "AAPL",
+         "unit": "USD/share", "currency": "USD", "quality": "high", "status": "available"},
+    ]
+    result = review_research_package({"reports": [], "datasets": datasets})
+    assert not any(x["type"] == "inconsistent_data_metadata" for x in result["issues"])
