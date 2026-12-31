@@ -703,9 +703,22 @@ def get_dataset_freshness_status(
     # 市場データは短期更新、ファンダメンタルは決算周期を考慮した目安。
     freshness_days = {
         "market": 3,
-        "macro": 14,
+        "technical_inputs": 3,
+        "news": 3,
+        "derivatives": 1,
+        "options_surface": 1,
+        "futures": 1,
+        "liquidity": 1,
         "flow": 10,
+        "flows": 10,
+        "etf_flows": 10,
+        "margin_credit": 10,
+        "positioning": 10,
+        "macro": 14,
         "fundamental": 120,
+        "earnings": 120,
+        "guidance": 120,
+        "corporate_actions": 365,
     }
     query = db.query(DatasetSnapshotRecord)
     if dataset_type:
