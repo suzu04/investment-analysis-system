@@ -146,6 +146,24 @@ def review_research_package(package: dict) -> dict:
             period_coverage.append(item)
             periods_by_type[dataset_type].append(item)
 
+    if not package.get("include_lineage", True):
+        referenced_dataset_count = sum(
+            len(report.get("input_dataset_ids") or []) for report in reports
+        )
+        referenced_report_count = sum(
+            len(report.get("upstream_report_ids") or []) for report in reports
+        )
+        if referenced_dataset_count or referenced_report_count:
+            limitations.append({
+                "report_id": None,
+                "text": (
+                    "上流データ・上流レポートの収集は指定により省略されています。"
+                    f"レポート内の参照IDは残っていますが、収集対象に含まれていません"
+                    f"（データセット参照 {referenced_dataset_count} 件、"
+                    f"レポート参照 {referenced_report_count} 件）。"
+                ),
+            })
+
     for dataset in datasets:
         if dataset.get("dataset_type") == "market":
             for integrity_issue in _market_integrity(dataset):
