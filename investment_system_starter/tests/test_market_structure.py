@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from types import SimpleNamespace
+import pytest
 
 from investment_system.common.schemas import AnalysisRequest, DatasetSnapshot, DataQuality, DataStatus, Signal
 from investment_system.departments.market_structure import MarketStructureAnalysis
@@ -37,8 +38,8 @@ def test_options_put_call_ratios_iv_and_matched_delta_skew():
     result = MarketStructureAnalysis().analyze(request)
     assert result.metrics["options_totals"]["open_interest"]["put_call_ratio"] == 1.5
     assert result.metrics["options_totals"]["volume"]["put_call_ratio"] == 1.5
-    assert result.metrics["options_iv"]["mean"] == 0.225
-    assert result.metrics["options_delta_skew"][0]["put_iv_minus_call_iv"] == 0.05
+    assert result.metrics["options_iv"]["mean"] == pytest.approx(0.225)
+    assert result.metrics["options_delta_skew"][0]["put_iv_minus_call_iv"] == pytest.approx(0.05)
 
 
 def test_positioning_keeps_provider_participant_labels_and_compares_periods():
