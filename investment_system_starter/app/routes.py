@@ -1,4 +1,5 @@
 from typing import Any
+import json
 from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -1027,3 +1028,96 @@ def build_research_package(
         "missing_report_ids": sorted(missing_report_ids),
         "notice": "この資料は分析用データの整理物であり、自動的な投資判断・売買指示ではありません。",
     }
+
+
+@router.post("/research-packages/export-markdown")
+def export_research_package_markdown(
+    request: ResearchPackageRequest,
+    db: Session = Depends(get_db),
+):
+    """研究資料パッケージをAIへ貼り付けやすいMarkdownに変換する。"""
+    package = build_research_package(request, db)
+    lines = [
+        "# Investment Research Package",
+        "",
+        f"- Created at (UTC): {package['created_at']}",
+        f"- Reports: {package['report_count']}",
+        f"- Datasets: {package['dataset_count']}",
+        f"- Lineage included: {package['include_lineage']}",
+        "",
+        "> " + package["notice"],
+        "",
+        "## Included reports",
+        "",
+    ]
+    if not package["reports"]:
+        lines.append("レポートは含まれていません。")
+    for report in package["reports"]:
+        lines.extend([
+            f"### {report.get('title') or report['report_id']}",
+            "",
+            f"- Report ID: {report['report_id']}",
+            f"- Department: {report['department_id']}",
+            f"- Subject: {report.get('subject') or 'N/A'}",
+            f"- Status: {report['status']}",
+            f"- Generated at: {report.get('generated_at') or 'N/A'}",
+            f"- Input dataset IDs: {', '.join(report.get('input_dataset_ids') or []) or 'None'}",
+            f"- Upstream report IDs: {', '.join(report.get('upstream_report_ids') or []) or 'None'}",
+            "",
+            "#### Methodology",
+            "",
+            report.get("methodology") or "Not specified",
+            "",
+            "#### Limitations",
+            "",
+        ])
+        limitations = report.get("limitations") or []
+        lines.extend([f"- {value}" for value in limitations] or ["- Not specified"])
+        lines.extend(["", "#### Report body", "", "~~~json",
+                      json.dumps(report.get("body") or {}, ensure_ascii=False, indent=2, default=str),
+                      "~~~", ""])
+    lines.extend(["## Dataset snapshots", ""])
+    if not package["datasets"]:
+        lines.append("データセットは含まれていません。")
+    for dataset in package["datasets"]:
+        lines.extend([
+            f"### {dataset['dataset_type']} — {dataset.get('subject') or 'Global'}",
+            "",
+            f"- Dataset ID: {dataset['dataset_id']}",
+            f"- Provider: {dataset['provider']}",
+            f"- Data as of: {dataset.get('data_as_of') or 'N/A'}",
+            f"- Fetched at: {dataset.get('fetched_at') or 'N/A'}",
+            f"- Quality / status: {dataset['quality']} / {dataset['status']}",
+            f"- Unit / currency / timezone: {dataset.get('unit') or 'N/A'} / {dataset.get('currency') or 'N/A'} / {dataset.get('timezone') or 'N/A'}",
+            f"- Warnings: {', '.join(dataset.get('warnings') or []) or 'None'}",
+            "",
+            "#### Payload",
+            "",
+            "~~~json",
+            json.dumps(dataset.get("payload") or {}, ensure_ascii=False, indent=2, default=str),
+            "~~~",
+            "",
+        ])
+    lines.extend(["## Missing references", ""])
+    lines.append("- Missing dataset IDs: " + (", ".join(package["missing_dataset_ids"]) or "None"))
+    lines.append("- Missing report IDs: " + (", ".join(package["missing_report_ids"]) or "None"))
+    lines.extend([
+        "",
+        "## Interpretation instructions",
+        "",
+        "- Treat source timestamps, quality, status, warnings and limitations as binding context.",
+        "- Do not infer unavailable datasets or treat missing values as zero.",
+        "- Distinguish measured data from calculated metrics and analyst interpretation.",
+        "- This package is research material, not an automatic investment decision or order instruction.",
+        "",
+    ])
+    return {
+        "format": "markdown",
+        "filename": "investment_research_package.md",
+        "content": "\n".join(lines),
+        "report_count": package["report_count"],
+        "dataset_count": package["dataset_count"],
+        "missing_dataset_ids": package["missing_dataset_ids"],
+        "missing_report_ids": package["missing_report_ids"],
+    }
+
