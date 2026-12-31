@@ -21,6 +21,7 @@ from investment_system.data.models import (
 from investment_system.data.services.data_service import DataService
 from investment_system.data.services.market_data_service import MarketDataService
 from investment_system.data.providers.registry import list_providers
+from investment_system.departments.registry import list_departments, get_department
 
 
 router = APIRouter()
@@ -157,6 +158,22 @@ def get_modules():
         ],
         "status": "modular_analysis_v1",
     }
+
+
+@router.get("/departments")
+def get_department_registry():
+    """13部門の役割・入力データ・出力レポート・実装状況を返す。"""
+    departments = list_departments()
+    return {"count": len(departments), "departments": departments}
+
+
+@router.get("/departments/{department_id}")
+def get_department_detail(department_id: str):
+    """指定部門の定義を返す。"""
+    department = get_department(department_id)
+    if department is None:
+        raise HTTPException(status_code=404, detail="Department not found")
+    return department
 
 
 @router.get("/data/providers")
