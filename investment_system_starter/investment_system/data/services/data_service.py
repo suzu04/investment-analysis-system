@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from investment_system.data.repositories.data_repository import (
     DataRepository,
 )
+from investment_system.data.models import DatasetSnapshotRecord
 
 
 SUPPORTED_DATASETS = {
@@ -68,8 +69,41 @@ class DataService:
                 data,
             )
 
+            # 既存の用途別テーブルと共通スナップショットを同一トランザクションで保存する。
+            dataset_type = "flow" if dataset == "flows" else dataset
+            payload = data["payload"]
+            records = payload.get("records", []) if isinstance(payload, dict) else []
+            coverage = {}
+            if isinstance(records, list) and records:
+                first = records[0]
+                last = records[-1]
+                if isinstance(first, dict) and isinstance(last, dict):
+                    coverage = {
+                        "start": first.get("date") or first.get("period") or first.get("timestamp"),
+                        "end": last.get("date") or last.get("period") or last.get("timestamp"),
+                        "records": len(records),
+                    }
+            shared = DatasetSnapshotRecord(
+                dataset_type=dataset_type,
+                subject=data.get("symbol"),
+                provider=str(data["source"]),
+                data_as_of=data.get("data_as_of"),
+                fetched_at=data["fetched_at"],
+                quality=data["quality"],
+                status=data["status"],
+                unit=data.get("unit"),
+                currency=data.get("currency"),
+                timezone_name=data.get("timezone_name") or "UTC",
+                coverage=coverage,
+                payload=payload,
+                warnings=data["warnings"],
+                schema_version="1.0",
+            )
+            self.session.add(shared)
             self.session.commit()
             self.session.refresh(item)
+            self.session.refresh(shared)
+            item.shared_dataset_id = shared.id
 
             return item
 
