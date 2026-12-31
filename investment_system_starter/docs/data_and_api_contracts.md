@@ -1,0 +1,209 @@
+# Data, Report, and API Contracts
+
+This document translates the platform architecture into implementation-level contracts. It is additive to the existing API; legacy routes remain until replacement behavior is verified.
+
+## 1. Canonical identifiers
+
+- dataset_id: stable ID for one stored dataset snapshot.
+- report_id: stable ID for one generated department report.
+- source_id: stable ID for one registered provider/source.
+- subject_id: canonical instrument/company/index identifier where possible.
+- run_id: one ingestion or analysis execution.
+- upstream_report_ids: explicit report references; no implicit global score aggregation.
+
+IDs must not be derived from display labels. Store provider-native identifiers separately from canonical identifiers.
+
+## 2. Dataset snapshot fields
+
+Required:
+- dataset_id
+- dataset_type (market_ohlcv, fundamentals, earnings, macro_series, investor_flows, derivatives, news_events, derived_metrics, portfolio_input, external_analysis_result)
+- source_id and provider
+- data_as_of and fetched_at (UTC)
+- status and quality
+- payload/records
+- warnings and limitations
+
+Recommended:
+- subject_id, symbol, market, exchange
+- frequency/timeframe
+- coverage_start, coverage_end, observation_count
+- currency, unit, timezone
+- adjustment_basis (e.g. raw, split_adjusted, total_return_adjusted)
+- source_reference and license_label
+- raw_payload_reference
+- schema_version and content_hash
+
+Data status:
+- available: expected coverage is present.
+- partial: some expected fields/periods are missing.
+- stale: data exists but is older than the configured freshness threshold.
+- unavailable: no usable data.
+
+Quality describes reliability/completeness, not bullishness or usefulness.
+
+## 3. Storage entities
+
+Retain existing data_sources, market_data, fundamental_data, macro_data, flow_data, and analysis_records during migration. Add normalized entities in a backward-compatible sequence:
+
+### data_snapshots
+- id (primary key; dataset_id unique)
+- dataset_type, subject_id, symbol, market, timeframe
+- source_id, provider, source_reference
+- data_as_of, fetched_at, coverage_start, coverage_end
+- quality, status, currency, unit, timezone
+- observation_count, schema_version, content_hash
+- payload (JSON), warnings (JSON), limitations (JSON)
+
+### analysis_reports
+- id (primary key; report_id unique)
+- department_id, subject_id, symbol, title, period_start, period_end
+- status, quality, data_as_of, generated_at
+- summary, findings (JSON), metrics (JSON), chart_series (JSON)
+- evidence (JSON), risks (JSON), assumptions (JSON), limitations (JSON)
+- methodology, input_dataset_ids (JSON), upstream_report_ids (JSON)
+- export_version
+
+### ingestion_runs
+- id/run_id, provider, dataset_type, started_at, finished_at
+- requested_count, succeeded_count, failed_count
+- status, warnings, error_summary
+
+### department_registry
+- department_id, display_name, description, enabled
+- input_dataset_types, output_report_types, implementation_status
+- configuration (JSON), updated_at
+
+### external_tool_runs
+- id, tool_name, tool_version, run_id
+- input_reference, assumptions, status
+- output_dataset_ids, output_report_ids, warnings
+
+Do not force large historical time-series into one opaque JSON column indefinitely. Keep snapshot metadata relational and allow normalized child rows or parquet/CSV object storage for high-volume observations when scale requires it. Initial SQLite can retain JSON payloads for low-volume development; production database choice is a later deployment decision.
+
+## 4. API conventions
+
+Base path: /api/v1.
+
+### Data
+- GET /data/providers: registered providers and coverage/limitations.
+- GET /data/sources: registered source metadata.
+- POST /data/sources: register/update a source.
+- POST /data/ingestion-runs: start or record an ingestion run.
+- GET /data/ingestion-runs: inspect ingestion history.
+- POST /data/import/{dataset_type}: import CSV/JSON through a documented schema.
+- POST /data/fetch/{dataset_type}: fetch supported data through provider adapter.
+- GET /data/datasets: query snapshots by type, subject, date range, source and status.
+- GET /data/datasets/{dataset_id}: retrieve one exact snapshot.
+
+### Departments and reports
+- GET /departments: list all 13 departments, responsibilities and implementation/data coverage.
+- GET /departments/{department_id}: department contract and latest status.
+- POST /departments/{department_id}/run: create a report from explicit dataset IDs or a validated subject/period query.
+- GET /reports: filter report history.
+- GET /reports/{report_id}: retrieve one report.
+- GET /reports/{report_id}/related: retrieve upstream/downstream report references.
+
+### Export
+- POST /exports/ai-package: package selected report IDs and dataset IDs.
+- GET /exports/{export_id}: retrieve export metadata/download location.
+
+### Health and overview
+- GET /health: service health.
+- GET /overview: data freshness, coverage, recent reports, failures and gaps.
+
+Legacy /analysis/*, /portfolio/*, /risk/*, and /backtesting/* endpoints may remain temporarily. They must not be the only route into the new department/report workflow. Any legacy automatic integrated-decision endpoint should be clearly marked legacy and excluded from the default user workflow.
+
+## 5. Department input/output contracts
+
+Every department run receives:
+- department_id
+- subject and period
+- exact input dataset IDs (or query criteria resolved to exact IDs)
+- optional upstream report IDs
+- configuration and methodology version
+
+Every run returns:
+- report_id
+- status (complete/partial/unavailable/failed/stale)
+- input dataset IDs and upstream report IDs
+- data-quality summary and data gaps
+- report content and metrics
+- warnings/errors safe for user display
+
+Departments must be deterministic for the same data/configuration where feasible. Record method/config version to make results reproducible.
+
+## 6. Department dependency map
+
+This is a reference graph, not a mandatory execution pipeline.
+
+- Overall information management: all ingestion runs, dataset snapshots, and reports.
+- Market analysis: market, macro, rates, FX, breadth.
+- Market structure: derivatives, volatility surfaces, positioning, market microstructure.
+- Flow analysis: investor flows, ETF flows, credit/margin, derivatives positioning.
+- Sector analysis: market, fundamentals, earnings, sector membership, flows.
+- Leading indicators/discovery: market, sector, flows, derivatives, news/events.
+- Company analysis: fundamentals, earnings, guidance, company/industry metadata.
+- Technical analysis: market OHLCV, corporate actions where available.
+- AI/quant: market, fundamentals, macro, flows, derivatives, sector datasets.
+- Cross-department research pack: reports from any departments selected by the user.
+- Risk: market, portfolio inputs, liquidity, correlations, derivatives when available.
+- Portfolio: holdings, market, fundamentals, risk outputs, user constraints.
+- Trade planning: market, liquidity, technical, risk, portfolio, costs and user constraints.
+
+Missing dependencies do not block unrelated departments. They result in partial/unavailable status and explicit data-gap notes.
+
+## 7. AI package format
+
+A package should include:
+- package manifest with creation time and included IDs
+- user question/objective if supplied
+- concise summary of each selected report
+- key metrics and chart-ready series
+- relevant underlying data excerpts, not indiscriminate database dumps
+- exact source, as-of time, fetched time, quality/status and limitations
+- conflicts or contradictory signals between reports
+- glossary/units and methodology notes
+
+Default export should be Markdown plus JSON. CSV/XLSX/PDF can be added as presentation formats. Never remove caveats or source metadata from AI exports.
+
+## 8. Freshness policy
+
+Freshness thresholds are dataset-specific and configurable. Examples:
+- daily market data: stale when a new expected trading session has passed without an update.
+- intraday data: stale according to the provider's declared interval and delay.
+- macro and fundamentals: freshness follows release/reporting calendars, not daily thresholds.
+- weekly investor flows: stale relative to the expected weekly publication schedule.
+
+Do not apply one universal time threshold to all datasets.
+
+## 9. Security and operational constraints
+
+- API keys belong in environment variables/secrets, never source control.
+- Do not log credentials or full private user datasets.
+- Respect provider licensing and rate limits.
+- Imports must validate file type, schema, row count and date range.
+- Store timestamps in UTC; render local time in UI.
+- Do not silently overwrite historical snapshots; retain provenance and versions.
+- External analysis outputs must retain the exact input and assumption references.
+
+## 10. Initial implementation order
+
+1. Add department registry and report persistence while retaining legacy tables/routes.
+2. Add canonical snapshot IDs and provenance metadata to ingestion.
+3. Add department run interface and convert existing specialist modules to report producers.
+4. Register all 13 departments; mark unavailable capabilities honestly.
+5. Add cross-report links and AI package export.
+6. Add UI overview, department pages and report history.
+7. Add new providers/imports according to actual access and licensing.
+
+## 11. Practical first-release coverage
+
+Expected initial public/basic coverage:
+- daily OHLCV for supported symbols via the existing best-effort yfinance adapter.
+- basic technical and statistical metrics from stored price history.
+- basic company/financial fields only when a provider or import supplies them.
+- macro/FX/rates only when a connected provider supplies them.
+- flow and derivatives reports may initially be import-driven or unavailable.
+
+A department being registered does not mean its full institutional-grade data coverage is implemented. UI and exports must show implementation status separately from report status and data availability.
