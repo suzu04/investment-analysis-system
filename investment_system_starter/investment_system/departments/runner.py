@@ -1,5 +1,5 @@
 """Run one specialist department independently from shared dataset snapshots."""
-from investment_system.common.schemas import AnalysisRequest, DatasetSnapshot
+from investment_system.common.schemas import AnalysisRequest, DataStatus, DatasetSnapshot
 from investment_system.departments.market import MarketAnalysis
 from investment_system.departments.flows import FlowAnalysis
 from investment_system.departments.technical import TechnicalAnalysis
@@ -69,13 +69,33 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
 
     datasets = {}
     for key, item in newest_by_type.items():
-        payload = item.payload if isinstance(item.payload, dict) else {}
-        records = payload.get("records", payload.get("holdings", []))
-        if not isinstance(records, list):
+        normalization_warnings = list(item.warnings or [])
+        if not isinstance(item.payload, dict):
             records = []
-        records = [record for record in records if isinstance(record, dict)]
+            normalization_warnings.append(
+                "入力データのpayloadがオブジェクト形式ではないため、レコードを読み込めませんでした。"
+            )
+        else:
+            records_value = item.payload.get("records", item.payload.get("holdings", []))
+            if not isinstance(records_value, list):
+                records = []
+                normalization_warnings.append(
+                    "payload.records / holdings が配列形式ではないため、レコードを読み込めませんでした。"
+                )
+            else:
+                invalid_count = sum(not isinstance(record, dict) for record in records_value)
+                records = [record for record in records_value if isinstance(record, dict)]
+                if invalid_count:
+                    normalization_warnings.append(
+                        f"不正なレコード形式を{invalid_count}件除外しました（オブジェクト形式以外）。"
+                    )
         if records and any("date" in record for record in records):
             records.sort(key=lambda record: str(record.get("date", "")))
+        normalized_status = (
+            DataStatus.partial
+            if normalization_warnings and len(normalization_warnings) > len(item.warnings or [])
+            else item.status
+        )
         datasets[key] = DatasetSnapshot(
             dataset=key,
             symbol=item.subject,
@@ -84,9 +104,9 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
             fetched_at=item.fetched_at,
             data_as_of=item.data_as_of,
             quality=item.quality,
-            status=item.status,
+            status=normalized_status,
             unit=item.unit,
-            warnings=item.warnings or [],
+            warnings=normalization_warnings,
         )
 
     request = AnalysisRequest(symbol=symbol, datasets=datasets)
