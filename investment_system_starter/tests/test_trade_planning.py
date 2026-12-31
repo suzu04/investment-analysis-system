@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from investment_system.common.schemas import (
     AnalysisRequest, DatasetSnapshot, DataQuality, DataStatus, Signal,
 )
@@ -66,9 +68,19 @@ def test_trade_planning_short_side_and_runner_registration():
         symbol="7203.T",
         datasets={"trade_planning_input": _snapshot("trade_planning_input", [row])},
     )
-    result, _ = run_department_analysis("trade_planning", "7203.T", [
-        request.datasets["trade_planning_input"]
-    ])
+    stored_snapshot = SimpleNamespace(
+        dataset_type="trade_planning_input",
+        subject="7203.T",
+        provider="manual",
+        payload={"records": [row]},
+        fetched_at=None,
+        data_as_of=None,
+        quality="high",
+        status="available",
+        unit="JPY",
+        warnings=[],
+    )
+    result, _ = run_department_analysis("trade_planning", "7203.T", [stored_snapshot])
     assert result.metrics["side"] == "short"
     assert result.metrics["quantity"] > 0
 
