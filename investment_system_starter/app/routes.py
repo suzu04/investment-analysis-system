@@ -1668,6 +1668,20 @@ def export_research_package_markdown(
         )
     if not review.get("period_coverage"):
         lines.append("- 入力レコードから期間を特定できるデータはありません。")
+    lines.extend(["", "### Dataset freshness", ""])
+    for item in review.get("dataset_freshness") or []:
+        age = f"{item['age_days']} days" if item.get("age_days") is not None else "unknown age"
+        threshold = (
+            f"{item['threshold_days']} days"
+            if item.get("threshold_days") is not None else "no configured threshold"
+        )
+        lines.append(
+            f"- {item.get('dataset_type')} / {item.get('subject') or 'Global'} "
+            f"(dataset {item.get('dataset_id')}): {item['state']} "
+            f"({age}; threshold {threshold})"
+        )
+    if not review.get("dataset_freshness"):
+        lines.append("- データセットは含まれていません。")
     lines.extend(["", "### Differences and consistency checks", ""])
     for issue in review.get("issues") or []:
         lines.append(f"- [{issue.get('type')}] {issue.get('message')}")
