@@ -1,0 +1,219 @@
+"""業種ごとの価格・資金フロー・ファンダメンタルズを横断集計する。"""
+from __future__ import annotations
+
+from collections import defaultdict
+from statistics import median
+from typing import Any
+import math
+
+from investment_system.common.schemas import AnalysisRequest, AnalysisResult, Signal
+from investment_system.departments.base import AnalysisDepartment
+
+
+def _number(value: Any) -> float | None:
+    try:
+        result = float(value)
+    except (TypeError, ValueError):
+        return None
+    return result if math.isfinite(result) else None
+
+
+def _latest_by_symbol(records: list[dict], value_keys: tuple[str, ...]) -> dict[str, dict]:
+    grouped = defaultdict(list)
+    for row in records:
+        symbol = str(row.get("symbol") or row.get("ticker") or "").strip()
+        if symbol:
+            grouped[symbol].append(row)
+    result = {}
+    for symbol, rows in grouped.items():
+        rows.sort(key=lambda row: str(row.get("date") or row.get("period_end") or row.get("as_of") or ""))
+        result[symbol] = rows[-1]
+    return result
+
+
+class SectorAnalysis(AnalysisDepartment):
+    """セクターの相対状況を観測値から比較。銘柄推奨や売買シグナルは生成しない。"""
+
+    name = "sector"
+
+    def analyze(self, request: AnalysisRequest) -> AnalysisResult:
+        datasets = request.datasets
+        membership = datasets.get("sector_membership")
+        if membership is None or not membership.records:
+            return AnalysisResult(
+                department=self.name, symbol=request.symbol, signal=Signal.unavailable,
+                score=0.0, confidence=0.0,
+                summary="セクター所属データがありません。比較対象銘柄と業種の対応表が必要です。",
+                risks=["sector_membership未登録"],
+                limitations=["symbol/tickerとsectorを含む所属データを登録してください。"],
+                methodology="入力された構成銘柄・業種対応表を基準に集計。",
+            )
+
+        members = {}
+        for row in membership.records:
+            symbol = str(row.get("symbol") or row.get("ticker") or "").strip()
+            sector = str(row.get("sector") or row.get("industry") or "").strip()
+            if symbol and sector:
+                members[symbol] = {
+                    "sector": sector,
+                    "weight": _number(row.get("weight")),
+                    "region": row.get("region"),
+                }
+        if not members:
+            return AnalysisResult(
+                department=self.name, symbol=request.symbol, signal=Signal.unavailable,
+                score=0.0, confidence=0.0,
+                summary="セクター所属データに有効な銘柄・業種の組合せがありません。",
+                risks=["symbol/tickerまたはsector/industryが不足"],
+            )
+
+        market = datasets.get("market")
+        market_by_symbol = defaultdict(list)
+        if market:
+            for row in market.records:
+                symbol = str(row.get("symbol") or row.get("ticker") or "").strip()
+                close = _number(row.get("close"))
+                if symbol in members and close is not None and close > 0:
+                    market_by_symbol[symbol].append({
+                        "date": str(row.get("date") or ""),
+                        "close": close,
+                        "volume": _number(row.get("volume")),
+                    })
+
+        price_stats = {}
+        for symbol, rows in market_by_symbol.items():
+            rows.sort(key=lambda x: x["date"])
+            closes = [x["close"] for x in rows]
+            volumes = [x["volume"] for x in rows]
+            momentum = closes[-1] / closes[-21] - 1 if len(closes) >= 21 and closes[-21] else None
+            daily = closes[-1] / closes[-2] - 1 if len(closes) >= 2 and closes[-2] else None
+            vol_ratio = None
+            valid_volumes = [x for x in volumes if x is not None]
+            if len(valid_volumes) >= 20:
+                avg20 = sum(valid_volumes[-20:]) / 20
+                avg5 = sum(valid_volumes[-5:]) / 5
+                vol_ratio = avg5 / avg20 if avg20 else None
+            price_stats[symbol] = {
+                "momentum_20": momentum, "daily_return": daily,
+                "volume_ratio_5d_20d": vol_ratio, "observations": len(closes),
+                "data_as_of": rows[-1]["date"] or None,
+            }
+
+        fundamental = datasets.get("fundamental")
+        fundamentals = _latest_by_symbol(fundamental.records, ("revenue_growth", "earnings_growth", "roe", "pe")) if fundamental else {}
+        flows = datasets.get("flows")
+        flow_rows = _latest_by_symbol(flows.records, ("net_flow", "flow_pct", "etf_flow", "institutional_net")) if flows else {}
+        earnings = datasets.get("earnings")
+        earnings_rows = _latest_by_symbol(earnings.records, ("surprise_pct", "eps_surprise_pct", "revenue_surprise_pct")) if earnings else {}
+
+        sectors = defaultdict(list)
+        for symbol, info in members.items():
+            sectors[info["sector"]].append(symbol)
+
+        sector_results = {}
+        for sector, symbols in sorted(sectors.items()):
+            price_values = [price_stats[s]["momentum_20"] for s in symbols
+                            if s in price_stats and price_stats[s]["momentum_20"] is not None]
+            daily_values = [price_stats[s]["daily_return"] for s in symbols
+                            if s in price_stats and price_stats[s]["daily_return"] is not None]
+            volume_values = [price_stats[s]["volume_ratio_5d_20d"] for s in symbols
+                             if s in price_stats and price_stats[s]["volume_ratio_5d_20d"] is not None]
+            sector_fundamentals = [fundamentals[s] for s in symbols if s in fundamentals]
+            sector_flows = [flow_rows[s] for s in symbols if s in flow_rows]
+            sector_earnings = [earnings_rows[s] for s in symbols if s in earnings_rows]
+
+            def median_field(rows, key):
+                vals = [_number(row.get(key)) for row in rows]
+                vals = [x for x in vals if x is not None]
+                return median(vals) if vals else None
+
+            flow_metrics = {}
+            for key in ("net_flow", "flow_pct", "etf_flow", "institutional_net"):
+                vals = [_number(row.get(key)) for row in sector_flows]
+                vals = [x for x in vals if x is not None]
+                if vals:
+                    flow_metrics[key] = sum(vals)
+            sector_results[sector] = {
+                "constituent_count": len(symbols),
+                "market_coverage_count": len(price_stats.keys() & set(symbols)),
+                "momentum_20_median": median(price_values) if price_values else None,
+                "momentum_20_positive_ratio": (
+                    sum(x > 0 for x in price_values) / len(price_values) if price_values else None
+                ),
+                "daily_return_median": median(daily_values) if daily_values else None,
+                "volume_ratio_5d_20d_median": median(volume_values) if volume_values else None,
+                "fundamental_coverage_count": len(sector_fundamentals),
+                "revenue_growth_median": median_field(sector_fundamentals, "revenue_growth"),
+                "earnings_growth_median": median_field(sector_fundamentals, "earnings_growth"),
+                "roe_median": median_field(sector_fundamentals, "roe"),
+                "pe_median": median_field(sector_fundamentals, "pe"),
+                "flow_coverage_count": len(sector_flows),
+                "flow_totals": flow_metrics,
+                "earnings_coverage_count": len(sector_earnings),
+                "earnings_surprise_pct_median": (
+                    median([v for row in sector_earnings
+                            for v in [_number(row.get("surprise_pct", row.get("eps_surprise_pct")))]
+                            if v is not None]) if any(
+                                _number(row.get("surprise_pct", row.get("eps_surprise_pct"))) is not None
+                                for row in sector_earnings) else None
+                ),
+                "symbols": symbols,
+            }
+
+        momentum_rank = sorted(
+            [(sector, values["momentum_20_median"]) for sector, values in sector_results.items()
+             if values["momentum_20_median"] is not None],
+            key=lambda x: x[1], reverse=True,
+        )
+        for rank, (sector, value) in enumerate(momentum_rank, 1):
+            sector_results[sector]["momentum_rank"] = rank
+
+        coverage_counts = {
+            "market": sum(bool(v) for v in price_stats.values()),
+            "fundamental": len(fundamentals),
+            "flows": len(flow_rows),
+            "earnings": len(earnings_rows),
+        }
+        risks = []
+        missing_types = [key for key in ("market", "fundamental", "flows", "earnings")
+                         if key not in datasets or not datasets[key].records]
+        if missing_types:
+            risks.append("未取得または未登録の比較データ: " + ", ".join(missing_types))
+        if not price_stats:
+            risks.append("価格履歴がないため相対強度を算出できません。")
+        limitations = [
+            "セクター集計は登録された構成銘柄に依存し、未登録銘柄や指数構成変更を自動補正しません。",
+            "価格モメンタムは構成銘柄の単純中央値であり、時価総額加重セクター指数ではありません。",
+            "資金フローは入力値の単純合計です。通貨・単位・対象期間を統一してください。",
+            "財務・決算指標は各銘柄の最新登録値を横断集計します。会計期間・発表日の揃いを確認してください。",
+            "相対順位は登録対象内の順位であり、市場全体に対する順位ではありません。",
+        ]
+        all_snapshots = [snap for snap in datasets.values()]
+        as_of = max((s.data_as_of for s in all_snapshots if s.data_as_of), default=None)
+        sources = sorted({s.source for s in all_snapshots})
+        primary = membership
+        metrics = {
+            "sector_count": len(sector_results),
+            "constituent_count": len(members),
+            "coverage_counts": coverage_counts,
+            "sectors": sector_results,
+            "relative_strength_ranking": [
+                {"rank": rank, "sector": sector, "momentum_20_median": value}
+                for rank, (sector, value) in enumerate(momentum_rank, 1)
+            ],
+        }
+        evidence = [
+            f"業種数={len(sector_results)}",
+            f"構成銘柄数={len(members)}",
+            f"価格モメンタム算出銘柄数={len(price_stats)}",
+        ]
+        return AnalysisResult(
+            department=self.name, symbol=request.symbol, signal=Signal.neutral,
+            score=0.0, confidence=min(0.8, 0.25 + 0.1 * sum(bool(x) for x in coverage_counts.values())),
+            summary=f"{len(sector_results)}業種・{len(members)}銘柄の相対強度、資金フロー、業績指標を集計しました。",
+            evidence=evidence, risks=risks, metrics=metrics,
+            data_as_of=as_of, source=", ".join(sources),
+            data_quality=primary.quality, data_status=primary.status,
+            limitations=limitations,
+            methodology="構成銘柄の20営業日モメンタム・騰落比率・出来高比率の中央値、銘柄別財務/フロー/決算データの業種別集計。売買方向の判定は行わない。",
+        )
