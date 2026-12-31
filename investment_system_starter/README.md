@@ -126,6 +126,17 @@ Colab上で外部からAPIへアクセスするには、別途Colabのポート�
 
 初期プロバイダーはyfinance経由のYahoo Financeです。yfinanceはYahoo公式・提携サービスではなく、Yahooの公開APIを利用する非公式ライブラリで、Yahoo側はAPIを個人利用向けと説明しています。利用条件、データの正確性・完全性・遅延、取得制限を確認し、投資判断や商用配信の唯一の根拠にしないでください。将来は公式API・契約データへ差し替えられるよう、プロバイダーを独立したアダプターとして実装しています。
 
+## DBバックアップ・復元
+
+SQLite DBの整合性を保ったバックアップ、検証、復元用コマンドを用意しています。復元はアプリ停止後に実施し、既存DBを自動退避します。Colabではランタイム内だけでなくGoogle Drive等の永続ストレージにもバックアップを保管してください。
+
+```bash
+python scripts/database_ops.py backup
+python scripts/database_ops.py verify --path backups/バックアップファイル.sqlite3
+```
+
+詳細は docs/operations_and_recovery.md を参照してください。復元には --confirm-restore が必須です。
+
 ## テスト
 
 ```bash
