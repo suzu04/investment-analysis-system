@@ -982,46 +982,41 @@ def get_report_lineage(
     limit: int = Query(default=500, ge=1, le=2000),
     db: Session = Depends(get_db),
 ):
-    """保存済みレポートと入力データの参照関係をグラフ形式で返す。"""
+    """保存済みレポートと入力データの参照関係を再帰的に返す。"""
     query = db.query(DepartmentReportRecord)
     if subject:
         query = query.filter(DepartmentReportRecord.subject == subject)
     if department_id:
         query = query.filter(DepartmentReportRecord.department_id == department_id)
-    reports = query.order_by(DepartmentReportRecord.generated_at.desc()).limit(limit).all()
-    report_ids = {item.id for item in reports}
-    referenced_report_ids = {
-        upstream_id
-        for item in reports
-        for upstream_id in (item.upstream_report_ids or [])
-    }
-    referenced_dataset_ids = {
-        dataset_id
-        for item in reports
-        for dataset_id in (item.input_dataset_ids or [])
-    }
-    related_reports = {}
-    for report_id in referenced_report_ids - report_ids:
-        related = db.get(DepartmentReportRecord, report_id)
-        if related is not None:
-            related_reports[report_id] = related
-    all_reports = {item.id: item for item in reports}
-    all_reports.update(related_reports)
+    roots = query.order_by(DepartmentReportRecord.generated_at.desc()).limit(limit).all()
+    reports_by_id = {}
+    pending = [item.id for item in roots]
+    dataset_ids = set()
+    while pending:
+        report_id = pending.pop()
+        if report_id in reports_by_id:
+            continue
+        item = db.get(DepartmentReportRecord, report_id)
+        if item is None:
+            continue
+        reports_by_id[report_id] = item
+        dataset_ids.update(item.input_dataset_ids or [])
+        pending.extend(
+            upstream_id for upstream_id in (item.upstream_report_ids or [])
+            if upstream_id not in reports_by_id
+        )
     datasets = {}
-    for dataset_id in referenced_dataset_ids:
+    for dataset_id in dataset_ids:
         item = db.get(DatasetSnapshotRecord, dataset_id)
         if item is not None:
             datasets[dataset_id] = item
     nodes = []
     edges = []
-    for item in all_reports.values():
+    for item in reports_by_id.values():
         nodes.append({
-            "id": item.id,
-            "node_type": "report",
-            "department_id": item.department_id,
-            "title": item.title,
-            "subject": item.subject,
-            "status": item.status,
+            "id": item.id, "node_type": "report",
+            "department_id": item.department_id, "title": item.title,
+            "subject": item.subject, "status": item.status,
             "generated_at": item.generated_at,
         })
         for dataset_id in (item.input_dataset_ids or []):
@@ -1030,28 +1025,21 @@ def get_report_lineage(
             edges.append({"source": item.id, "target": upstream_id, "relation": "derived_from_report"})
     for item in datasets.values():
         nodes.append({
-            "id": item.id,
-            "node_type": "dataset",
-            "dataset_type": item.dataset_type,
-            "provider": item.provider,
-            "subject": item.subject,
-            "quality": item.quality,
-            "status": item.status,
-            "data_as_of": item.data_as_of,
+            "id": item.id, "node_type": "dataset",
+            "dataset_type": item.dataset_type, "provider": item.provider,
+            "subject": item.subject, "quality": item.quality,
+            "status": item.status, "data_as_of": item.data_as_of,
         })
     known_ids = {node["id"] for node in nodes}
     missing_references = sorted({
         edge["target"] for edge in edges if edge["target"] not in known_ids
     })
     return {
-        "node_count": len(nodes),
-        "report_count": len(all_reports),
-        "dataset_count": len(datasets),
-        "edge_count": len(edges),
-        "nodes": nodes,
-        "edges": edges,
+        "node_count": len(nodes), "report_count": len(reports_by_id),
+        "dataset_count": len(datasets), "edge_count": len(edges),
+        "nodes": nodes, "edges": edges,
         "missing_references": missing_references,
-        "truncated": len(reports) == limit,
+        "truncated": len(roots) == limit,
     }
 
 
