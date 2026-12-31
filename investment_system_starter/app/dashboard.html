@@ -52,7 +52,7 @@ form .fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;
   "datasets": [
     {
       "dataset_type": "macro",
-      "subject": "JP",
+      "subject": "7203.T",
       "provider": "manual_official_source",
       "data_as_of": "2026-12-31T00:00:00Z",
       "quality": "medium",
@@ -61,8 +61,8 @@ form .fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;
       "currency": "JPY",
       "timezone_name": "Asia/Tokyo",
       "coverage": {"records": 1},
-      "payload": {"records": [{"indicator": "policy_rate", "value": 0.5}]},
-      "warnings": ["出典URL・公表日を別途確認"]
+      "payload": {"records": [{"date": "2026-12-31", "gdp_growth": 1.2, "inflation": 2.7, "policy_rate_change": 0.0, "unemployment_change": -0.1, "fx_change_pct": 0.5}]},
+      "warnings": ["7203.T向けの例。実際の観測値・単位・出典URL・公表日を確認して置き換えてください。"]
     }
   ]
 }</textarea><div class="actions" style="margin-top:10px"><button type="button" onclick="importDatasets()">データセットを登録</button><span id="datasetImportResult" class="statusline"></span></div></section><section class="panel"><h2>外部分析・手動レポートを登録</h2><p>外部ツール、独自分析、AIの分析結果を共通形式で保存します。入力データID・上流レポートIDを指定すると参照関係も保持します。</p>
