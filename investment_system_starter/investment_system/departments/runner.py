@@ -59,4 +59,6 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
 
     request = AnalysisRequest(symbol=symbol, datasets=datasets)
     result = analyzer_class().analyze(request)
+    if result.department != department_id:
+        result = result.model_copy(update={"department": department_id})
     return result, request
