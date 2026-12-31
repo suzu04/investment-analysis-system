@@ -1,0 +1,75 @@
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+from investment_system.common.schemas import AnalysisRequest, DatasetSnapshot, DataQuality, DataStatus, Signal
+from investment_system.departments.market_structure import MarketStructureAnalysis
+from investment_system.departments.runner import run_department_analysis, supported_analysis_departments
+
+
+def _snapshot(dataset, records):
+    return DatasetSnapshot(dataset=dataset, symbol="^N225", records=records,
+                           source="manual_feed", quality=DataQuality.high,
+                           status=DataStatus.available)
+
+
+def test_futures_basis_uses_comparable_market_close():
+    request = AnalysisRequest(symbol="^N225", datasets={
+        "market": _snapshot("market", [{"date": "2026-12-30", "close": 40000}]),
+        "futures": _snapshot("futures", [{"contract": "NK225-202703",
+            "expiry": "2027-03-12", "close": 40100, "open_interest": 12000, "volume": 5000}]),
+    })
+    result = MarketStructureAnalysis().analyze(request)
+    contract = result.metrics["futures_contracts"][0]
+    assert result.signal == Signal.neutral
+    assert contract["basis"] == 100
+    assert contract["basis_pct"] == 0.0025
+
+
+def test_options_put_call_ratios_iv_and_matched_delta_skew():
+    request = AnalysisRequest(symbol="^N225", datasets={
+        "options_surface": _snapshot("options_surface", [
+            {"expiry": "2027-02-12", "call_put": "call", "iv": 0.20,
+             "open_interest": 100, "volume": 20, "delta": 0.5},
+            {"expiry": "2027-02-12", "call_put": "put", "iv": 0.25,
+             "open_interest": 150, "volume": 30, "delta": -0.5},
+        ])
+    })
+    result = MarketStructureAnalysis().analyze(request)
+    assert result.metrics["options_totals"]["open_interest"]["put_call_ratio"] == 1.5
+    assert result.metrics["options_totals"]["volume"]["put_call_ratio"] == 1.5
+    assert result.metrics["options_iv"]["mean"] == 0.225
+    assert result.metrics["options_delta_skew"][0]["put_iv_minus_call_iv"] == 0.05
+
+
+def test_positioning_keeps_provider_participant_labels_and_compares_periods():
+    request = AnalysisRequest(symbol="^N225", datasets={
+        "positioning": _snapshot("positioning", [
+            {"date": "2026-12-01", "participant": "Leveraged Funds", "long": 120, "short": 80},
+            {"date": "2026-12-08", "participant": "Leveraged Funds", "long": 150, "short": 90},
+        ])
+    })
+    result = MarketStructureAnalysis().analyze(request)
+    item = result.metrics["positioning_by_participant"]["Leveraged Funds"]
+    assert item["latest_net_position"] == 60
+    assert item["change_net"] == 20
+
+
+def test_runner_registers_department_and_marks_missing_input_categories():
+    assert "market_structure" in supported_analysis_departments()
+    row = {"expiry": "2027-03-12", "close": 40100}
+    stored = SimpleNamespace(
+        dataset_type="futures", subject="^N225", provider="manual_feed",
+        payload={"records": [row]}, fetched_at=datetime.now(timezone.utc),
+        data_as_of=None, quality="high", status="available", unit=None, warnings=[],
+    )
+    result, request = run_department_analysis("market_structure", "^N225", [stored])
+    assert result.department == "market_structure"
+    assert result.signal == Signal.neutral
+    assert "options_surface" not in request.datasets
+    assert any("未登録データ種別" in warning for warning in result.risks)
+
+
+def test_no_market_structure_data_returns_unavailable():
+    result = MarketStructureAnalysis().analyze(AnalysisRequest(symbol="^N225", datasets={}))
+    assert result.signal == Signal.unavailable
+    assert result.metrics == {}
