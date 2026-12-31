@@ -6,6 +6,51 @@ import math
 
 _DATE_FIELDS = ("date", "period_end", "as_of", "observed_at", "published_at", "timestamp")
 
+DATASET_FRESHNESS_DAYS = {
+    "market": 3, "technical_inputs": 3, "news": 3,
+    "derivatives": 1, "options_surface": 1, "futures": 1, "liquidity": 1,
+    "flow": 10, "flows": 10, "etf_flows": 10, "margin_credit": 10, "positioning": 10,
+    "macro": 14, "fundamental": 120, "earnings": 120, "guidance": 120,
+    "corporate_actions": 365,
+}
+
+
+def dataset_freshness(dataset: dict, now: datetime | None = None) -> dict:
+    """データ種別ごとの初期目安で、観測日を優先して鮮度を判定する。"""
+    from datetime import timezone
+
+    now = now or datetime.now(timezone.utc)
+    raw_timestamp = dataset.get("data_as_of") or dataset.get("fetched_at")
+    timestamp = None
+    if isinstance(raw_timestamp, datetime):
+        timestamp = raw_timestamp
+    elif raw_timestamp is not None:
+        parsed_date = _date_value(raw_timestamp)
+        if parsed_date is not None:
+            timestamp = datetime.combine(parsed_date, datetime.min.time())
+    if timestamp is not None and timestamp.tzinfo is None:
+        timestamp = timestamp.replace(tzinfo=timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+
+    dataset_type = dataset.get("dataset_type") or "unknown"
+    threshold = DATASET_FRESHNESS_DAYS.get(dataset_type)
+    age_days = max(0, (now - timestamp).total_seconds() / 86400) if timestamp else None
+    if dataset.get("status") in ("unavailable", "failed"):
+        state = "unavailable"
+    elif age_days is None or threshold is None:
+        state = "unknown"
+    elif age_days > threshold:
+        state = "stale"
+    else:
+        state = "fresh"
+    return {
+        "state": state,
+        "age_days": round(age_days, 2) if age_days is not None else None,
+        "threshold_days": threshold,
+        "reference_timestamp": timestamp.isoformat() if timestamp else None,
+    }
+
 
 def _date_value(value):
     if value is None:
@@ -197,7 +242,26 @@ def review_research_package(package: dict) -> dict:
                                           if item["metadata"].get(field)),
                 })
 
+    freshness_items = []
     for dataset in datasets:
+        freshness = dataset_freshness(dataset)
+        freshness_item = {
+            "dataset_id": dataset.get("dataset_id"),
+            "dataset_type": dataset.get("dataset_type"),
+            "subject": dataset.get("subject"),
+            **freshness,
+        }
+        freshness_items.append(freshness_item)
+        if freshness["state"] in ("stale", "unknown", "unavailable"):
+            unverified.append({
+                "type": "dataset_freshness",
+                **freshness_item,
+                "message": (
+                    "データの観測日が鮮度目安を超えています。"
+                    if freshness["state"] == "stale"
+                    else "データの鮮度を判定できません。"
+                ),
+            })
         if dataset.get("status") != "available" or dataset.get("quality") in ("low", "unavailable"):
             unverified.append({"type": "dataset_quality_or_status", "dataset_id": dataset.get("dataset_id"),
                                "dataset_type": dataset.get("dataset_type"), "quality": dataset.get("quality"),
@@ -258,6 +322,7 @@ def review_research_package(package: dict) -> dict:
         "report_status_counts": dict(report_status_counts),
         "signal_distribution": dict(signal_counts), "issues": issues,
         "period_coverage": period_coverage, "dataset_integrity_issues": dataset_integrity_issues,
+        "dataset_freshness": freshness_items,
         "limitations": limitations, "unverified_items": unverified,
         "notice": "この比較はレポート間の差異・不足を可視化するもので、シグナルの優劣判定や投資判断ではありません。",
     }
