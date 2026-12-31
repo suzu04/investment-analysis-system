@@ -269,6 +269,15 @@ def get_department_detail(department_id: str):
     department = get_department(department_id)
     if department is None:
         raise HTTPException(status_code=404, detail="Department not found")
+    supported = set(supported_analysis_departments())
+    department["analysis_endpoint_available"] = department_id in supported
+    department["workflow_endpoint_available"] = department_id in {"research_pack", "overall"}
+    department["analysis_execution"] = (
+        "independent_analyzer" if department_id in supported
+        else "platform_overview_workflow" if department_id == "overall"
+        else "report_aggregation_workflow" if department_id == "research_pack"
+        else "data_workspace_and_report_storage_only"
+    )
     return department
 
 
