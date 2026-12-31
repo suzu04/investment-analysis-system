@@ -1,6 +1,7 @@
 """部門レポートを横断整理し、相違点と未確認事項を明示する。"""
 from collections import Counter, defaultdict
 from datetime import date, datetime
+import math
 
 
 _DATE_FIELDS = ("date", "period_end", "as_of", "observed_at", "published_at", "timestamp")
@@ -42,6 +43,57 @@ def _dataset_period(dataset):
     return {"start": min(dates).isoformat(), "end": max(dates).isoformat(), "record_count": len(records)}
 
 
+def _market_integrity(dataset):
+    """価格レコードの明白な重複・OHLC異常のみを検出する。"""
+    payload = dataset.get("payload") or {}
+    records = payload.get("records", []) if isinstance(payload, dict) else []
+    if not isinstance(records, list) or not records:
+        return []
+    issues = []
+    date_keys = []
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        raw_date = next((record.get(key) for key in _DATE_FIELDS if record.get(key) not in (None, "")), None)
+        parsed = _date_value(raw_date)
+        if parsed is not None:
+            date_keys.append(parsed.isoformat())
+    duplicates = sorted(key for key, count in Counter(date_keys).items() if count > 1)
+    if duplicates:
+        issues.append({"type": "duplicate_observation_dates", "dates": duplicates,
+                       "count": len(duplicates)})
+    aliases = {
+        "open": ("open", "Open"), "high": ("high", "High"),
+        "low": ("low", "Low"), "close": ("close", "Close"),
+    }
+    invalid_rows = []
+    for index, record in enumerate(records):
+        if not isinstance(record, dict):
+            continue
+        values = {}
+        for field, keys in aliases.items():
+            raw = next((record.get(key) for key in keys if record.get(key) is not None), None)
+            if raw is None:
+                continue
+            try:
+                number = float(raw)
+            except (TypeError, ValueError):
+                invalid_rows.append(index)
+                break
+            if not math.isfinite(number) or number <= 0:
+                invalid_rows.append(index)
+                break
+            values[field] = number
+        else:
+            if all(key in values for key in ("open", "high", "low", "close")):
+                if values["high"] < max(values["open"], values["close"], values["low"]) or values["low"] > min(values["open"], values["close"], values["high"]):
+                    invalid_rows.append(index)
+    if invalid_rows:
+        issues.append({"type": "invalid_ohlc_values", "record_indexes": sorted(set(invalid_rows)),
+                       "count": len(set(invalid_rows))})
+    return issues
+
+
 def review_research_package(package: dict) -> dict:
     reports = package.get("reports") or []
     datasets = package.get("datasets") or []
@@ -52,6 +104,7 @@ def review_research_package(package: dict) -> dict:
     period_coverage = []
     periods_by_type = defaultdict(list)
     metadata_by_type_subject = defaultdict(list)
+    dataset_integrity_issues = []
 
     for report in reports:
         department = report.get("department_id") or "unknown"
@@ -93,6 +146,9 @@ def review_research_package(package: dict) -> dict:
             periods_by_type[dataset_type].append(item)
 
     for dataset in datasets:
+        if _canonical_market := (dataset.get("dataset_type") == "market"):
+            for integrity_issue in _market_integrity(dataset):
+                dataset_integrity_issues.append({"dataset_id": dataset.get("dataset_id"), **integrity_issue})
         dataset_type = {"flow": "flows", "flows": "flows"}.get(
             dataset.get("dataset_type"), dataset.get("dataset_type") or "unknown"
         )
@@ -160,6 +216,12 @@ def review_research_package(package: dict) -> dict:
             "details": inconsistent_periods,
             "message": "同じ種類のデータでも部門レポートごとに参照期間が異なります。期間を揃えるか、差を考慮して比較してください。",
         })
+    if dataset_integrity_issues:
+        issues.append({
+            "type": "dataset_integrity",
+            "details": dataset_integrity_issues,
+            "message": "市場データに同一観測日の重複、または不正なOHLC値が見つかりました。元データを確認してください。",
+        })
     if metadata_conflicts:
         issues.append({
             "type": "inconsistent_data_metadata",
@@ -176,7 +238,7 @@ def review_research_package(package: dict) -> dict:
         "department_report_counts": dict(department_counts),
         "report_status_counts": dict(report_status_counts),
         "signal_distribution": dict(signal_counts), "issues": issues,
-        "period_coverage": period_coverage,
+        "period_coverage": period_coverage, "dataset_integrity_issues": dataset_integrity_issues,
         "limitations": limitations, "unverified_items": unverified,
         "notice": "この比較はレポート間の差異・不足を可視化するもので、シグナルの優劣判定や投資判断ではありません。",
     }
