@@ -343,3 +343,22 @@ def test_workflow_only_workspace_does_not_claim_dataset_coverage(client):
         assert body["coverage"] is None
         assert body["readiness_state"] == "workflow_available"
         assert body["required_dataset_types"] == []
+
+
+
+def test_department_readiness_only_requires_inputs_consumed_by_current_analyzers(client):
+    response = client.get("/api/v1/departments/readiness")
+    assert response.status_code == 200, response.text
+    departments = {item["department_id"]: item for item in response.json()["departments"]}
+    expected = {
+        "market": {"market"},
+        "flows": {"flow"},
+        "company": {"fundamental"},
+        "technical": {"market"},
+        "quant": {"market"},
+        "risk": {"market"},
+        "portfolio": {"portfolio_input"},
+        "trade_planning": {"trade_planning_input", "market"},
+    }
+    for department_id, required_types in expected.items():
+        assert set(departments[department_id]["required_dataset_types"]) == required_types
