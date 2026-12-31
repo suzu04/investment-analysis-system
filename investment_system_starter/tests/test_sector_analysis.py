@@ -1,0 +1,78 @@
+from investment_system.common.schemas import AnalysisRequest, DatasetSnapshot, DataQuality, DataStatus, Signal
+from investment_system.departments.sector_analysis import SectorAnalysis
+from investment_system.departments.runner import run_department_analysis, supported_analysis_departments
+from types import SimpleNamespace
+from datetime import datetime, timezone
+
+
+def snap(dataset, records):
+    return DatasetSnapshot(dataset=dataset, symbol="JP_SECTORS", records=records,
+        source="manual", quality=DataQuality.high, status=DataStatus.available)
+
+
+def test_sector_analysis_compares_momentum_and_constituent_breadth():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Technology"},
+            {"symbol": "BBB", "sector": "Technology"},
+            {"symbol": "CCC", "sector": "Banks"},
+        ]),
+        "market": snap("market", [
+            *[{"symbol": "AAA", "date": f"2026-01-{i:02d}", "close": 100 + i} for i in range(1, 23)],
+            *[{"symbol": "BBB", "date": f"2026-01-{i:02d}", "close": 100 - i * .2} for i in range(1, 23)],
+            *[{"symbol": "CCC", "date": f"2026-01-{i:02d}", "close": 100 + i * .1} for i in range(1, 23)],
+        ]),
+    })
+    result = SectorAnalysis().analyze(request)
+    assert result.signal == Signal.neutral
+    sectors = result.metrics["sectors"]
+    assert sectors["Technology"]["constituent_count"] == 2
+    assert sectors["Technology"]["momentum_20_median"] > sectors["Banks"]["momentum_20_median"]
+    assert sectors["Technology"]["momentum_20_positive_ratio"] == 0.5
+    assert result.metrics["relative_strength_ranking"][0]["sector"] == "Technology"
+
+
+def test_sector_analysis_aggregates_flow_fundamental_and_earnings_by_symbol():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials"},
+            {"symbol": "BBB", "sector": "Industrials"},
+        ]),
+        "fundamental": snap("fundamental", [
+            {"symbol": "AAA", "date": "2026-09-30", "revenue_growth": .1, "roe": .12, "pe": 15},
+            {"symbol": "BBB", "date": "2026-09-30", "revenue_growth": .2, "roe": .16, "pe": 20},
+        ]),
+        "flows": snap("flows", [
+            {"symbol": "AAA", "date": "2026-12-20", "net_flow": 100},
+            {"symbol": "BBB", "date": "2026-12-20", "net_flow": -20},
+        ]),
+        "earnings": snap("earnings", [
+            {"symbol": "AAA", "date": "2026-12-20", "surprise_pct": .05},
+            {"symbol": "BBB", "date": "2026-12-20", "surprise_pct": .15},
+        ]),
+    })
+    result = SectorAnalysis().analyze(request)
+    sector = result.metrics["sectors"]["Industrials"]
+    assert sector["revenue_growth_median"] == .15
+    assert sector["flow_totals"]["net_flow"] == 80
+    assert sector["earnings_surprise_pct_median"] == .1
+
+
+def test_sector_runner_registered_and_missing_data_is_explicit():
+    assert "sector" in supported_analysis_departments()
+    stored = SimpleNamespace(
+        dataset_type="sector_membership", subject="JP_SECTORS", provider="manual",
+        payload={"records": [{"symbol": "AAA", "sector": "Tech"}]},
+        fetched_at=datetime.now(timezone.utc), data_as_of=None,
+        quality="high", status="available", unit=None, warnings=[],
+    )
+    result, request = run_department_analysis("sector", "JP_SECTORS", [stored])
+    assert result.department == "sector"
+    assert result.signal == Signal.neutral
+    assert result.metrics["sector_count"] == 1
+    assert "market" in result.risks[0]
+
+
+def test_sector_without_membership_is_unavailable():
+    result = SectorAnalysis().analyze(AnalysisRequest(symbol="JP_SECTORS", datasets={}))
+    assert result.signal == Signal.unavailable
