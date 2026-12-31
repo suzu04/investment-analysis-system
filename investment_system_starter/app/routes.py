@@ -1151,6 +1151,7 @@ def analyze_department_from_shared_data(
     required_types = get_department_dataset_requirements(department_id)
     selected = []
     excluded_unusable_dataset_ids = []
+    excluded_dataset_details = []
     usable_statuses = ("available", "partial")
     if request.dataset_ids is not None:
         requested_items = db.query(DatasetSnapshotRecord).filter(
@@ -1160,10 +1161,20 @@ def analyze_department_from_shared_data(
         missing_ids = [item_id for item_id in request.dataset_ids if item_id not in found_ids]
         if missing_ids:
             raise HTTPException(status_code=400, detail={"missing_dataset_ids": missing_ids})
-        excluded_unusable_dataset_ids = [
-            item.id for item in requested_items
-            if item.status not in usable_statuses
-        ]
+        for item in requested_items:
+            reasons = []
+            if item.status not in usable_statuses:
+                excluded_unusable_dataset_ids.append(item.id)
+                reasons.append("unusable_status")
+            if item.subject not in (None, request.subject):
+                reasons.append("subject_mismatch")
+            if reasons:
+                excluded_dataset_details.append({
+                    "dataset_id": item.id,
+                    "subject": item.subject,
+                    "status": item.status,
+                    "reasons": reasons,
+                })
         selected = [
             item for item in requested_items
             if item.status in usable_statuses and item.subject in (None, request.subject)
@@ -1228,6 +1239,7 @@ def analyze_department_from_shared_data(
         "loaded_dataset_types": loaded_types,
         "missing_required_dataset_types": missing_types,
         "excluded_unusable_dataset_ids": excluded_unusable_dataset_ids,
+        "excluded_dataset_details": excluded_dataset_details,
         "input_dataset_manifest": [
             {
                 "dataset_id": item.id,
@@ -1269,6 +1281,7 @@ def analyze_department_from_shared_data(
         "loaded_dataset_types": loaded_types,
         "missing_required_dataset_types": missing_types,
         "excluded_unusable_dataset_ids": excluded_unusable_dataset_ids,
+        "excluded_dataset_details": excluded_dataset_details,
         "status": report_status,
     }
 
