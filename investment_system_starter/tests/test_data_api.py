@@ -267,3 +267,18 @@ def test_provider_catalog_uses_canonical_market_dataset_type(client):
     assert provider["supported_dataset_types"] == ["market"]
     market = next(item for item in response.json()["coverage"] if item["dataset_type"] == "market")
     assert market["status"] == "available"
+
+
+
+def test_batch_all_departments_returns_partial_reports_when_inputs_are_missing(client):
+    response = client.post("/api/v1/departments/analyze-all", json={
+        "subject": "NO-DATA-BATCH-TEST",
+    })
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["succeeded_count"] == 11
+    assert body["failed_count"] == 0
+    assert len(body["results"]) == 11
+    assert all(item["status"] == "partial" for item in body["results"])
+    assert all(item["report"]["input_dataset_ids"] == [] for item in body["results"])
+    assert all(item["report"]["body"]["notice"] for item in body["results"])
