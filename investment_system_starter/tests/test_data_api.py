@@ -690,11 +690,14 @@ def test_analysis_reports_malformed_record_drops_as_partial_input(client):
         "data_as_of": "2026-12-31T00:00:00Z",
         "quality": "high",
         "status": "available",
-        "coverage": {"records": 3},
+        "coverage": {"records": 6},
         "payload": {"records": [
-            {"date": "2026-12-29", "open": 99, "high": 101, "low": 98, "close": 100, "volume": 1000},
+            {"date": "2026-12-26", "open": 96, "high": 98, "low": 95, "close": 97, "volume": 900},
+            {"date": "2026-12-27", "open": 97, "high": 99, "low": 96, "close": 98, "volume": 950},
             "malformed-row",
-            {"date": "2026-12-31", "open": 100, "high": 103, "low": 99, "close": 102, "volume": 1200},
+            {"date": "2026-12-29", "open": 99, "high": 101, "low": 98, "close": 100, "volume": 1000},
+            {"date": "2026-12-30", "open": 100, "high": 102, "low": 99, "close": 101, "volume": 1100},
+            {"date": "2026-12-31", "open": 101, "high": 103, "low": 100, "close": 102, "volume": 1200},
         ]},
         "warnings": [],
     })
