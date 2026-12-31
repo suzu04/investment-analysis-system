@@ -56,6 +56,7 @@ Colab上で外部からAPIへアクセスするには、別途Colabのポート�
 | POST | `/api/v1/backtesting/metrics` | リターン・ボラティリティ・Sharpe・最大DD |
 | GET | `/api/v1/dashboard/overview` | DB蓄積件数・稼働概要 |
 | POST | `/api/v1/system/overview-report` | データ鮮度・品質・提供元・13部門・レポート状況を集計してoverallレポートとして保存 |
+| POST | `/api/v1/departments/analyze-all` | 11部門の独立分析を対象ごとに一括実行し、個別レポートとして保存 |
 
 ### 日足株価の取得
 
