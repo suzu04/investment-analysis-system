@@ -1,0 +1,61 @@
+"""部門レポートを横断整理し、相違点と未確認事項を明示する。"""
+from collections import Counter
+
+
+def review_research_package(package: dict) -> dict:
+    reports = package.get("reports") or []
+    datasets = package.get("datasets") or []
+    signal_counts, subject_counts = Counter(), Counter()
+    department_counts, report_status_counts = Counter(), Counter()
+    limitations, unverified = [], []
+    for report in reports:
+        department = report.get("department_id") or "unknown"
+        department_counts[department] += 1
+        report_status_counts[report.get("status") or "unknown"] += 1
+        if report.get("subject"):
+            subject_counts[report["subject"]] += 1
+        body = report.get("body") or {}
+        analysis = body.get("analysis") if isinstance(body, dict) else None
+        if isinstance(analysis, dict):
+            signal = analysis.get("signal")
+            if isinstance(signal, dict):
+                signal = signal.get("value")
+            if signal:
+                signal_counts[str(signal)] += 1
+        for limitation in report.get("limitations") or []:
+            limitations.append({"report_id": report.get("report_id"), "text": str(limitation)})
+        if report.get("status") != "available":
+            unverified.append({"type": "report_status", "report_id": report.get("report_id"),
+                               "status": report.get("status") or "unknown"})
+    for dataset in datasets:
+        if dataset.get("status") != "available" or dataset.get("quality") in ("low", "unavailable"):
+            unverified.append({"type": "dataset_quality_or_status", "dataset_id": dataset.get("dataset_id"),
+                               "dataset_type": dataset.get("dataset_type"), "quality": dataset.get("quality"),
+                               "status": dataset.get("status")})
+        for warning in dataset.get("warnings") or []:
+            unverified.append({"type": "dataset_warning", "dataset_id": dataset.get("dataset_id"),
+                               "text": str(warning)})
+    issues = []
+    if len(subject_counts) > 1:
+        issues.append({"type": "mixed_subjects", "subjects": sorted(subject_counts),
+                       "message": "異なる対象のレポートが同じ資料に含まれています。比較可能性を確認してください。"})
+    if signal_counts.get("bullish", 0) and signal_counts.get("bearish", 0):
+        issues.append({"type": "directional_disagreement",
+                       "message": "強気と弱気のシグナルが併存しています。自動で一方に統合せず、根拠と時間軸を確認してください。"})
+    duplicates = sorted(name for name, count in department_counts.items() if count > 1)
+    if duplicates:
+        issues.append({"type": "multiple_reports_same_department", "departments": duplicates,
+                       "message": "同一部門の複数レポートが含まれています。対象期間・更新時刻を確認してください。"})
+    for item_id in package.get("missing_dataset_ids") or []:
+        unverified.append({"type": "missing_dataset_reference", "id": item_id})
+    for item_id in package.get("missing_report_ids") or []:
+        unverified.append({"type": "missing_report_reference", "id": item_id})
+    return {
+        "report_count": len(reports), "dataset_count": len(datasets),
+        "subject_distribution": dict(subject_counts),
+        "department_report_counts": dict(department_counts),
+        "report_status_counts": dict(report_status_counts),
+        "signal_distribution": dict(signal_counts), "issues": issues,
+        "limitations": limitations, "unverified_items": unverified,
+        "notice": "この比較はレポート間の差異・不足を可視化するもので、シグナルの優劣判定や投資判断ではありません。",
+    }
