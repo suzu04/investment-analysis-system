@@ -921,6 +921,18 @@ class DepartmentAnalysisRunRequest(BaseModel):
     title: str | None = Field(default=None, max_length=256)
 
 
+class DepartmentAnalysisBatchRequest(BaseModel):
+    subject: str = Field(..., min_length=1, max_length=128)
+    department_ids: list[str] | None = Field(default=None, min_length=1, max_length=11)
+
+    @field_validator("department_ids")
+    @classmethod
+    def validate_department_ids(cls, values):
+        if values is not None and len(set(values)) != len(values):
+            raise ValueError("department_idsに重複を指定できません。")
+        return values
+
+
 def serialize_snapshot(item):
     return {
         "dataset_id": item.id,
@@ -1239,6 +1251,61 @@ def analyze_department_from_shared_data(
         "missing_required_dataset_types": missing_types,
         "excluded_unusable_dataset_ids": excluded_unusable_dataset_ids,
         "status": report_status,
+    }
+
+
+@router.post("/departments/analyze-all")
+def analyze_all_departments(
+    request: DepartmentAnalysisBatchRequest,
+    db: Session = Depends(get_db),
+):
+    """指定対象について各専門部門を独立実行し、個別レポートとして保存する。"""
+    supported = supported_analysis_departments()
+    selected_departments = request.department_ids or supported
+    invalid = [item for item in selected_departments if item not in supported]
+    if invalid:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "message": "独立分析に未対応の部門が含まれています。",
+                "invalid_department_ids": invalid,
+                "supported_departments": supported,
+            },
+        )
+
+    results = []
+    failures = []
+    for department_id in selected_departments:
+        try:
+            result = analyze_department_from_shared_data(
+                department_id,
+                DepartmentAnalysisRunRequest(subject=request.subject),
+                db,
+            )
+            results.append(result)
+        except HTTPException as exc:
+            db.rollback()
+            failures.append({
+                "department_id": department_id,
+                "status_code": exc.status_code,
+                "detail": exc.detail,
+            })
+        except Exception as exc:
+            db.rollback()
+            failures.append({
+                "department_id": department_id,
+                "status_code": 500,
+                "detail": f"分析処理に失敗しました: {type(exc).__name__}",
+            })
+
+    return {
+        "subject": request.subject,
+        "requested_department_ids": selected_departments,
+        "succeeded_count": len(results),
+        "failed_count": len(failures),
+        "results": results,
+        "failures": failures,
+        "notice": "各部門は独立して分析・保存されています。このAPIは部門間の投票・統合判断・投資推奨・発注を行いません。",
     }
 
 
