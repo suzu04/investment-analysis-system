@@ -362,3 +362,45 @@ def test_department_readiness_only_requires_inputs_consumed_by_current_analyzers
     }
     for department_id, required_types in expected.items():
         assert {item["dataset_type"] for item in departments[department_id]["missing"] + departments[department_id]["available"]} == required_types
+
+def test_department_analysis_prefers_newer_data_as_of_over_later_import_time(client):
+    common = {
+        "dataset_type": "market",
+        "subject": "DATA-VINTAGE-ORDER-TEST",
+        "provider": "ci-test",
+        "quality": "high",
+        "status": "available",
+        "coverage": {"records": 1},
+        "payload": {"records": [{"date": "2027-01-01", "close": 100, "volume": 1000}]},
+        "warnings": [],
+    }
+    older_vintage = client.post("/api/v1/datasets", json={
+        **common,
+        "data_as_of": "2026-12-30T00:00:00Z",
+        "fetched_at": "2027-01-02T00:00:00Z",
+    })
+    newer_vintage = client.post("/api/v1/datasets", json={
+        **common,
+        "data_as_of": "2027-01-01T00:00:00Z",
+        "fetched_at": "2027-01-01T00:00:00Z",
+    })
+    assert older_vintage.status_code == 200, older_vintage.text
+    assert newer_vintage.status_code == 200, newer_vintage.text
+    older_id = older_vintage.json()["dataset_id"]
+    newer_id = newer_vintage.json()["dataset_id"]
+
+    workspace = client.get(
+        "/api/v1/departments/market/workspace-data",
+        params={"subject": "DATA-VINTAGE-ORDER-TEST"},
+    )
+    assert workspace.status_code == 200, workspace.text
+    assert workspace.json()["available"][0]["dataset"]["dataset_id"] == newer_id
+
+    analysis = client.post("/api/v1/departments/market/analyze", json={
+        "subject": "DATA-VINTAGE-ORDER-TEST",
+    })
+    assert analysis.status_code == 200, analysis.text
+    manifest = analysis.json()["report"]["body"]["input_dataset_manifest"]
+    assert [item["dataset_id"] for item in manifest] == [newer_id]
+    assert older_id not in [item["dataset_id"] for item in manifest]
+
