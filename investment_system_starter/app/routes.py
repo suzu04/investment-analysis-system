@@ -30,6 +30,19 @@ from investment_system.departments.research_pack import review_research_package
 
 
 router = APIRouter()
+
+
+def _canonical_dataset_type(dataset_type: str) -> str:
+    """同義のデータセット名を共通の比較キーへ正規化する。"""
+    return {"flow": "flows", "flows": "flows"}.get(dataset_type, dataset_type)
+
+
+def _dataset_type_variants(dataset_type: str) -> tuple[str, ...]:
+    if _canonical_dataset_type(dataset_type) == "flows":
+        return ("flow", "flows")
+    return (dataset_type,)
+
+
 engine = IntegratedDecisionEngine()
 risk_engine = RiskManagementEngine()
 
@@ -204,7 +217,7 @@ def get_departments_readiness(
         missing = []
         for dataset_type in required_types:
             query = db.query(DatasetSnapshotRecord).filter(
-                DatasetSnapshotRecord.dataset_type == dataset_type,
+                DatasetSnapshotRecord.dataset_type.in_(_dataset_type_variants(dataset_type)),
                 DatasetSnapshotRecord.status.in_(("available", "partial")),
             )
             item = None
@@ -636,10 +649,13 @@ def create_system_overview_report(db: Session = Depends(get_db)):
         department_id = department["department_id"]
         required_types = get_department_dataset_requirements(department_id)
         available_types = {
-            item.dataset_type for item in snapshots
+            _canonical_dataset_type(item.dataset_type) for item in snapshots
             if item.status in ("available", "partial")
         }
-        missing = sorted(set(required_types) - available_types)
+        missing = sorted(
+            item for item in required_types
+            if _canonical_dataset_type(item) not in available_types
+        )
         report_query = db.query(DepartmentReportRecord).filter(
             DepartmentReportRecord.department_id == department_id
         )
@@ -1162,7 +1178,11 @@ def analyze_department_from_shared_data(
     result, analysis_request = result_bundle
 
     loaded_types = sorted({item.dataset_type for item in selected})
-    missing_types = sorted(set(required_types) - set(loaded_types))
+    loaded_canonical_types = {_canonical_dataset_type(item.dataset_type) for item in selected}
+    missing_types = sorted(
+        item for item in required_types
+        if _canonical_dataset_type(item) not in loaded_canonical_types
+    )
     degraded_inputs = [
         item for item in selected
         if item.status not in ("available",) or item.quality in ("low", "unavailable")
