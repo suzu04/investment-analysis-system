@@ -917,25 +917,36 @@ def analyze_department_from_shared_data(
 
     required_types = get_department_dataset_requirements(department_id)
     selected = []
+    excluded_unusable_dataset_ids = []
+    usable_statuses = ("available", "partial")
     if request.dataset_ids is not None:
-        selected = db.query(DatasetSnapshotRecord).filter(
+        requested_items = db.query(DatasetSnapshotRecord).filter(
             DatasetSnapshotRecord.id.in_(request.dataset_ids)
         ).all()
-        found_ids = {item.id for item in selected}
+        found_ids = {item.id for item in requested_items}
         missing_ids = [item_id for item_id in request.dataset_ids if item_id not in found_ids]
         if missing_ids:
             raise HTTPException(status_code=400, detail={"missing_dataset_ids": missing_ids})
-        selected = [item for item in selected if item.subject in (None, request.subject)]
+        excluded_unusable_dataset_ids = [
+            item.id for item in requested_items
+            if item.status not in usable_statuses
+        ]
+        selected = [
+            item for item in requested_items
+            if item.status in usable_statuses and item.subject in (None, request.subject)
+        ]
     else:
         for dataset_type in required_types:
             item = db.query(DatasetSnapshotRecord).filter(
                 DatasetSnapshotRecord.dataset_type == dataset_type,
                 DatasetSnapshotRecord.subject == request.subject,
+                DatasetSnapshotRecord.status.in_(usable_statuses),
             ).order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
             if item is None:
                 item = db.query(DatasetSnapshotRecord).filter(
                     DatasetSnapshotRecord.dataset_type == dataset_type,
                     DatasetSnapshotRecord.subject.is_(None),
+                    DatasetSnapshotRecord.status.in_(usable_statuses),
                 ).order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
             if item is not None:
                 selected.append(item)
@@ -960,6 +971,7 @@ def analyze_department_from_shared_data(
         "analysis": result.model_dump(mode="json"),
         "loaded_dataset_types": loaded_types,
         "missing_required_dataset_types": missing_types,
+        "excluded_unusable_dataset_ids": excluded_unusable_dataset_ids,
         "input_dataset_manifest": [
             {
                 "dataset_id": item.id,
@@ -999,6 +1011,7 @@ def analyze_department_from_shared_data(
         "analysis": result.model_dump(mode="json"),
         "loaded_dataset_types": loaded_types,
         "missing_required_dataset_types": missing_types,
+        "excluded_unusable_dataset_ids": excluded_unusable_dataset_ids,
         "status": report_status,
     }
 
