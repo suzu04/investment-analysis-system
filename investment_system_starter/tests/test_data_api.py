@@ -411,3 +411,69 @@ def test_department_analysis_prefers_newer_data_as_of_over_later_import_time(cli
     assert [item["dataset_id"] for item in manifest] == [newer_id]
     assert older_id not in [item["dataset_id"] for item in manifest]
 
+def test_end_to_end_all_departments_to_ai_research_package(client):
+    subject = "END-TO-END-RESEARCH-TEST"
+    dataset_ids = []
+    for dataset_type, records in [
+        ("market", [
+            {"date": "2026-12-29", "open": 99, "high": 102, "low": 98, "close": 100, "volume": 1000},
+            {"date": "2026-12-30", "open": 100, "high": 103, "low": 99, "close": 102, "volume": 1200},
+        ]),
+        ("flows", [
+            {"date": "2026-12-29", "net_flow": 1000000, "flow_pct": 0.01},
+            {"date": "2026-12-30", "net_flow": 2000000, "flow_pct": 0.02},
+        ]),
+    ]:
+        saved = client.post("/api/v1/datasets", json={
+            "dataset_type": dataset_type,
+            "subject": subject,
+            "provider": "ci-end-to-end",
+            "data_as_of": "2026-12-30T00:00:00Z",
+            "quality": "high",
+            "status": "available",
+            "coverage": {"records": len(records)},
+            "payload": {"records": records},
+            "warnings": [],
+        })
+        assert saved.status_code == 200, saved.text
+        dataset_ids.append(saved.json()["dataset_id"])
+
+    batch = client.post("/api/v1/departments/analyze-all", json={"subject": subject})
+    assert batch.status_code == 200, batch.text
+    batch_body = batch.json()
+    assert batch_body["succeeded_count"] == 11
+    assert batch_body["failed_count"] == 0
+    department_reports = [item["report"] for item in batch_body["results"]]
+    assert len({item["department_id"] for item in department_reports}) == 11
+    assert all(item["subject"] == subject for item in department_reports)
+
+    package_saved = client.post("/api/v1/research-packages/analyze-and-save", json={
+        "report_ids": [item["report_id"] for item in department_reports],
+        "include_lineage": True,
+    })
+    assert package_saved.status_code == 200, package_saved.text
+    package_body = package_saved.json()
+    research_report = package_body["report"]
+    package = package_body["package"]
+    assert research_report["department_id"] == "research_pack"
+    assert len(package["reports"]) == 11
+    assert {item["department_id"] for item in package["reports"]} == {
+        item["department_id"] for item in department_reports
+    }
+    assert set(dataset_ids).issubset({item["dataset_id"] for item in package["datasets"]})
+    assert set(dataset_ids).issubset(set(research_report["input_dataset_ids"]))
+    assert package["missing_dataset_ids"] == []
+    assert package["missing_report_ids"] == []
+
+    exported = client.post("/api/v1/research-packages/export-markdown", json={
+        "report_ids": [research_report["report_id"]],
+        "include_lineage": True,
+    })
+    assert exported.status_code == 200, exported.text
+    markdown = exported.json()["content"]
+    assert "Investment Research Package" in markdown
+    assert "research_pack" in markdown
+    assert all(item["department_id"] in markdown for item in department_reports)
+    assert all(dataset_id in markdown for dataset_id in dataset_ids)
+    assert "最終投資判断" in markdown
+
