@@ -21,7 +21,7 @@ def list_providers():
             "name": name,
             "description": "Yahoo Financeの日足株価データ（yfinance経由）",
             "requires_api_key": False,
-            "supported_dataset_types": ["market_ohlcv"],
+            "supported_dataset_types": ["market"],
             "limitations": [
                 "非公式の公開APIを利用",
                 "個人の調査・検証用途向け",
