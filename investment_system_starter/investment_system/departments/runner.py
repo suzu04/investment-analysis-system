@@ -6,6 +6,7 @@ from investment_system.departments.technical import TechnicalAnalysis
 from investment_system.departments.fundamental import FundamentalAnalysis
 from investment_system.departments.quant import QuantAnalysis
 from investment_system.departments.risk_analysis import RiskAnalysis
+from investment_system.departments.portfolio_analysis import PortfolioAnalysis
 
 
 DEPARTMENT_ANALYZERS = {
@@ -15,6 +16,7 @@ DEPARTMENT_ANALYZERS = {
     "company": FundamentalAnalysis,
     "quant": QuantAnalysis,
     "risk": RiskAnalysis,
+    "portfolio": PortfolioAnalysis,
 }
 
 DATASET_ALIASES = {
@@ -56,7 +58,7 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
     datasets = {}
     for key, item in newest_by_type.items():
         payload = item.payload if isinstance(item.payload, dict) else {}
-        records = payload.get("records", [])
+        records = payload.get("records", payload.get("holdings", []))
         if not isinstance(records, list):
             records = []
         records = [record for record in records if isinstance(record, dict)]
