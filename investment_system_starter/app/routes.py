@@ -22,7 +22,7 @@ from investment_system.data.models import (
 from investment_system.data.services.data_service import DataService
 from investment_system.data.services.market_data_service import MarketDataService
 from investment_system.data.providers.registry import list_providers
-from investment_system.departments.registry import list_departments, get_department
+from investment_system.departments.registry import list_departments, get_department, get_department_dataset_requirements
 
 
 router = APIRouter()
@@ -178,6 +178,51 @@ def get_department_detail(department_id: str):
     if department is None:
         raise HTTPException(status_code=404, detail="Department not found")
     return department
+
+
+@router.get("/departments/{department_id}/workspace-data")
+def get_department_workspace_data(
+    department_id: str,
+    subject: str | None = None,
+    db: Session = Depends(get_db),
+):
+    """部門の必要データと、現在参照できる最新スナップショットを照合する。"""
+    department = get_department(department_id)
+    if department is None:
+        raise HTTPException(status_code=404, detail="Department not found")
+
+    required_types = get_department_dataset_requirements(department_id)
+    available = []
+    missing = []
+    for dataset_type in required_types:
+        query = db.query(DatasetSnapshotRecord).filter(
+            DatasetSnapshotRecord.dataset_type == dataset_type
+        )
+        if subject:
+            query = query.filter(DatasetSnapshotRecord.subject == subject)
+        item = query.order_by(
+            DatasetSnapshotRecord.fetched_at.desc()
+        ).first()
+        if item is None:
+            missing.append(dataset_type)
+        else:
+            available.append({
+                "required_type": dataset_type,
+                "dataset": serialize_snapshot(item),
+            })
+
+    return {
+        "department_id": department_id,
+        "department_name": department["name"],
+        "subject": subject,
+        "required_dataset_types": required_types,
+        "available_count": len(available),
+        "missing_count": len(missing),
+        "coverage": round(len(available) / len(required_types), 4) if required_types else 1.0,
+        "available": available,
+        "missing": missing,
+        "notice": "不足データは自動補完せず、部門分析時に未取得として扱います。",
+    }
 
 
 @router.get("/data/providers")
