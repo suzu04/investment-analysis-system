@@ -215,3 +215,13 @@ def test_dataset_freshness_is_unknown_without_date_or_known_policy():
     assert no_timestamp["state"] == "unknown"
     assert no_policy["state"] == "unknown"
 
+def test_dataset_freshness_preserves_timestamp_precision():
+    now = datetime(2027, 1, 1, 0, 0, tzinfo=timezone.utc)
+    result = dataset_freshness({
+        "dataset_type": "market",
+        "data_as_of": "2026-12-31T23:00:00Z",
+        "status": "available",
+    }, now=now)
+    assert result["age_days"] == 0.04
+    assert result["state"] == "fresh"
+
