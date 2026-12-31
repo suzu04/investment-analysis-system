@@ -186,3 +186,42 @@ def test_overall_status_uses_latest_snapshot_quality_not_old_history(client):
     assert target[0]["quality"] == "high"
     assert target[0]["status"] == "available"
     assert target[0]["warnings"] == []
+
+
+
+def test_flows_dataset_alias_is_consistent_across_readiness_and_analysis(client):
+    saved = client.post("/api/v1/datasets", json={
+        "dataset_type": "flows",
+        "subject": "FLOW-ALIAS-TEST",
+        "provider": "ci-test",
+        "data_as_of": "2026-12-31T00:00:00Z",
+        "quality": "high",
+        "status": "available",
+        "coverage": {"records": 1},
+        "payload": {"records": [{"date": "2026-12-31", "net_flow": 250000000}]},
+        "warnings": [],
+    })
+    assert saved.status_code == 200, saved.text
+
+    readiness = client.get(
+        "/api/v1/departments/readiness",
+        params={"subject": "FLOW-ALIAS-TEST"},
+    )
+    assert readiness.status_code == 200, readiness.text
+    flows = next(item for item in readiness.json()["departments"] if item["department_id"] == "flows")
+    assert "flow" not in [item["dataset_type"] for item in flows["missing"]]
+
+    workspace = client.get(
+        "/api/v1/departments/flows/workspace-data",
+        params={"subject": "FLOW-ALIAS-TEST"},
+    )
+    assert workspace.status_code == 200, workspace.text
+    assert "flow" not in workspace.json()["missing"]
+
+    analysis = client.post(
+        "/api/v1/departments/flows/analyze",
+        json={"subject": "FLOW-ALIAS-TEST"},
+    )
+    assert analysis.status_code == 200, analysis.text
+    assert "flow" not in analysis.json()["report"]["body"]["missing_required_dataset_types"]
+    assert "flows" in analysis.json()["report"]["body"]["loaded_dataset_types"]
