@@ -1252,7 +1252,6 @@ def analyze_department_from_shared_data(
         for item_id, warnings in normalization_warnings.items()
         if item_id in selected_by_id
     }
-    has_normalization_issues = any(normalization_warnings.values())
     degraded_inputs = [
         item for item in used_items
         if (
@@ -1321,6 +1320,7 @@ def analyze_department_from_shared_data(
         "analysis": result.model_dump(mode="json"),
         "loaded_dataset_types": loaded_types,
         "missing_required_dataset_types": missing_types,
+        "used_dataset_ids": [item.id for item in used_items],
         "excluded_unusable_dataset_ids": excluded_unusable_dataset_ids,
         "excluded_dataset_details": excluded_dataset_details,
         "status": report_status,
