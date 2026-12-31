@@ -190,6 +190,82 @@ def get_department_detail(department_id: str):
     return department
 
 
+@router.get("/departments/readiness")
+def get_departments_readiness(
+    subject: str | None = None,
+    db: Session = Depends(get_db),
+):
+    """全13部門の必要データ・取得状況・分析実行可否を横断表示する。"""
+    coverage_items = {
+        item["dataset_type"]: item
+        for item in get_data_coverage().get("coverage", [])
+    }
+    results = []
+    for department in list_departments():
+        department_id = department["department_id"]
+        required_types = get_department_dataset_requirements(department_id)
+        available = []
+        missing = []
+        for dataset_type in required_types:
+            query = db.query(DatasetSnapshotRecord).filter(
+                DatasetSnapshotRecord.dataset_type == dataset_type
+            )
+            item = None
+            if subject:
+                item = query.filter(
+                    DatasetSnapshotRecord.subject == subject
+                ).order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
+                if item is None:
+                    item = query.filter(
+                        DatasetSnapshotRecord.subject.is_(None)
+                    ).order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
+            else:
+                item = query.order_by(
+                    DatasetSnapshotRecord.fetched_at.desc()
+                ).first()
+            if item is None:
+                provider_info = coverage_items.get(dataset_type, {})
+                missing.append({
+                    "dataset_type": dataset_type,
+                    "provider_status": provider_info.get("status", "unavailable"),
+                    "provider": provider_info.get("provider"),
+                })
+            else:
+                available.append({
+                    "dataset_type": dataset_type,
+                    "dataset_id": item.id,
+                    "subject": item.subject,
+                    "quality": item.quality,
+                    "status": item.status,
+                    "data_as_of": item.data_as_of,
+                    "provider": item.provider,
+                })
+        report_count = db.query(DepartmentReportRecord).filter(
+            DepartmentReportRecord.department_id == department_id
+        ).count()
+        results.append({
+            "department_id": department_id,
+            "name": department["name"],
+            "implementation_status": department["implementation_status"],
+            "analysis_supported": department_id in supported_analysis_departments(),
+            "required_count": len(required_types),
+            "available_count": len(available),
+            "missing_count": len(missing),
+            "coverage": round(len(available) / len(required_types), 4) if required_types else 1.0,
+            "available": available,
+            "missing": missing,
+            "report_count": report_count,
+        })
+    return {
+        "subject": subject,
+        "department_count": len(results),
+        "departments_with_complete_data": sum(x["missing_count"] == 0 for x in results),
+        "departments_with_analysis_runner": sum(x["analysis_supported"] for x in results),
+        "departments": results,
+        "notice": "データ要件の充足は取得済みスナップショットの有無を示します。品質・鮮度・適合性の確認は別途必要です。",
+    }
+
+
 @router.get("/departments/{department_id}/workspace-data")
 def get_department_workspace_data(
     department_id: str,
