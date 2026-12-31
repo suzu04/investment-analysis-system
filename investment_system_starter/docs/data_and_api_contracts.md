@@ -229,6 +229,7 @@ A department being registered does not mean its full institutional-grade data co
 - `GET /api/v1/datasets`：データセット検索
 - `GET /api/v1/datasets/{dataset_id}`：単一データセット取得
 - `POST /api/v1/reports`：部門レポート保存
+- `GET /api/v1/reports/summary`：13部門ごとのレポート件数、状態別件数、最新レポート、分析実行可否を一覧化
 - `GET /api/v1/reports`：部門・対象別レポート検索
 - `GET /api/v1/reports/{report_id}`：単一レポート取得
 - `POST /api/v1/research-packages/build`：指定IDのデータ・レポートをAI投入用パッケージに集約
