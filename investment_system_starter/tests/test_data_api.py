@@ -602,6 +602,20 @@ def test_markdown_research_package_highlights_stale_dataset_freshness(client):
     })
     assert dataset.status_code == 200, dataset.text
 
+    analysis = client.post("/api/v1/departments/market/analyze", json={
+        "subject": "STALE-EXPORT-TEST",
+    })
+    assert analysis.status_code == 200, analysis.text
+    manifest = analysis.json()["report"]["body"]["input_dataset_manifest"]
+    assert manifest[0]["freshness"]["state"] == "stale"
+
+    freshness_status = client.get("/api/v1/datasets/status", params={
+        "dataset_type": "market",
+        "subject": "STALE-EXPORT-TEST",
+    })
+    assert freshness_status.status_code == 200, freshness_status.text
+    assert freshness_status.json()["results"][0]["freshness"] == "stale"
+
     report = client.post("/api/v1/reports", json={
         "department_id": "market",
         "title": "Stale data report",
