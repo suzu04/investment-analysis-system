@@ -4,7 +4,6 @@ from __future__ import annotations
 from typing import Any
 import math
 
-import numpy as np
 
 from investment_system.common.schemas import (
     AnalysisRequest, AnalysisResult, Signal,
@@ -106,7 +105,6 @@ class TradePlanningAnalysis(AnalysisDepartment):
                 errors, ["価格水準や資金制約を確認してください。"], snapshot,
             )
 
-        direction = 1.0 if side == "long" else -1.0
         stop_distance = abs(entry - stop)
         target_distance = abs(target - entry)
         round_trip_rate = 2.0 * (fee_rate + slippage_rate)
