@@ -14,6 +14,7 @@ DEPARTMENT_ANALYZERS = {
     "flows": FlowAnalysis,
     "technical": TechnicalAnalysis,
     "fundamental": FundamentalAnalysis,
+    "company": FundamentalAnalysis,
     "quant": QuantAnalysis,
 }
 
