@@ -48,3 +48,39 @@ def test_backtest_api_rejects_invalid_returns():
         json={"returns": [0.1, -1.2]},
     )
     assert response.status_code == 400
+
+
+def test_overall_department_exposes_management_workflow():
+    registry = client.get("/api/v1/departments")
+    assert registry.status_code == 200
+    overall = next(
+        item for item in registry.json()["departments"]
+        if item["department_id"] == "overall"
+    )
+    assert overall["workflow_endpoint_available"] is True
+    assert overall["analysis_execution"] == "platform_overview_workflow"
+
+    detail = client.get("/api/v1/departments/overall")
+    assert detail.status_code == 200
+    assert detail.json()["workflow_endpoint_available"] is True
+
+
+def test_overall_report_is_saved_with_platform_inventory():
+    response = client.post("/api/v1/system/overview-report")
+    assert response.status_code == 200
+    result = response.json()
+    report = result["report"]
+    overview = result["overview"]
+
+    assert report["department_id"] == "overall"
+    assert report["title"] == "システム状況レポート"
+    assert report["status"] in {"available", "partial"}
+    assert len(overview["departments"]) == 13
+    assert "freshness_counts" in overview["datasets"]
+    assert "coverage_status_counts" in overview["providers"]
+    assert "registered_sources" in overview["providers"]
+    assert "counts_by_status" in overview["reports"]
+    assert "missing_department_inputs" in overview
+    assert "recent_warnings" in overview
+    assert client.get(f"/api/v1/reports/{report['report_id']}").status_code == 200
+    assert "投資判断" in overview["notice"]
