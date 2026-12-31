@@ -105,3 +105,32 @@ def test_review_does_not_compare_metadata_across_different_subjects():
     ]
     result = review_research_package({"reports": [], "datasets": datasets})
     assert not any(x["type"] == "inconsistent_data_metadata" for x in result["issues"])
+
+
+
+def test_review_detects_duplicate_market_dates_and_invalid_ohlc():
+    dataset = {
+        "dataset_id": "market-bad", "dataset_type": "market", "subject": "7203.T",
+        "quality": "medium", "status": "partial",
+        "payload": {"records": [
+            {"date": "2026-01-05", "open": 100, "high": 105, "low": 98, "close": 103},
+            {"date": "2026-01-05", "open": 100, "high": 95, "low": 98, "close": 103},
+            {"date": "2026-01-06", "open": 100, "high": float("nan"), "low": 98, "close": 103},
+        ]},
+    }
+    result = review_research_package({"reports": [], "datasets": [dataset]})
+    issue = next(x for x in result["issues"] if x["type"] == "dataset_integrity")
+    details = issue["details"][0]
+    assert details["dataset_id"] == "market-bad"
+    assert details["count"] == 2
+    assert {x["type"] for x in result["dataset_integrity_issues"]} == {
+        "duplicate_observation_dates", "invalid_ohlc_values"
+    }
+
+
+def test_review_does_not_apply_ohlc_checks_to_non_market_datasets():
+    dataset = {"dataset_id": "fund", "dataset_type": "fundamental", "subject": "7203.T",
+               "quality": "high", "status": "available",
+               "payload": {"records": [{"date": "2026-01-01", "open": -1, "high": 0}]}}
+    result = review_research_package({"reports": [], "datasets": [dataset]})
+    assert result["dataset_integrity_issues"] == []
