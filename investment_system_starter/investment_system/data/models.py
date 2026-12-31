@@ -57,6 +57,7 @@ class DataRecordMixin:
     """各データテーブルで共通して使用する項目"""
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    shared_dataset_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
 
     symbol: Mapped[str | None] = mapped_column(
         String(32), index=True, nullable=True
