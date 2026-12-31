@@ -119,7 +119,7 @@ class DiscoveryAnalysis(AnalysisDepartment):
             "derivatives_symbols": sum(bool(derivative_rows.get(s)) for s in candidates),
             "news_symbols": sum(bool(news_rows.get(s)) for s in candidates),
         }
-        missing = [k for k in ("flows", "derivatives", "news") if coverage[k + "_symbols"] == 0]
+        missing = [name for name, key in (("flows", "flow_symbols"), ("derivatives", "derivatives_symbols"), ("news", "news_symbols")) if coverage[key] == 0]
         risks = []
         if missing:
             risks.append("未登録または対象銘柄に紐づくデータがない種別: " + ", ".join(missing))
