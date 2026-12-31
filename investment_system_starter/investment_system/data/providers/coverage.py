@@ -169,6 +169,19 @@ DATA_COVERAGE = [
         "limitations": ["保有数量・評価時点・通貨・現金を明示する。"],
     },
     {
+        "dataset_type": "trade_planning_input",
+        "label": "売買シナリオ・資金制約入力",
+        "status": "unavailable",
+        "provider": None,
+        "access": "user_input_or_manual_import",
+        "api_key_required": False,
+        "license_note": "利用者が設定するシナリオ入力。外部提供元から自動取得するデータではない。",
+        "limitations": [
+            "エントリー・損切り・目標価格、資金、許容損失率、最大投資比率、売買単位を利用者が指定する。",
+            "シナリオ価格の妥当性や実際の約定可能性は保証しない。",
+        ],
+    },
+    {
         "dataset_type": "technical_inputs",
         "label": "テクニカル分析用派生データ",
         "status": "unavailable",
