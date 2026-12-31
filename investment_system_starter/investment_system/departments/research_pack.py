@@ -20,7 +20,8 @@ def dataset_freshness(dataset: dict, now: datetime | None = None) -> dict:
     from datetime import timezone
 
     now = now or datetime.now(timezone.utc)
-    raw_timestamp = dataset.get("data_as_of") or dataset.get("fetched_at")
+    observation_timestamp = dataset.get("data_as_of")
+    raw_timestamp = observation_timestamp or dataset.get("fetched_at")
     timestamp = None
     if isinstance(raw_timestamp, datetime):
         timestamp = raw_timestamp
@@ -44,7 +45,8 @@ def dataset_freshness(dataset: dict, now: datetime | None = None) -> dict:
     age_days = max(0, (now - timestamp).total_seconds() / 86400) if timestamp else None
     if dataset.get("status") in ("unavailable", "failed"):
         state = "unavailable"
-    elif age_days is None or threshold is None:
+    elif observation_timestamp is None or age_days is None or threshold is None:
+        # 取得日時だけでは元データの観測時点を保証できない。
         state = "unknown"
     elif age_days > threshold:
         state = "stale"
@@ -55,6 +57,8 @@ def dataset_freshness(dataset: dict, now: datetime | None = None) -> dict:
         "age_days": round(age_days, 2) if age_days is not None else None,
         "threshold_days": threshold,
         "reference_timestamp": timestamp.isoformat() if timestamp else None,
+        "reference_field": "data_as_of" if observation_timestamp is not None else "fetched_at_only" if timestamp is not None else None,
+        "observation_date_verified": observation_timestamp is not None,
     }
 
 
