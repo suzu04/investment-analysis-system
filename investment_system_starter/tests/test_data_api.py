@@ -361,4 +361,4 @@ def test_department_readiness_only_requires_inputs_consumed_by_current_analyzers
         "trade_planning": {"trade_planning_input", "market"},
     }
     for department_id, required_types in expected.items():
-        assert set(departments[department_id]["required_dataset_types"]) == required_types
+        assert {item["dataset_type"] for item in departments[department_id]["missing"] + departments[department_id]["available"]} == required_types
