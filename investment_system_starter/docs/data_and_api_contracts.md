@@ -279,3 +279,13 @@ A department being registered does not mean its full institutional-grade data co
 - Each submitted snapshot must identify its dataset type, provider/source label, payload, quality/status, and applicable units/currency/timezone. Keep the original source and publication/as-of time in the metadata or warnings.
 - Batch registration is atomic: if the database write fails, the batch is rolled back rather than partially stored.
 - The API does not parse arbitrary CSV files yet. A file-import adapter must validate each dataset's schema and map it to this contract before registration; raw file uploads must not bypass validation.
+
+## Independent department analysis
+
+- `POST /api/v1/departments/{department_id}/analyze` runs exactly one specialist analyzer and stores its result as a `department_reports` record.
+- Request body: `subject` is required; `dataset_ids` is optional. When omitted, the service selects the latest snapshots matching the department's declared dataset requirements, preferring a subject-specific snapshot over a global snapshot.
+- When `dataset_ids` is supplied, only those existing snapshots for the requested subject or global scope are used.
+- Implemented analyzers currently available through this endpoint: `market`, `flows`, `technical`, `quant`, and `company` (mapped to the existing fundamental analyzer).
+- Other departments return HTTP 501 with the currently supported analyzer list. Their workspace definitions, dataset requirements, data storage, and report storage remain available; no placeholder analysis is generated.
+- The stored report records the exact input dataset IDs, missing required dataset types, input warnings, methodology, and limitations. Partial input produces a partial report.
+- This endpoint does not call the integrated decision engine and does not produce an automatic cross-department investment verdict.
