@@ -934,6 +934,39 @@ def list_department_reports(
     return {"count": len(items), "results": [serialize_department_report(item) for item in items]}
 
 
+@router.get("/reports/summary")
+def summarize_department_reports(db: Session = Depends(get_db)):
+    """13部門ごとのレポート蓄積・最新状態を一覧化する。"""
+    departments = list_departments()
+    summary = []
+    for department in departments:
+        department_id = department["department_id"]
+        query = db.query(DepartmentReportRecord).filter(
+            DepartmentReportRecord.department_id == department_id
+        )
+        reports = query.order_by(DepartmentReportRecord.generated_at.desc()).limit(500).all()
+        latest = reports[0] if reports else None
+        status_counts = {
+            status: sum(item.status == status for item in reports)
+            for status in ("available", "partial", "unavailable", "failed")
+        }
+        summary.append({
+            "department_id": department_id,
+            "name": department["name"],
+            "implementation_status": department["implementation_status"],
+            "analysis_endpoint_available": department_id in supported_analysis_departments(),
+            "report_count": len(reports),
+            "status_counts": status_counts,
+            "latest_report": serialize_department_report(latest) if latest else None,
+        })
+    return {
+        "department_count": len(summary),
+        "departments_with_reports": sum(item["report_count"] > 0 for item in summary),
+        "total_reports": sum(item["report_count"] for item in summary),
+        "departments": summary,
+    }
+
+
 @router.get("/reports/{report_id}")
 def get_department_report(report_id: str, db: Session = Depends(get_db)):
     item = db.get(DepartmentReportRecord, report_id)
