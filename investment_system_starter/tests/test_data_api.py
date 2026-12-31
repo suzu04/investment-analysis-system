@@ -789,8 +789,10 @@ def test_department_readiness_distinguishes_stale_data_from_missing_data(client)
         if item["department_id"] == "market"
     )
     assert market["missing_count"] == 0
+    assert market["fresh_count"] == 0
     assert market["stale_count"] == 1
     assert market["readiness_state"] == "stale_data_present"
+    assert response.json()["departments_with_fresh_data"] == 0
     assert market["available"][0]["freshness"] == "stale"
 
 def test_analysis_marks_unknown_freshness_as_partial_and_discloses_it(client):
