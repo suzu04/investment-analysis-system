@@ -4,6 +4,7 @@ from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from investment_system.common.schemas import (
@@ -655,14 +656,23 @@ def create_system_overview_report(db: Session = Depends(get_db)):
             "missing_dataset_types": missing,
         })
 
-    dataset_type_counts = {}
-    quality_counts = {}
-    status_counts = {}
+    dataset_type_counts = {
+        key: count for key, count in db.query(
+            DatasetSnapshotRecord.dataset_type, func.count()
+        ).group_by(DatasetSnapshotRecord.dataset_type).all()
+    }
+    quality_counts = {
+        key: count for key, count in db.query(
+            DatasetSnapshotRecord.quality, func.count()
+        ).group_by(DatasetSnapshotRecord.quality).all()
+    }
+    status_counts = {
+        key: count for key, count in db.query(
+            DatasetSnapshotRecord.status, func.count()
+        ).group_by(DatasetSnapshotRecord.status).all()
+    }
     warning_items = []
     for item in snapshots:
-        dataset_type_counts[item.dataset_type] = dataset_type_counts.get(item.dataset_type, 0) + 1
-        quality_counts[item.quality] = quality_counts.get(item.quality, 0) + 1
-        status_counts[item.status] = status_counts.get(item.status, 0) + 1
         for warning in (item.warnings or []):
             warning_items.append({
                 "dataset_id": item.id, "dataset_type": item.dataset_type,
@@ -703,7 +713,8 @@ def create_system_overview_report(db: Session = Depends(get_db)):
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "database": {
             "status": "connected",
-            "dataset_snapshot_count": len(snapshots),
+            "dataset_snapshot_count": db.query(DatasetSnapshotRecord).count(),
+            "snapshot_detail_limit": 5000,
             "department_report_count": sum(report_status_counts.values()),
         },
         "datasets": {
@@ -711,6 +722,8 @@ def create_system_overview_report(db: Session = Depends(get_db)):
             "counts_by_quality": quality_counts,
             "counts_by_status": status_counts,
             "freshness_counts": freshness["counts"],
+            "freshness_items_count": freshness["count"],
+            "freshness_detail_limit": 2000,
             "freshness_rules_days": freshness["freshness_rules_days"],
             "freshness_items": freshness["results"],
         },
@@ -727,6 +740,7 @@ def create_system_overview_report(db: Session = Depends(get_db)):
         "reports": {"counts_by_status": report_status_counts},
         "missing_department_inputs": missing_department_inputs,
         "recent_warnings": warning_items,
+        "recent_warning_scan_limit": 5000,
         "notice": "これはシステム運用状況の集計です。データの正確性・完全性や投資判断の妥当性を保証しません。",
     }
     report = DepartmentReportRecord(
@@ -742,6 +756,7 @@ def create_system_overview_report(db: Session = Depends(get_db)):
             "取得状況はDBに登録されたスナップショットに基づき、外部提供元の実稼働やデータ内容の正しさを独立検証しません。",
             "必要データの有無は種別単位の概況であり、対象銘柄・期間・単位の適合性までは保証しません。",
             "鮮度の閾値は初期目安です。休場日・公表周期・提供元の遅延を完全には考慮しません。",
+            "警告一覧・入力データ参照は最新スナップショット最大5000件、鮮度詳細は最大2000件に制限されます。件数集計は全件対象です。
             "このレポートは運用管理用であり、市場分析・投資推奨・自動発注を行いません。",
         ],
     )
