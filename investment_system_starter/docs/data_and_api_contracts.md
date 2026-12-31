@@ -286,6 +286,7 @@ A department being registered does not mean its full institutional-grade data co
 ## Independent department analysis
 
 - `POST /api/v1/departments/{department_id}/analyze` runs exactly one specialist analyzer and stores its result as a `department_reports` record.
+- `POST /api/v1/departments/analyze-all` runs the selected independent analyzers (all 11 by default) for one subject, saving a separate report per department. A failure in one department is reported independently and does not turn the other reports into a combined verdict.
 - Request body: `subject` is required; `dataset_ids` is optional. When omitted, the service selects the latest snapshots matching the department's declared dataset requirements, preferring a subject-specific snapshot over a global snapshot.
 - When `dataset_ids` is supplied, only those existing snapshots for the requested subject or global scope are used.
 - Implemented independent analyzers currently available through this endpoint: `market`, `market_structure`, `flows`, `sector`, `discovery`, `company` (mapped to the fundamental analyzer), `technical`, `quant`, `risk`, `portfolio`, and `trade_planning` (11 departments).
