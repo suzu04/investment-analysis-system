@@ -199,7 +199,8 @@ def get_departments_readiness(
         missing = []
         for dataset_type in required_types:
             query = db.query(DatasetSnapshotRecord).filter(
-                DatasetSnapshotRecord.dataset_type == dataset_type
+                DatasetSnapshotRecord.dataset_type == dataset_type,
+                DatasetSnapshotRecord.status.in_(("available", "partial")),
             )
             item = None
             if subject:
@@ -282,7 +283,8 @@ def get_department_workspace_data(
     missing = []
     for dataset_type in required_types:
         query = db.query(DatasetSnapshotRecord).filter(
-            DatasetSnapshotRecord.dataset_type == dataset_type
+            DatasetSnapshotRecord.dataset_type == dataset_type,
+            DatasetSnapshotRecord.status.in_(("available", "partial")),
         )
         if subject:
             item = query.filter(
