@@ -16,7 +16,7 @@ DEPARTMENTS = [
     {
         "department_id": "market",
         "name": "市場分析",
-        "description": "株式市場、指数、金利、為替、マクロ環境と市場レジームを整理する。",
+        "description": "銘柄・指数の価格モメンタム、変動率、出来高を整理する。マクロ指標との統合は今後の拡張範囲。",
         "inputs": ["market_ohlcv", "indices", "macro_series", "rates", "fx"],
         "outputs": ["market_environment_report"],
         "implementation_status": "partial",
@@ -32,7 +32,7 @@ DEPARTMENTS = [
     {
         "department_id": "flows",
         "name": "資金フロー分析",
-        "description": "投資主体別売買、ETFフロー、信用・証拠金、資金移動を分析する。",
+        "description": "登録された純資金フロー、フロー比率、機関投資家純売買、ETFフロー、建玉変化を整理する。信用・証拠金の専用分析は今後の拡張範囲。",
         "inputs": ["investor_flows", "etf_flows", "margin_credit", "positioning"],
         "outputs": ["flow_report"],
         "implementation_status": "partial",
@@ -56,7 +56,7 @@ DEPARTMENTS = [
     {
         "department_id": "company",
         "name": "企業分析",
-        "description": "財務、決算、会社予想、バリュエーション、競争力を整理する。",
+        "description": "登録された成長性、収益性、PER/PBR、財務レバレッジを整理する。決算サプライズ・会社予想・競争力分析は今後の拡張範囲。",
         "inputs": ["fundamentals", "earnings", "guidance", "company_metadata"],
         "outputs": ["company_research_report"],
         "implementation_status": "partial",
@@ -64,7 +64,7 @@ DEPARTMENTS = [
     {
         "department_id": "technical",
         "name": "テクニカル分析",
-        "description": "トレンド、移動平均、オシレーター、価格帯、出来高を分析する。",
+        "description": "価格系列から移動平均、RSI、MACD、ボリンジャーバンド等を算出する。企業行動補正は今後の拡張範囲。",
         "inputs": ["market_ohlcv", "corporate_actions"],
         "outputs": ["technical_report"],
         "implementation_status": "partial",
@@ -72,7 +72,7 @@ DEPARTMENTS = [
     {
         "department_id": "quant",
         "name": "AI・クオンツ分析",
-        "description": "統計、ファクター、相関、異常検知、検証済みモデルを扱う。",
+        "description": "価格系列のリターン、変動率、モメンタム等の記述統計を算出する。ファクター、相関、異常検知、学習モデルは今後の拡張範囲。",
         "inputs": ["market_ohlcv", "fundamentals", "macro_series", "flows", "derivatives"],
         "outputs": ["quant_research_report"],
         "implementation_status": "partial",
@@ -88,7 +88,7 @@ DEPARTMENTS = [
     {
         "department_id": "risk",
         "name": "リスク分析",
-        "description": "変動率、下方リスク、相関、流動性、ストレスシナリオを整理する。",
+        "description": "価格履歴から実現ボラティリティ、下方変動、VaR/CVaR、最大ドローダウンを算出する。流動性・デリバティブ・ストレス分析は今後の拡張範囲。",
         "inputs": ["market_ohlcv", "portfolio_input", "liquidity", "derivatives"],
         "outputs": ["risk_report"],
         "implementation_status": "partial",
@@ -128,16 +128,16 @@ def get_department(department_id: str):
 # 部門が参照する共通データ種別。未実装データも要件として明示し、存在しない値は欠損扱いにする。
 DEPARTMENT_DATASET_REQUIREMENTS = {
     "overall": [],
-    "market": ["market", "macro"],
+    "market": ["market"],
     "market_structure": ["market", "derivatives", "options_surface", "futures", "positioning"],
-    "flows": ["flow", "etf_flows", "margin_credit", "positioning"],
+    "flows": ["flow"],
     "sector": ["sector_membership", "market", "fundamental", "flow", "earnings"],
     "discovery": ["market", "flow", "derivatives", "news"],
-    "company": ["fundamental", "earnings", "guidance"],
-    "technical": ["market", "corporate_actions"],
-    "quant": ["market", "fundamental", "macro", "flow", "derivatives"],
+    "company": ["fundamental"],
+    "technical": ["market"],
+    "quant": ["market"],
     "research_pack": [],
-    "risk": ["market", "derivatives", "liquidity"],
+    "risk": ["market"],
     "portfolio": ["portfolio_input"],
     "trade_planning": ["trade_planning_input", "market"],
 }
