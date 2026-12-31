@@ -487,3 +487,38 @@ def test_end_to_end_all_departments_to_ai_research_package(client):
     assert all(dataset_id in markdown for dataset_id in dataset_ids)
     assert "最終投資判断" in markdown
 
+def test_dataset_freshness_collapses_flow_aliases_to_latest_snapshot(client):
+    base = {
+        "subject": "FLOW-FRESHNESS-ALIAS-TEST",
+        "provider": "ci-test",
+        "quality": "high",
+        "status": "available",
+        "coverage": {"records": 1},
+        "payload": {"records": [{"date": "2027-01-01", "net_flow": 100}]},
+        "warnings": [],
+    }
+    older = client.post("/api/v1/datasets", json={
+        **base,
+        "dataset_type": "flow",
+        "data_as_of": "2026-12-30T00:00:00Z",
+        "fetched_at": "2027-01-01T01:00:00Z",
+    })
+    newer = client.post("/api/v1/datasets", json={
+        **base,
+        "dataset_type": "flows",
+        "data_as_of": "2027-01-01T00:00:00Z",
+        "fetched_at": "2027-01-01T00:30:00Z",
+    })
+    assert older.status_code == 200, older.text
+    assert newer.status_code == 200, newer.text
+
+    response = client.get("/api/v1/datasets/status", params={
+        "dataset_type": "flow",
+        "subject": "FLOW-FRESHNESS-ALIAS-TEST",
+    })
+    assert response.status_code == 200, response.text
+    results = response.json()["results"]
+    assert len(results) == 1
+    assert results[0]["dataset_id"] == newer.json()["dataset_id"]
+    assert results[0]["dataset_type"] == "flows"
+
