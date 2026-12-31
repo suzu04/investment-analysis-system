@@ -164,6 +164,7 @@ Colabで起動する場合は、起動セルの後にColab側のポート公開�
 
 - `POST /api/v1/departments/{department_id}/analyze`: 共通DBのデータを使って対応部門の分析を実行し、レポートを保存します。
 - `POST /api/v1/reports`: 外部ツール・手動分析・AIで作成したレポートを登録します。
+- `GET /api/v1/departments/readiness`: 13部門の必要データ、DB内の充足状況、独立分析の実行可否、提供元の接続状態を横断表示します。
 - `GET /api/v1/reports/lineage`: レポートから入力データ・上流レポートへたどる参照関係を取得します。上流レポートは再帰的に追跡します。
 - `POST /api/v1/research-packages/export-markdown`: 選択したレポートと上流参照・入力データをまとめてMarkdown化します。
 
