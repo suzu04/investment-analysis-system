@@ -1,0 +1,59 @@
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from investment_system.common.schemas import AnalysisRequest, DatasetSnapshot, DataQuality, DataStatus, Signal
+from investment_system.departments.discovery import DiscoveryAnalysis
+from investment_system.departments.runner import run_department_analysis, supported_analysis_departments
+
+
+def snap(dataset, records):
+    return DatasetSnapshot(dataset=dataset, symbol="JP_UNIVERSE", records=records,
+        source="manual", quality=DataQuality.high, status=DataStatus.available)
+
+
+def test_discovery_calculates_separate_price_rankings_and_breakout():
+    records = []
+    for symbol, multiplier in (("AAA", 1.02), ("BBB", 1.005)):
+        for i in range(1, 70):
+            records.append({"symbol": symbol, "date": f"2026-{i:03d}",
+                            "close": 100 * multiplier ** i, "volume": 1000})
+    result = DiscoveryAnalysis().analyze(AnalysisRequest(symbol="JP_UNIVERSE", datasets={
+        "market": snap("market", records)}))
+    assert result.signal == Signal.neutral
+    assert result.metrics["candidate_count"] == 2
+    assert result.metrics["rankings"]["momentum_20"][0]["symbol"] == "AAA"
+    assert result.metrics["candidates"]["AAA"]["momentum_60"] is not None
+    assert result.metrics["candidates"]["AAA"]["breakout_20d"] is True
+
+
+def test_discovery_attaches_explicit_flows_derivatives_and_news_by_symbol():
+    result = DiscoveryAnalysis().analyze(AnalysisRequest(symbol="JP_UNIVERSE", datasets={
+        "market": snap("market", [{"symbol": "AAA", "date": f"2026-{i:03d}",
+                                  "close": 100+i, "volume": 1000+i} for i in range(1, 35)]),
+        "flows": snap("flows", [{"symbol": "AAA", "date": "2026-040", "net_flow": 123}]),
+        "derivatives": snap("derivatives", [{"symbol": "AAA", "date": "2026-040", "put_call_ratio": 1.2}]),
+        "news": snap("news", [{"symbol": "AAA", "published_at": "2026-040",
+                               "headline": "Company event", "publisher": "Source", "sentiment": "positive"}]),
+    }))
+    item = result.metrics["candidates"]["AAA"]
+    assert item["reported_flows"]["net_flow"] == 123
+    assert item["reported_derivatives"]["put_call_ratio"] == 1.2
+    assert item["news"][0]["title"] == "Company event"
+    assert item["news"][0]["provider_sentiment"] == "positive"
+
+
+def test_discovery_runner_registered_and_missing_optional_data_is_reported():
+    assert "discovery" in supported_analysis_departments()
+    stored = SimpleNamespace(dataset_type="market", subject="JP_UNIVERSE", provider="manual",
+        payload={"records": [{"symbol": "AAA", "date": "2026-001", "close": 100}]},
+        fetched_at=datetime.now(timezone.utc), data_as_of=None, quality="high",
+        status="available", unit=None, warnings=[])
+    result, _ = run_department_analysis("discovery", "JP_UNIVERSE", [stored])
+    assert result.department == "discovery"
+    assert result.signal == Signal.neutral
+    assert result.metrics["candidate_count"] == 1
+    assert any("flows" in risk for risk in result.risks)
+
+
+def test_discovery_without_market_is_unavailable():
+    result = DiscoveryAnalysis().analyze(AnalysisRequest(symbol="JP_UNIVERSE", datasets={}))
+    assert result.signal == Signal.unavailable
