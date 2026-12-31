@@ -51,6 +51,7 @@ def review_research_package(package: dict) -> dict:
     datasets_by_id = {item.get("dataset_id"): item for item in datasets if item.get("dataset_id")}
     period_coverage = []
     periods_by_type = defaultdict(list)
+    metadata_by_type_subject = defaultdict(list)
 
     for report in reports:
         department = report.get("department_id") or "unknown"
@@ -92,6 +93,36 @@ def review_research_package(package: dict) -> dict:
             periods_by_type[dataset_type].append(item)
 
     for dataset in datasets:
+        dataset_type = {"flow": "flows", "flows": "flows"}.get(
+            dataset.get("dataset_type"), dataset.get("dataset_type") or "unknown"
+        )
+        metadata = {
+            key: dataset.get(key)
+            for key in ("unit", "currency", "timezone")
+            if dataset.get(key) not in (None, "")
+        }
+        if metadata:
+            metadata_by_type_subject[(dataset_type, dataset.get("subject"))].append({
+                "dataset_id": dataset.get("dataset_id"),
+                "subject": dataset.get("subject"),
+                "metadata": metadata,
+            })
+
+    metadata_conflicts = []
+    for (dataset_type, subject), items in metadata_by_type_subject.items():
+        for field in ("unit", "currency", "timezone"):
+            values = sorted({item["metadata"].get(field) for item in items if item["metadata"].get(field)})
+            if len(values) > 1:
+                metadata_conflicts.append({
+                    "dataset_type": dataset_type,
+                    "subject": subject,
+                    "field": field,
+                    "values": values,
+                    "dataset_ids": sorted(item["dataset_id"] for item in items
+                                          if item["metadata"].get(field)),
+                })
+
+    for dataset in datasets:
         if dataset.get("status") != "available" or dataset.get("quality") in ("low", "unavailable"):
             unverified.append({"type": "dataset_quality_or_status", "dataset_id": dataset.get("dataset_id"),
                                "dataset_type": dataset.get("dataset_type"), "quality": dataset.get("quality"),
@@ -128,6 +159,12 @@ def review_research_package(package: dict) -> dict:
             "type": "inconsistent_data_periods",
             "details": inconsistent_periods,
             "message": "同じ種類のデータでも部門レポートごとに参照期間が異なります。期間を揃えるか、差を考慮して比較してください。",
+        })
+    if metadata_conflicts:
+        issues.append({
+            "type": "inconsistent_data_metadata",
+            "details": metadata_conflicts,
+            "message": "同じ種類・同じ対象のデータで単位、通貨、タイムゾーンのメタデータが異なります。換算・統一が確認できるまで数値を直接比較しないでください。",
         })
     for item_id in package.get("missing_dataset_ids") or []:
         unverified.append({"type": "missing_dataset_reference", "id": item_id})
