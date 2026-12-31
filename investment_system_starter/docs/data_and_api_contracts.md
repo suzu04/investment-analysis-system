@@ -234,3 +234,12 @@ A department being registered does not mean its full institutional-grade data co
 - `POST /api/v1/research-packages/build`：指定IDのデータ・レポートをAI投入用パッケージに集約
 
 この段階では、全ての既存データ種別が自動的に共通スナップショットへ移行するわけではない。市場データ取得は接続済み。財務・マクロ・フロー等の各取得アダプターは順次この保存形式へ接続する。
+
+
+## データ鮮度・最新状態の確認
+
+- `GET /api/v1/datasets/status` は、データ種別・対象ごとに最新スナップショットを1件抽出し、鮮度状態を返す。
+- 任意の絞り込みとして `dataset_type` と `subject` を指定できる。`flows` は内部種別 `flow` に正規化する。
+- 初期の鮮度目安は market=3日、macro=14日、flow=10日、fundamental=120日。
+- 判定は `data_as_of` を優先し、未設定時は `fetched_at` を使う。状態は fresh / stale / unknown / unavailable。
+- これは更新漏れを見つけるための運用目安であり、各データの公表頻度・休場日・提供元の更新仕様に合わせて調整する。
