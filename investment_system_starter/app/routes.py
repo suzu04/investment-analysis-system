@@ -1288,6 +1288,19 @@ def analyze_department_from_shared_data(
         if missing_types or degraded_inputs or result.signal.value == "unavailable"
         else "available"
     )
+    report_limitations = list(result.limitations or [])
+    if missing_types:
+        report_limitations.append(
+            "必須データが不足しています: " + ", ".join(missing_types)
+        )
+    for item in used_items:
+        if input_freshness[item.id]["state"] == "stale":
+            report_limitations.append(
+                f"入力データ {item.id} ({item.dataset_type}) は鮮度目安を超えています。"
+            )
+        for warning in normalization_warnings.get(item.id, []):
+            report_limitations.append(f"入力データ {item.id} の正規化警告: {warning}")
+    report_limitations = list(dict.fromkeys(report_limitations))
     body = {
         "analysis": result.model_dump(mode="json"),
         "loaded_dataset_types": loaded_types,
@@ -1328,7 +1341,7 @@ def analyze_department_from_shared_data(
         upstream_report_ids=[],
         body=body,
         methodology=result.methodology,
-        limitations=result.limitations or [],
+        limitations=report_limitations,
     )
     try:
         db.add(report)
