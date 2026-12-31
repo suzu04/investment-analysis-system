@@ -267,6 +267,8 @@ def get_departments_readiness(
                     "freshness": freshness_info["state"],
                     "age_days": freshness_info["age_days"],
                     "freshness_threshold_days": freshness_info["threshold_days"],
+                    "freshness_reference_field": freshness_info["reference_field"],
+                    "observation_date_verified": freshness_info["observation_date_verified"],
                 })
         fresh_count = sum(item["freshness"] == "fresh" for item in available)
         stale_count = sum(item["freshness"] == "stale" for item in available)
@@ -1132,6 +1134,8 @@ def get_dataset_freshness_status(
             "age_days": freshness_info["age_days"],
             "freshness_threshold_days": freshness_info["threshold_days"],
             "freshness": freshness_info["state"],
+            "freshness_reference_field": freshness_info["reference_field"],
+            "observation_date_verified": freshness_info["observation_date_verified"],
             "quality": item.quality,
             "status": item.status,
             "record_count": (item.coverage or {}).get("records"),
