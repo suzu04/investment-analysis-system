@@ -1087,7 +1087,10 @@ def get_dataset_freshness_status(
     if subject:
         query = query.filter(DatasetSnapshotRecord.subject == subject)
 
-    items = query.order_by(DatasetSnapshotRecord.fetched_at.desc()).limit(2000).all()
+    items = query.order_by(
+        DatasetSnapshotRecord.data_as_of.desc().nullslast(),
+        DatasetSnapshotRecord.fetched_at.desc(),
+    ).limit(2000).all()
     latest = {}
     for item in items:
         key = (item.dataset_type, item.subject or "")
