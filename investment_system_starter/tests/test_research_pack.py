@@ -38,3 +38,38 @@ def test_review_preserves_limitations_and_dataset_warnings():
 def test_review_handles_empty_package():
     result = review_research_package({"reports": [], "datasets": []})
     assert result["report_count"] == 0 and result["issues"] == []
+
+
+def test_review_detects_different_coverage_periods_for_same_dataset_type():
+    datasets = [
+        {"dataset_id": "m1", "dataset_type": "market", "quality": "high", "status": "available",
+         "payload": {"records": [{"date": "2026-01-01"}, {"date": "2026-01-31"}]}},
+        {"dataset_id": "m2", "dataset_type": "market", "quality": "high", "status": "available",
+         "payload": {"records": [{"date": "2026-02-01"}, {"date": "2026-02-28"}]}},
+    ]
+    reports = [
+        {"report_id": "r1", "department_id": "market", "status": "available",
+         "input_dataset_ids": ["m1"], "body": {}},
+        {"report_id": "r2", "department_id": "technical", "status": "available",
+         "input_dataset_ids": ["m2"], "body": {}},
+    ]
+    result = review_research_package({"reports": reports, "datasets": datasets})
+    issue = next(x for x in result["issues"] if x["type"] == "inconsistent_data_periods")
+    assert issue["details"][0]["dataset_type"] == "market"
+    assert len(issue["details"][0]["ranges"]) == 2
+    assert {item["start"] for item in result["period_coverage"]} == {
+        "2026-01-01", "2026-02-01"
+    }
+
+
+def test_review_does_not_flag_shared_identical_periods():
+    dataset = {"dataset_id": "m1", "dataset_type": "market", "quality": "high", "status": "available",
+               "payload": {"records": [{"date": "2026-01-01"}, {"date": "2026-01-31"}]}}
+    reports = [
+        {"report_id": "r1", "department_id": "market", "status": "available",
+         "input_dataset_ids": ["m1"], "body": {}},
+        {"report_id": "r2", "department_id": "technical", "status": "available",
+         "input_dataset_ids": ["m1"], "body": {}},
+    ]
+    result = review_research_package({"reports": reports, "datasets": [dataset]})
+    assert not any(x["type"] == "inconsistent_data_periods" for x in result["issues"])
