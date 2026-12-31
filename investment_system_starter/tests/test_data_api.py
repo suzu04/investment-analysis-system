@@ -640,3 +640,44 @@ def test_markdown_research_package_highlights_stale_dataset_freshness(client):
     assert "stale" in markdown
     assert "dataset_freshness" in markdown
 
+def test_explicit_analysis_dataset_selection_reports_exclusion_reasons(client):
+    subject = "EXPLICIT-SELECTION-TEST"
+    base = {
+        "dataset_type": "market",
+        "provider": "ci-explicit-selection",
+        "data_as_of": "2026-12-31T00:00:00Z",
+        "quality": "high",
+        "coverage": {"records": 2},
+        "payload": {"records": [
+            {"date": "2026-12-30", "open": 99, "high": 101, "low": 98, "close": 100, "volume": 1000},
+            {"date": "2026-12-31", "open": 100, "high": 103, "low": 99, "close": 102, "volume": 1200},
+        ]},
+        "warnings": [],
+    }
+    matching = client.post("/api/v1/datasets", json={
+        **base, "subject": subject, "status": "available",
+    })
+    wrong_subject = client.post("/api/v1/datasets", json={
+        **base, "subject": "ANOTHER-SUBJECT", "status": "available",
+    })
+    failed = client.post("/api/v1/datasets", json={
+        **base, "subject": subject, "status": "failed",
+    })
+    assert matching.status_code == wrong_subject.status_code == failed.status_code == 200
+
+    response = client.post("/api/v1/departments/market/analyze", json={
+        "subject": subject,
+        "dataset_ids": [
+            matching.json()["dataset_id"],
+            wrong_subject.json()["dataset_id"],
+            failed.json()["dataset_id"],
+        ],
+    })
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["report"]["input_dataset_ids"] == [matching.json()["dataset_id"]]
+    excluded = {item["dataset_id"]: item["reasons"] for item in body["excluded_dataset_details"]}
+    assert excluded[wrong_subject.json()["dataset_id"]] == ["subject_mismatch"]
+    assert excluded[failed.json()["dataset_id"]] == ["unusable_status"]
+    assert body["excluded_unusable_dataset_ids"] == [failed.json()["dataset_id"]]
+
