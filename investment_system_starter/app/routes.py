@@ -1206,8 +1206,27 @@ def analyze_department_from_shared_data(
         raise HTTPException(status_code=501, detail="専用分析処理が未実装です。")
     result, analysis_request = result_bundle
 
-    loaded_types = sorted({item.dataset_type for item in selected})
-    loaded_canonical_types = {_canonical_dataset_type(item.dataset_type) for item in selected}
+    normalized_snapshots = {
+        snapshot.snapshot_id: snapshot
+        for snapshot in analysis_request.datasets.values()
+        if snapshot.snapshot_id
+    }
+    used_ids = set(normalized_snapshots)
+    selected_by_id = {item.id: item for item in selected}
+    used_items = [item for item in selected if item.id in used_ids]
+    for item in selected:
+        if item.id not in used_ids and item.id not in {
+            detail["dataset_id"] for detail in excluded_dataset_details
+        }:
+            excluded_dataset_details.append({
+                "dataset_id": item.id,
+                "subject": item.subject,
+                "status": item.status,
+                "reasons": ["superseded_by_newer_snapshot_or_alias"],
+            })
+
+    loaded_types = sorted({item.dataset_type for item in used_items})
+    loaded_canonical_types = {_canonical_dataset_type(item.dataset_type) for item in used_items}
     missing_types = sorted(
         item for item in required_types
         if _canonical_dataset_type(item) not in loaded_canonical_types
@@ -1219,14 +1238,28 @@ def analyze_department_from_shared_data(
             "fetched_at": item.fetched_at,
             "status": item.status,
         })
-        for item in selected
+        for item in used_items
     }
+    normalization_warnings = {
+        snapshot.snapshot_id: list(snapshot.warnings)
+        for snapshot in normalized_snapshots.values()
+    }
+    normalization_warnings = {
+        item_id: [
+            warning for warning in warnings
+            if warning not in (selected_by_id[item_id].warnings or [])
+        ]
+        for item_id, warnings in normalization_warnings.items()
+        if item_id in selected_by_id
+    }
+    has_normalization_issues = any(normalization_warnings.values())
     degraded_inputs = [
-        item for item in selected
+        item for item in used_items
         if (
             item.status not in ("available",)
             or item.quality in ("low", "unavailable")
             or input_freshness[item.id]["state"] == "stale"
+            or bool(normalization_warnings.get(item.id))
         )
     ]
     report_status = (
@@ -1238,6 +1271,7 @@ def analyze_department_from_shared_data(
         "analysis": result.model_dump(mode="json"),
         "loaded_dataset_types": loaded_types,
         "missing_required_dataset_types": missing_types,
+        "used_dataset_ids": [item.id for item in used_items],
         "excluded_unusable_dataset_ids": excluded_unusable_dataset_ids,
         "excluded_dataset_details": excluded_dataset_details,
         "input_dataset_manifest": [
@@ -1251,10 +1285,17 @@ def analyze_department_from_shared_data(
                 "quality": item.quality,
                 "status": item.status,
                 "freshness": input_freshness[item.id],
+                "normalization_warnings": normalization_warnings.get(item.id, []),
             }
-            for item in selected
+            for item in used_items
         ],
-        "input_warnings": [warning for item in selected for warning in (item.warnings or [])],
+        "input_warnings": [
+            warning
+            for item in used_items
+            for warning in (
+                list(item.warnings or []) + normalization_warnings.get(item.id, [])
+            )
+        ],
         "notice": "単一部門の専門分析結果です。自動統合判断・投資推奨・注文指示ではありません。",
     }
     report = DepartmentReportRecord(
@@ -1262,7 +1303,7 @@ def analyze_department_from_shared_data(
         title=request.title or f"{department['name']} - {request.subject}",
         subject=request.subject,
         status=report_status,
-        input_dataset_ids=[item.id for item in selected],
+        input_dataset_ids=[item.id for item in used_items],
         upstream_report_ids=[],
         body=body,
         methodology=result.methodology,
