@@ -1,5 +1,45 @@
 """部門レポートを横断整理し、相違点と未確認事項を明示する。"""
-from collections import Counter
+from collections import Counter, defaultdict
+from datetime import date, datetime
+
+
+_DATE_FIELDS = ("date", "period_end", "as_of", "observed_at", "published_at", "timestamp")
+
+
+def _date_value(value):
+    if value is None:
+        return None
+    if isinstance(value, (date, datetime)):
+        return value.date() if isinstance(value, datetime) else value
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).date()
+    except ValueError:
+        try:
+            return date.fromisoformat(text[:10])
+        except ValueError:
+            return None
+
+
+def _dataset_period(dataset):
+    payload = dataset.get("payload") or {}
+    records = payload.get("records", payload.get("holdings", [])) if isinstance(payload, dict) else []
+    if not isinstance(records, list):
+        return None
+    dates = []
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        for field in _DATE_FIELDS:
+            parsed = _date_value(record.get(field))
+            if parsed is not None:
+                dates.append(parsed)
+                break
+    if not dates:
+        return None
+    return {"start": min(dates).isoformat(), "end": max(dates).isoformat(), "record_count": len(records)}
 
 
 def review_research_package(package: dict) -> dict:
@@ -8,6 +48,10 @@ def review_research_package(package: dict) -> dict:
     signal_counts, subject_counts = Counter(), Counter()
     department_counts, report_status_counts = Counter(), Counter()
     limitations, unverified = [], []
+    datasets_by_id = {item.get("dataset_id"): item for item in datasets if item.get("dataset_id")}
+    period_coverage = []
+    periods_by_type = defaultdict(list)
+
     for report in reports:
         department = report.get("department_id") or "unknown"
         department_counts[department] += 1
@@ -27,6 +71,26 @@ def review_research_package(package: dict) -> dict:
         if report.get("status") != "available":
             unverified.append({"type": "report_status", "report_id": report.get("report_id"),
                                "status": report.get("status") or "unknown"})
+        for dataset_id in report.get("input_dataset_ids") or []:
+            dataset = datasets_by_id.get(dataset_id)
+            if not dataset:
+                continue
+            period = _dataset_period(dataset)
+            if period is None:
+                continue
+            dataset_type = {"flow": "flows", "flows": "flows"}.get(
+                dataset.get("dataset_type"), dataset.get("dataset_type") or "unknown"
+            )
+            item = {
+                "report_id": report.get("report_id"),
+                "department_id": department,
+                "dataset_type": dataset_type,
+                "dataset_id": dataset_id,
+                **period,
+            }
+            period_coverage.append(item)
+            periods_by_type[dataset_type].append(item)
+
     for dataset in datasets:
         if dataset.get("status") != "available" or dataset.get("quality") in ("low", "unavailable"):
             unverified.append({"type": "dataset_quality_or_status", "dataset_id": dataset.get("dataset_id"),
@@ -35,6 +99,7 @@ def review_research_package(package: dict) -> dict:
         for warning in dataset.get("warnings") or []:
             unverified.append({"type": "dataset_warning", "dataset_id": dataset.get("dataset_id"),
                                "text": str(warning)})
+
     issues = []
     if len(subject_counts) > 1:
         issues.append({"type": "mixed_subjects", "subjects": sorted(subject_counts),
@@ -46,6 +111,24 @@ def review_research_package(package: dict) -> dict:
     if duplicates:
         issues.append({"type": "multiple_reports_same_department", "departments": duplicates,
                        "message": "同一部門の複数レポートが含まれています。対象期間・更新時刻を確認してください。"})
+    inconsistent_periods = []
+    for dataset_type, items in periods_by_type.items():
+        ranges = {(item["start"], item["end"]) for item in items}
+        if len(ranges) > 1:
+            inconsistent_periods.append({
+                "dataset_type": dataset_type,
+                "ranges": [
+                    {"start": start, "end": end}
+                    for start, end in sorted(ranges)
+                ],
+                "report_ids": sorted({item["report_id"] for item in items if item.get("report_id")}),
+            })
+    if inconsistent_periods:
+        issues.append({
+            "type": "inconsistent_data_periods",
+            "details": inconsistent_periods,
+            "message": "同じ種類のデータでも部門レポートごとに参照期間が異なります。期間を揃えるか、差を考慮して比較してください。",
+        })
     for item_id in package.get("missing_dataset_ids") or []:
         unverified.append({"type": "missing_dataset_reference", "id": item_id})
     for item_id in package.get("missing_report_ids") or []:
@@ -56,6 +139,7 @@ def review_research_package(package: dict) -> dict:
         "department_report_counts": dict(department_counts),
         "report_status_counts": dict(report_status_counts),
         "signal_distribution": dict(signal_counts), "issues": issues,
+        "period_coverage": period_coverage,
         "limitations": limitations, "unverified_items": unverified,
         "notice": "この比較はレポート間の差異・不足を可視化するもので、シグナルの優劣判定や投資判断ではありません。",
     }
