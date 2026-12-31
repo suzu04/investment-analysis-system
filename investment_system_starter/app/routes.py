@@ -17,6 +17,7 @@ from investment_system.portfolio.allocator import capped_equal_weight
 from investment_system.data.database import get_db
 from investment_system.data.models import (
     AnalysisRecord, MarketDataRecord, FundamentalDataRecord, MacroDataRecord, FlowDataRecord,
+    DatasetSnapshotRecord, DepartmentReportRecord,
 )
 from investment_system.data.services.data_service import DataService
 from investment_system.data.services.market_data_service import MarketDataService
@@ -478,4 +479,216 @@ def dashboard_overview(db: Session = Depends(get_db)):
         "analysis_record_count": db.query(AnalysisRecord).count(),
         "database_status": "connected",
         "automatic_order_execution": False,
+    }
+
+
+
+class DatasetSnapshotWriteRequest(BaseModel):
+    dataset_type: str = Field(..., min_length=1, max_length=64)
+    subject: str | None = Field(default=None, max_length=128)
+    provider: str = Field(..., min_length=1, max_length=128)
+    data_as_of: datetime | None = None
+    quality: str = "unavailable"
+    status: str = "available"
+    unit: str | None = None
+    currency: str | None = None
+    timezone_name: str | None = None
+    coverage: dict[str, Any] = Field(default_factory=dict)
+    payload: dict[str, Any]
+    warnings: list[str] = Field(default_factory=list)
+    schema_version: str = "1.0"
+
+
+class DepartmentReportWriteRequest(BaseModel):
+    department_id: str = Field(..., min_length=1, max_length=64)
+    title: str = Field(..., min_length=1, max_length=256)
+    subject: str | None = Field(default=None, max_length=128)
+    period_start: datetime | None = None
+    period_end: datetime | None = None
+    status: str = "available"
+    input_dataset_ids: list[str] = Field(default_factory=list)
+    upstream_report_ids: list[str] = Field(default_factory=list)
+    body: dict[str, Any]
+    methodology: str | None = None
+    limitations: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_period(self):
+        if self.period_start and self.period_end and self.period_start > self.period_end:
+            raise ValueError("period_startはperiod_end以前にしてください。")
+        return self
+
+
+class ResearchPackageRequest(BaseModel):
+    dataset_ids: list[str] = Field(default_factory=list, max_length=100)
+    report_ids: list[str] = Field(default_factory=list, max_length=100)
+
+
+def serialize_snapshot(item):
+    return {
+        "dataset_id": item.id,
+        "dataset_type": item.dataset_type,
+        "subject": item.subject,
+        "provider": item.provider,
+        "data_as_of": item.data_as_of,
+        "fetched_at": item.fetched_at,
+        "quality": item.quality,
+        "status": item.status,
+        "unit": item.unit,
+        "currency": item.currency,
+        "timezone": item.timezone_name,
+        "coverage": item.coverage or {},
+        "payload": item.payload,
+        "warnings": item.warnings or [],
+        "schema_version": item.schema_version,
+    }
+
+
+def serialize_department_report(item):
+    return {
+        "report_id": item.id,
+        "department_id": item.department_id,
+        "title": item.title,
+        "subject": item.subject,
+        "period_start": item.period_start,
+        "period_end": item.period_end,
+        "generated_at": item.generated_at,
+        "status": item.status,
+        "input_dataset_ids": item.input_dataset_ids or [],
+        "upstream_report_ids": item.upstream_report_ids or [],
+        "body": item.body,
+        "methodology": item.methodology,
+        "limitations": item.limitations or [],
+    }
+
+
+@router.post("/datasets")
+def create_dataset_snapshot(
+    request: DatasetSnapshotWriteRequest,
+    db: Session = Depends(get_db),
+):
+    """部門共通形式のデータセットを履歴スナップショットとして保存する。"""
+    item = DatasetSnapshotRecord(**request.model_dump())
+    db.add(item)
+    try:
+        db.commit()
+        db.refresh(item)
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="データセットの保存に失敗しました。")
+    return serialize_snapshot(item)
+
+
+@router.get("/datasets")
+def list_dataset_snapshots(
+    dataset_type: str | None = None,
+    subject: str | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    db: Session = Depends(get_db),
+):
+    query = db.query(DatasetSnapshotRecord)
+    if dataset_type:
+        query = query.filter(DatasetSnapshotRecord.dataset_type == dataset_type)
+    if subject:
+        query = query.filter(DatasetSnapshotRecord.subject == subject)
+    items = query.order_by(DatasetSnapshotRecord.fetched_at.desc()).limit(limit).all()
+    return {"count": len(items), "results": [serialize_snapshot(item) for item in items]}
+
+
+@router.get("/datasets/{dataset_id}")
+def get_dataset_snapshot(dataset_id: str, db: Session = Depends(get_db)):
+    item = db.get(DatasetSnapshotRecord, dataset_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Dataset snapshot not found")
+    return serialize_snapshot(item)
+
+
+@router.post("/reports")
+def create_department_report(
+    request: DepartmentReportWriteRequest,
+    db: Session = Depends(get_db),
+):
+    """部門レポートを保存し、入力データ・上流レポートとの接続を保持する。"""
+    missing_datasets = [
+        item_id for item_id in request.input_dataset_ids
+        if db.get(DatasetSnapshotRecord, item_id) is None
+    ]
+    missing_reports = [
+        item_id for item_id in request.upstream_report_ids
+        if db.get(DepartmentReportRecord, item_id) is None
+    ]
+    if missing_datasets or missing_reports:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "message": "参照先が存在しません。",
+                "missing_dataset_ids": missing_datasets,
+                "missing_report_ids": missing_reports,
+            },
+        )
+    item = DepartmentReportRecord(**request.model_dump())
+    db.add(item)
+    try:
+        db.commit()
+        db.refresh(item)
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="部門レポートの保存に失敗しました。")
+    return serialize_department_report(item)
+
+
+@router.get("/reports")
+def list_department_reports(
+    department_id: str | None = None,
+    subject: str | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    db: Session = Depends(get_db),
+):
+    query = db.query(DepartmentReportRecord)
+    if department_id:
+        query = query.filter(DepartmentReportRecord.department_id == department_id)
+    if subject:
+        query = query.filter(DepartmentReportRecord.subject == subject)
+    items = query.order_by(DepartmentReportRecord.generated_at.desc()).limit(limit).all()
+    return {"count": len(items), "results": [serialize_department_report(item) for item in items]}
+
+
+@router.get("/reports/{report_id}")
+def get_department_report(report_id: str, db: Session = Depends(get_db)):
+    item = db.get(DepartmentReportRecord, report_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Department report not found")
+    return serialize_department_report(item)
+
+
+@router.post("/research-packages/build")
+def build_research_package(
+    request: ResearchPackageRequest,
+    db: Session = Depends(get_db),
+):
+    """選択したデータ・レポートをAIへ渡せる一つの資料パッケージにまとめる。"""
+    datasets = []
+    reports = []
+    missing_dataset_ids = []
+    missing_report_ids = []
+    for item_id in request.dataset_ids:
+        item = db.get(DatasetSnapshotRecord, item_id)
+        if item is None:
+            missing_dataset_ids.append(item_id)
+        else:
+            datasets.append(serialize_snapshot(item))
+    for item_id in request.report_ids:
+        item = db.get(DepartmentReportRecord, item_id)
+        if item is None:
+            missing_report_ids.append(item_id)
+        else:
+            reports.append(serialize_department_report(item))
+    return {
+        "package_type": "investment_research_package",
+        "created_at": datetime.utcnow().isoformat() + "Z",
+        "datasets": datasets,
+        "reports": reports,
+        "missing_dataset_ids": missing_dataset_ids,
+        "missing_report_ids": missing_report_ids,
+        "notice": "この資料は分析用データの整理物であり、自動的な投資判断・売買指示ではありません。",
     }
