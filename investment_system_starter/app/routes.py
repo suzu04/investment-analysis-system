@@ -1,5 +1,5 @@
 from typing import Any
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -829,7 +829,7 @@ def build_research_package(
     ]
     return {
         "package_type": "investment_research_package",
-        "created_at": datetime.now().isoformat(),
+        "created_at": datetime.now(timezone.utc).isoformat(),
         "include_lineage": request.include_lineage,
         "dataset_count": len(datasets),
         "report_count": len(reports),
