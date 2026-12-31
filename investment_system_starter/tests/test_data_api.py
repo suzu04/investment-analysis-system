@@ -257,3 +257,13 @@ def test_batch_department_analysis_saves_independent_reports(client):
     assert {item["report"]["department_id"] for item in body["results"]} == {"market", "flows"}
     assert len({item["report"]["report_id"] for item in body["results"]}) == 2
     assert all(item["report"]["input_dataset_ids"] for item in body["results"])
+
+
+
+def test_provider_catalog_uses_canonical_market_dataset_type(client):
+    response = client.get("/api/v1/data/providers")
+    assert response.status_code == 200, response.text
+    provider = next(item for item in response.json()["providers"] if item["name"] == "yahoo_finance")
+    assert provider["supported_dataset_types"] == ["market"]
+    market = next(item for item in response.json()["coverage"] if item["dataset_type"] == "market")
+    assert market["status"] == "available"
