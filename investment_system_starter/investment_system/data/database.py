@@ -41,11 +41,18 @@ def init_db():
         if table_name not in inspector.get_table_names():
             continue
         columns = {column["name"] for column in inspector.get_columns(table_name)}
-        if "shared_dataset_id" not in columns:
-            with engine.begin() as connection:
-                connection.execute(
-                    text(f"ALTER TABLE {table_name} ADD COLUMN shared_dataset_id VARCHAR(36)")
-                )
+        additions = {
+            "shared_dataset_id": "VARCHAR(36)",
+            "unit": "VARCHAR(64)",
+            "currency": "VARCHAR(16)",
+            "timezone_name": "VARCHAR(64)",
+        }
+        for column_name, column_type in additions.items():
+            if column_name not in columns:
+                with engine.begin() as connection:
+                    connection.execute(
+                        text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_type}")
+                    )
 
 
 def get_db():
