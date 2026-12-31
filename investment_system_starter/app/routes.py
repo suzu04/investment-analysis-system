@@ -26,7 +26,9 @@ from investment_system.data.services.market_data_service import MarketDataServic
 from investment_system.data.providers.registry import list_providers, get_data_coverage
 from investment_system.departments.registry import list_departments, get_department, get_department_dataset_requirements
 from investment_system.departments.runner import run_department_analysis, supported_analysis_departments
-from investment_system.departments.research_pack import review_research_package
+from investment_system.departments.research_pack import (
+    DATASET_FRESHNESS_DAYS, dataset_freshness, review_research_package,
+)
 
 
 router = APIRouter()
@@ -1058,28 +1060,7 @@ def get_dataset_freshness_status(
     db: Session = Depends(get_db),
 ):
     """データセットごとの最新取得状況・鮮度・欠損を一覧化する。"""
-    from datetime import timezone, timedelta
-
-    # 市場データは短期更新、ファンダメンタルは決算周期を考慮した目安。
-    freshness_days = {
-        "market": 3,
-        "technical_inputs": 3,
-        "news": 3,
-        "derivatives": 1,
-        "options_surface": 1,
-        "futures": 1,
-        "liquidity": 1,
-        "flow": 10,
-        "flows": 10,
-        "etf_flows": 10,
-        "margin_credit": 10,
-        "positioning": 10,
-        "macro": 14,
-        "fundamental": 120,
-        "earnings": 120,
-        "guidance": 120,
-        "corporate_actions": 365,
-    }
+    freshness_days = DATASET_FRESHNESS_DAYS
     query = db.query(DatasetSnapshotRecord)
     if dataset_type:
         query = query.filter(
@@ -1099,22 +1080,14 @@ def get_dataset_freshness_status(
         if key not in latest:
             latest[key] = item
 
-    now = datetime.now(timezone.utc)
     results = []
     for item in latest.values():
-        threshold = freshness_days.get(item.dataset_type)
-        timestamp = item.data_as_of or item.fetched_at
-        if timestamp is not None and timestamp.tzinfo is None:
-            timestamp = timestamp.replace(tzinfo=timezone.utc)
-        age_days = max(0, (now - timestamp).total_seconds() / 86400) if timestamp else None
-        if item.status in ("unavailable", "failed"):
-            freshness = "unavailable"
-        elif age_days is None or threshold is None:
-            freshness = "unknown"
-        elif age_days > threshold:
-            freshness = "stale"
-        else:
-            freshness = "fresh"
+        freshness_info = dataset_freshness({
+            "dataset_type": item.dataset_type,
+            "data_as_of": item.data_as_of,
+            "fetched_at": item.fetched_at,
+            "status": item.status,
+        })
         results.append({
             "dataset_id": item.id,
             "dataset_type": item.dataset_type,
@@ -1122,9 +1095,9 @@ def get_dataset_freshness_status(
             "provider": item.provider,
             "data_as_of": item.data_as_of,
             "fetched_at": item.fetched_at,
-            "age_days": round(age_days, 2) if age_days is not None else None,
-            "freshness_threshold_days": threshold,
-            "freshness": freshness,
+            "age_days": freshness_info["age_days"],
+            "freshness_threshold_days": freshness_info["threshold_days"],
+            "freshness": freshness_info["state"],
             "quality": item.quality,
             "status": item.status,
             "record_count": (item.coverage or {}).get("records"),
