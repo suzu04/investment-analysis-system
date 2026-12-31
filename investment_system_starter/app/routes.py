@@ -1094,7 +1094,8 @@ def get_dataset_freshness_status(
     ).limit(2000).all()
     latest = {}
     for item in items:
-        key = (item.dataset_type, item.subject or "")
+        # flow / flows は同じ論理データ種別として扱い、最新スナップショットを一つにまとめる。
+        key = (_canonical_dataset_type(item.dataset_type), item.subject or "")
         if key not in latest:
             latest[key] = item
 
