@@ -2,8 +2,12 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
 
 from config.settings import DATA_DIR, DATABASE_URL
 from investment_system.data.maintenance import backup_database, restore_database, verify_database
