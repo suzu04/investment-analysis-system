@@ -83,7 +83,7 @@ DEPARTMENTS = [
         "description": "選択された部門レポートの根拠、相違点、未確認事項を整理する。自動売買判断は行わない。",
         "inputs": ["department_reports", "dataset_snapshots"],
         "outputs": ["cross_department_research_pack"],
-        "implementation_status": "planned",
+        "implementation_status": "partial",
     },
     {
         "department_id": "risk",
