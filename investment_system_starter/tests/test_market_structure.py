@@ -23,7 +23,7 @@ def test_futures_basis_uses_comparable_market_close():
     contract = result.metrics["futures_contracts"][0]
     assert result.signal == Signal.neutral
     assert contract["basis"] == 100
-    assert contract["basis_pct"] == 0.0025
+    assert contract["basis_pct"] == pytest.approx(0.0025)
 
 
 def test_options_put_call_ratios_iv_and_matched_delta_skew():
