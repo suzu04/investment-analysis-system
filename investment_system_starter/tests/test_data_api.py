@@ -822,7 +822,15 @@ def test_analysis_marks_unknown_freshness_as_partial_and_discloses_it(client):
     body = response.json()
     assert body["status"] == "partial"
     assert body["report"]["body"]["input_dataset_manifest"][0]["freshness"]["state"] == "unknown"
+    assert body["report"]["body"]["input_dataset_manifest"][0]["freshness"]["reference_field"] == "fetched_at_only"
     assert any("鮮度を確認できません" in item for item in body["report"]["limitations"])
+    status = client.get("/api/v1/datasets/status", params={
+        "dataset_type": "custom_metric",
+        "subject": subject,
+    })
+    assert status.status_code == 200, status.text
+    assert status.json()["results"][0]["freshness"] == "unknown"
+    assert status.json()["results"][0]["observation_date_verified"] is False
 
 def test_analysis_uses_latest_import_when_observation_vintages_are_equal(client):
     subject = "EQUAL-VINTAGE-IMPORT-ORDER-TEST"
