@@ -225,3 +225,13 @@ def test_dataset_freshness_preserves_timestamp_precision():
     assert result["age_days"] == 0.04
     assert result["state"] == "fresh"
 
+def test_sector_membership_has_a_configured_long_cycle_freshness_window():
+    now = datetime(2027, 1, 1, tzinfo=timezone.utc)
+    result = dataset_freshness({
+        "dataset_type": "sector_membership",
+        "data_as_of": "2026-06-01T00:00:00Z",
+        "status": "available",
+    }, now=now)
+    assert result["threshold_days"] == 365
+    assert result["state"] == "fresh"
+
