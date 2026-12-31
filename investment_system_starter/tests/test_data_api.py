@@ -396,6 +396,13 @@ def test_department_analysis_prefers_newer_data_as_of_over_later_import_time(cli
     assert workspace.status_code == 200, workspace.text
     assert workspace.json()["available"][0]["dataset"]["dataset_id"] == newer_id
 
+    freshness = client.get(
+        "/api/v1/datasets/status",
+        params={"dataset_type": "market", "subject": "DATA-VINTAGE-ORDER-TEST"},
+    )
+    assert freshness.status_code == 200, freshness.text
+    assert freshness.json()["results"][0]["dataset_id"] == newer_id
+
     analysis = client.post("/api/v1/departments/market/analyze", json={
         "subject": "DATA-VINTAGE-ORDER-TEST",
     })
