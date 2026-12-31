@@ -196,3 +196,45 @@ Needs redesign or extension:
 - Existing specialist implementations are starter-level rule-based analyses; document limitations and avoid presenting them as institutional-grade conclusions.
 
 This document is the baseline implementation contract. Any deviation should be recorded here before it creates cross-module inconsistency.
+
+
+## 13. Current implementation snapshot (2027-01-01)
+
+The repository currently implements the initial usable workflow in code. This is not a claim that every data source or advanced institutional analysis is available.
+
+| Department | Current execution type | Implemented scope |
+|---|---|---|
+| overall | Platform overview workflow | Data/source/report inventory, freshness and quality summaries, department data gaps, saved system-status report |
+| market | Independent analyzer | Basic market and macro context from registered snapshots |
+| market_structure | Independent analyzer | Explicit futures/options/positioning metrics when supplied; no inference from OHLCV |
+| flows | Independent analyzer | Flow metrics when supplied; unavailable/partial when missing |
+| sector | Independent analyzer | Sector membership, relative strength and supplied fundamentals/flows/earnings |
+| discovery | Independent analyzer | Multi-symbol momentum, volume/range metrics and explicitly supplied flow/derivatives/news fields |
+| company | Independent analyzer | Fundamental metrics from supplied company data |
+| technical | Independent analyzer | Price/volume-based technical indicators |
+| quant | Independent analyzer | Initial statistical/factor calculations; not a validated predictive model |
+| research_pack | Report aggregation workflow | Selected reports and upstream evidence, conflicts, limitations and unverified items; no final verdict |
+| risk | Independent analyzer | Initial risk metrics and flags |
+| portfolio | Independent analyzer | Weights, concentration, exposures and optional return/risk calculations |
+| trade_planning | Independent analyzer | User-specified scenario sizing and cost estimates; no orders |
+
+### Implemented shared workflow
+
+- Common dataset snapshots and department reports are persisted in the same database.
+- Reports retain input dataset IDs and upstream report IDs; research packages can recursively include upstream evidence.
+- Dataset freshness, status, quality, warnings and provider coverage are exposed through API and dashboard.
+- Manual JSON dataset registration and batch registration are available; market-data retrieval currently uses the Yahoo Finance daily adapter.
+- A saved `overall` report inventories all 13 departments and their report/data readiness.
+- A saved `research_pack` report preserves differences and unknowns rather than forcing a central conclusion.
+- Markdown export is the current AI handoff format. External AI invocation is user-directed.
+
+### Explicitly incomplete / operational dependencies
+
+1. **Provider coverage:** only Yahoo Finance daily market data is connected as an automatic provider. It is unofficial, best-effort data. Macro, fundamentals beyond supplied data, earnings, guidance, sector membership, news, futures, options, institutional positioning and fund flows need separately connected official/paid sources or user imports.
+2. **Refresh automation:** the current workflow supports on-demand market fetch and manual imports. A production scheduler, retry policy, alert delivery and provider-specific refresh calendar are not yet implemented.
+3. **Advanced analysis:** current department analyzers are initial calculations, not institutional-grade research. Backtesting/optimization may remain specialist tools; this platform can store their results as linked reports rather than duplicating every engine.
+4. **Data governance:** units, currencies, periods, subject scope and provider licensing must be checked at import. A snapshot's existence does not prove its correctness or suitability.
+5. **Deployment:** the current UI is a single FastAPI-served research workspace. Production authentication, multi-user authorization, secret management, backups, monitoring and deployment hardening remain separate release work.
+6. **Validation:** GitHub Actions checks code behavior, not the truth or completeness of external market data. Live-provider validation requires credentials/network access and should be performed separately.
+
+The current code-level department inventory is therefore **11 independent analysis runners + 2 management/research workflows**. All 13 roles are registered, but their data coverage and analytical depth remain partial by design until sources and specialist methods are added.
