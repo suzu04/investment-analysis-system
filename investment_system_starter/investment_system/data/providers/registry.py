@@ -1,4 +1,5 @@
 from investment_system.data.providers.yahoo_finance import YahooFinanceProvider
+from investment_system.data.providers.coverage import list_data_coverage
 
 
 PROVIDERS = {
@@ -20,6 +21,7 @@ def list_providers():
             "name": name,
             "description": "Yahoo Financeの日足株価データ（yfinance経由）",
             "requires_api_key": False,
+            "supported_dataset_types": ["market_ohlcv"],
             "limitations": [
                 "非公式の公開APIを利用",
                 "個人の調査・検証用途向け",
@@ -28,3 +30,7 @@ def list_providers():
         }
         for name in sorted(PROVIDERS)
     ]
+
+
+def get_data_coverage():
+    return list_data_coverage()
