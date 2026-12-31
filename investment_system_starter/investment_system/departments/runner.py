@@ -5,6 +5,7 @@ from investment_system.departments.flows import FlowAnalysis
 from investment_system.departments.technical import TechnicalAnalysis
 from investment_system.departments.fundamental import FundamentalAnalysis
 from investment_system.departments.quant import QuantAnalysis
+from investment_system.departments.risk_analysis import RiskAnalysis
 
 
 DEPARTMENT_ANALYZERS = {
@@ -13,6 +14,7 @@ DEPARTMENT_ANALYZERS = {
     "technical": TechnicalAnalysis,
     "company": FundamentalAnalysis,
     "quant": QuantAnalysis,
+    "risk": RiskAnalysis,
 }
 
 DATASET_ALIASES = {
@@ -35,10 +37,20 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
         return None
 
     newest_by_type = {}
+    def freshness_key(item):
+        # Missing timestamps sort behind dated snapshots; normalize naive datetimes to UTC.
+        from datetime import timezone
+        value = item.data_as_of or item.fetched_at
+        if value is None:
+            return (0, 0.0)
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return (1, value.timestamp())
+
     for item in snapshots:
         key = DATASET_ALIASES.get(item.dataset_type, item.dataset_type)
         previous = newest_by_type.get(key)
-        if previous is None or (item.fetched_at or item.data_as_of) > (previous.fetched_at or previous.data_as_of):
+        if previous is None or freshness_key(item) > freshness_key(previous):
             newest_by_type[key] = item
 
     datasets = {}
