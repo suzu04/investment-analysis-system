@@ -522,3 +522,68 @@ def test_dataset_freshness_collapses_flow_aliases_to_latest_snapshot(client):
     assert results[0]["dataset_id"] == newer.json()["dataset_id"]
     assert results[0]["dataset_type"] == "flows"
 
+def test_report_lineage_endpoint_traverses_reports_and_dataset_snapshots(client):
+    subject = "LINEAGE-GRAPH-TEST"
+    dataset_ids = []
+    for dataset_type in ("market", "flows"):
+        saved = client.post("/api/v1/datasets", json={
+            "dataset_type": dataset_type,
+            "subject": subject,
+            "provider": "ci-lineage-test",
+            "data_as_of": "2026-12-31T00:00:00Z",
+            "quality": "high",
+            "status": "available",
+            "coverage": {"records": 1},
+            "payload": {"records": [{"date": "2026-12-31"}]},
+            "warnings": [],
+        })
+        assert saved.status_code == 200, saved.text
+        dataset_ids.append(saved.json()["dataset_id"])
+
+    upstream = client.post("/api/v1/reports", json={
+        "department_id": "market",
+        "title": "Lineage source report",
+        "subject": subject,
+        "status": "available",
+        "input_dataset_ids": [dataset_ids[0]],
+        "upstream_report_ids": [],
+        "body": {"analysis": {}},
+        "methodology": "CI",
+        "limitations": [],
+    })
+    assert upstream.status_code == 200, upstream.text
+    upstream_id = upstream.json()["report_id"]
+
+    downstream = client.post("/api/v1/reports", json={
+        "department_id": "research_pack",
+        "title": "Lineage downstream report",
+        "subject": subject,
+        "status": "available",
+        "input_dataset_ids": [dataset_ids[1]],
+        "upstream_report_ids": [upstream_id],
+        "body": {"analysis": {}},
+        "methodology": "CI",
+        "limitations": [],
+    })
+    assert downstream.status_code == 200, downstream.text
+
+    graph = client.get("/api/v1/reports/lineage", params={
+        "subject": subject,
+        "department_id": "research_pack",
+    })
+    assert graph.status_code == 200, graph.text
+    body = graph.json()
+    node_ids = {node["id"] for node in body["nodes"]}
+    assert {upstream_id, downstream.json()["report_id"], *dataset_ids}.issubset(node_ids)
+    assert body["report_count"] == 2
+    assert body["dataset_count"] == 2
+    assert body["missing_references"] == []
+    assert {
+        (edge["source"], edge["target"], edge["relation"])
+        for edge in body["edges"]
+    } == {
+        (upstream_id, dataset_ids[0], "uses_dataset"),
+        (downstream.json()["report_id"], dataset_ids[1], "uses_dataset"),
+        (downstream.json()["report_id"], upstream_id, "derived_from_report"),
+    }
+
