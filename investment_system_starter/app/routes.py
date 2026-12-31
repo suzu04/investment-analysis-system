@@ -38,6 +38,9 @@ class DatasetWriteRequest(BaseModel):
     source: str
     quality: str = "unavailable"
     status: str = "available"
+    unit: str | None = None
+    currency: str | None = None
+    timezone_name: str | None = None
     payload: dict[str, Any]
     warnings: list[str] = Field(default_factory=list)
 
