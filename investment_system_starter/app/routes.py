@@ -133,7 +133,7 @@ def request_to_dict(request):
 
 def serialize_dataset(item):
     return {
-        "id": item.id, "symbol": item.symbol, "market": item.market,
+        "id": item.id, "shared_dataset_id": getattr(item, "shared_dataset_id", None), "symbol": item.symbol, "market": item.market,
         "timeframe": item.timeframe, "data_as_of": item.data_as_of,
         "fetched_at": item.fetched_at, "source": item.source,
         "quality": item.quality, "status": item.status,
@@ -477,6 +477,8 @@ def dashboard_overview(db: Session = Depends(get_db)):
         "modules": get_modules()["modules"],
         "dataset_record_counts": counts,
         "analysis_record_count": db.query(AnalysisRecord).count(),
+        "shared_dataset_snapshot_count": db.query(DatasetSnapshotRecord).count(),
+        "department_report_count": db.query(DepartmentReportRecord).count(),
         "database_status": "connected",
         "automatic_order_execution": False,
     }
