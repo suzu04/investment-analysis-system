@@ -149,3 +149,8 @@ research_packは市場データ（dataset_type=`market`）のpayload.recordsに�
 - `GET /api/v1/datasets/status` は dataset_type / subject ごとの最新スナップショットを返し、鮮度を `fresh / stale / unknown / unavailable` で示します。`flow` と `flows` は同じ論理データ種別として扱い、最新の観測データを一つ表示します。
 - 鮮度は `data_as_of`（元データの観測日）を優先して判定します。取得日時 `fetched_at` が新しくても、観測日が古ければ新しいデータとはみなしません。閾値は初期目安であり、休場日や各提供元の公表周期に応じて解釈してください。
 
+## 研究資料に含まれるデータ鮮度
+
+research_packは、含まれる各データセットについて `/api/v1/datasets/status` と共通の初期目安を使い、観測日 `data_as_of` を優先して鮮度を判定します。結果は `review.dataset_freshness` に記録され、`stale` / `unknown` / `unavailable` は `review.unverified_items` にも表示されます。取得日時が新しくても観測日が古ければ、古いデータとして扱います。
+
+この判定は機械的な日数目安です。取引所休場日、週次・月次公表、提供元の遅延、対象市場の違いを完全には考慮しません。`fresh` は内容の正確性・完全性・投資判断への適合性を保証するものではありません。
