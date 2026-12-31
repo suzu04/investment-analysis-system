@@ -24,10 +24,16 @@ def dataset_freshness(dataset: dict, now: datetime | None = None) -> dict:
     timestamp = None
     if isinstance(raw_timestamp, datetime):
         timestamp = raw_timestamp
+    elif isinstance(raw_timestamp, date):
+        timestamp = datetime.combine(raw_timestamp, datetime.min.time())
     elif raw_timestamp is not None:
-        parsed_date = _date_value(raw_timestamp)
-        if parsed_date is not None:
-            timestamp = datetime.combine(parsed_date, datetime.min.time())
+        raw_text = str(raw_timestamp).strip()
+        try:
+            timestamp = datetime.fromisoformat(raw_text.replace("Z", "+00:00"))
+        except ValueError:
+            parsed_date = _date_value(raw_text)
+            if parsed_date is not None:
+                timestamp = datetime.combine(parsed_date, datetime.min.time())
     if timestamp is not None and timestamp.tzinfo is None:
         timestamp = timestamp.replace(tzinfo=timezone.utc)
     if now.tzinfo is None:
