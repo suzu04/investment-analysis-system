@@ -945,10 +945,10 @@ def summarize_department_reports(db: Session = Depends(get_db)):
         query = db.query(DepartmentReportRecord).filter(
             DepartmentReportRecord.department_id == department_id
         )
-        reports = query.order_by(DepartmentReportRecord.generated_at.desc()).limit(500).all()
-        latest = reports[0] if reports else None
+        report_count = query.count()
+        latest = query.order_by(DepartmentReportRecord.generated_at.desc()).first()
         status_counts = {
-            status: sum(item.status == status for item in reports)
+            status: query.filter(DepartmentReportRecord.status == status).count()
             for status in ("available", "partial", "unavailable", "failed")
         }
         summary.append({
@@ -956,7 +956,7 @@ def summarize_department_reports(db: Session = Depends(get_db)):
             "name": department["name"],
             "implementation_status": department["implementation_status"],
             "analysis_endpoint_available": department_id in supported_analysis_departments(),
-            "report_count": len(reports),
+            "report_count": report_count,
             "status_counts": status_counts,
             "latest_report": serialize_department_report(latest) if latest else None,
         })
