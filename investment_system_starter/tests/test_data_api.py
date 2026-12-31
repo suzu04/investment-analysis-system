@@ -762,3 +762,30 @@ def test_analysis_lineage_contains_only_newest_snapshot_actually_used(client):
     )
     assert excluded["reasons"] == ["superseded_by_newer_snapshot_or_alias"]
 
+def test_department_readiness_distinguishes_stale_data_from_missing_data(client):
+    saved = client.post("/api/v1/datasets", json={
+        "dataset_type": "market",
+        "subject": "READINESS-STALE-TEST",
+        "provider": "ci-readiness",
+        "data_as_of": "2020-01-01T00:00:00Z",
+        "quality": "high",
+        "status": "available",
+        "coverage": {"records": 1},
+        "payload": {"records": [{"date": "2020-01-01", "close": 100}]},
+        "warnings": [],
+    })
+    assert saved.status_code == 200, saved.text
+    response = client.get(
+        "/api/v1/departments/readiness",
+        params={"subject": "READINESS-STALE-TEST"},
+    )
+    assert response.status_code == 200, response.text
+    market = next(
+        item for item in response.json()["departments"]
+        if item["department_id"] == "market"
+    )
+    assert market["missing_count"] == 0
+    assert market["stale_count"] == 1
+    assert market["readiness_state"] == "stale_data_present"
+    assert market["available"][0]["freshness"] == "stale"
+
