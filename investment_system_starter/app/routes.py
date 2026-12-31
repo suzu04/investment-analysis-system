@@ -686,6 +686,14 @@ def create_system_overview_report(db: Session = Depends(get_db)):
         ).count()
         for status in ("available", "partial", "unavailable", "failed")
     }
+    freshness_items = [
+        {
+            **item,
+            "data_as_of": item["data_as_of"].isoformat() if item.get("data_as_of") else None,
+            "fetched_at": item["fetched_at"].isoformat() if item.get("fetched_at") else None,
+        }
+        for item in freshness["results"]
+    ]
     provider_coverage = get_data_coverage()
     provider_items = provider_coverage.get("coverage", [])
     provider_status_counts = {}
@@ -725,7 +733,7 @@ def create_system_overview_report(db: Session = Depends(get_db)):
             "freshness_items_count": freshness["count"],
             "freshness_detail_limit": 2000,
             "freshness_rules_days": freshness["freshness_rules_days"],
-            "freshness_items": freshness["results"],
+            "freshness_items": freshness_items,
         },
         "providers": {
             "coverage_status_counts": provider_status_counts,
