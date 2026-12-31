@@ -58,10 +58,11 @@ def _market_integrity(dataset):
         parsed = _date_value(raw_date)
         if parsed is not None:
             date_keys.append(parsed.isoformat())
-    duplicates = sorted(key for key, count in Counter(date_keys).items() if count > 1)
+    duplicate_counts = {key: count for key, count in Counter(date_keys).items() if count > 1}
+    duplicates = sorted(duplicate_counts)
     if duplicates:
         issues.append({"type": "duplicate_observation_dates", "dates": duplicates,
-                       "count": len(duplicates)})
+                       "count": sum(duplicate_counts.values())})
     aliases = {
         "open": ("open", "Open"), "high": ("high", "High"),
         "low": ("low", "Low"), "close": ("close", "Close"),
@@ -146,7 +147,7 @@ def review_research_package(package: dict) -> dict:
             periods_by_type[dataset_type].append(item)
 
     for dataset in datasets:
-        if _canonical_market := (dataset.get("dataset_type") == "market"):
+        if dataset.get("dataset_type") == "market":
             for integrity_issue in _market_integrity(dataset):
                 dataset_integrity_issues.append({"dataset_id": dataset.get("dataset_id"), **integrity_issue})
         dataset_type = {"flow": "flows", "flows": "flows"}.get(
