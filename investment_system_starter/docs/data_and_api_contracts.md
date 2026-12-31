@@ -270,3 +270,12 @@ A department being registered does not mean its full institutional-grade data co
 - Fundamentals, earnings/guidance, macro/rates/FX, investor flows, derivatives, and news/events are explicitly marked partial or unavailable until a real adapter or documented manual import is implemented.
 - Derivatives and institutional flow data must not be inferred from ordinary OHLCV. Paid/official feed contracts and redistribution rights must be checked before enabling those sources.
 - Provider coverage is descriptive metadata; it does not claim that credentials, licensing, or live access have been configured.
+
+## External/manual dataset registration
+
+- `POST /api/v1/datasets` stores one externally prepared dataset snapshot.
+- `POST /api/v1/datasets/batch` stores 1–500 snapshots in one database transaction.
+- This is the initial common intake path for official statistics, paid-provider exports, CSV/JSON prepared outside the application, and outputs from external analysis tools.
+- Each submitted snapshot must identify its dataset type, provider/source label, payload, quality/status, and applicable units/currency/timezone. Keep the original source and publication/as-of time in the metadata or warnings.
+- Batch registration is atomic: if the database write fails, the batch is rolled back rather than partially stored.
+- The API does not parse arbitrary CSV files yet. A file-import adapter must validate each dataset's schema and map it to this contract before registration; raw file uploads must not bypass validation.
