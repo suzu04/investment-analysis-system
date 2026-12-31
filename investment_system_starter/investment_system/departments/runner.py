@@ -10,6 +10,7 @@ from investment_system.departments.portfolio_analysis import PortfolioAnalysis
 from investment_system.departments.trade_planning import TradePlanningAnalysis
 from investment_system.departments.market_structure import MarketStructureAnalysis
 from investment_system.departments.sector_analysis import SectorAnalysis
+from investment_system.departments.discovery import DiscoveryAnalysis
 
 
 DEPARTMENT_ANALYZERS = {
@@ -23,6 +24,7 @@ DEPARTMENT_ANALYZERS = {
     "trade_planning": TradePlanningAnalysis,
     "market_structure": MarketStructureAnalysis,
     "sector": SectorAnalysis,
+    "discovery": DiscoveryAnalysis,
 }
 
 DATASET_ALIASES = {
@@ -33,6 +35,8 @@ DATASET_ALIASES = {
     "fundamental": "fundamental",
     "earnings": "earnings",
     "sector_membership": "sector_membership",
+    "derivatives": "derivatives",
+    "news": "news",
 }
 
 
