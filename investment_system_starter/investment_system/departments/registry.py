@@ -139,7 +139,7 @@ DEPARTMENT_DATASET_REQUIREMENTS = {
     "research_pack": ["market", "macro", "flow", "fundamental", "derivatives", "news"],
     "risk": ["market", "derivatives", "liquidity"],
     "portfolio": ["portfolio_input"],
-    "trade_planning": ["market", "technical_inputs", "liquidity"],
+    "trade_planning": ["trade_planning_input", "market"],
 }
 
 
