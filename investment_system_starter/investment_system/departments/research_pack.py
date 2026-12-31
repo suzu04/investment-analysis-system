@@ -11,7 +11,7 @@ DATASET_FRESHNESS_DAYS = {
     "derivatives": 1, "options_surface": 1, "futures": 1, "liquidity": 1,
     "flow": 10, "flows": 10, "etf_flows": 10, "margin_credit": 10, "positioning": 10,
     "macro": 14, "fundamental": 120, "earnings": 120, "guidance": 120,
-    "corporate_actions": 365,
+    "sector_membership": 365, "corporate_actions": 365,
 }
 
 
