@@ -23,6 +23,16 @@ DATA_COVERAGE = [
         ],
     },
     {
+        "dataset_type": "sector_membership",
+        "label": "セクター構成銘柄・業種分類",
+        "status": "unavailable",
+        "provider": None,
+        "access": "official_or_manual_import",
+        "api_key_required": None,
+        "license_note": "指数・業種分類の提供元と再配布条件を確認する。",
+        "limitations": ["基準日、分類体系、構成変更履歴、銘柄コード体系を保持する必要がある。"],
+    },
+    {
         "dataset_type": "fundamental",
         "label": "企業財務・バリュエーション",
         "status": "unavailable",
