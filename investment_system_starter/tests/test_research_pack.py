@@ -1,4 +1,8 @@
-from investment_system.departments.research_pack import review_research_package
+from datetime import datetime, timezone
+
+from investment_system.departments.research_pack import (
+    dataset_freshness, review_research_package,
+)
 
 
 def test_review_flags_opposing_signals_without_resolving_them():
@@ -160,4 +164,54 @@ def test_review_discloses_lineage_intentionally_omitted_from_package():
         item.get("type") == "missing_dataset_reference"
         for item in result["unverified_items"]
     )
+
+def test_dataset_freshness_prefers_observation_date_over_recent_fetch_time():
+    now = datetime(2027, 1, 1, tzinfo=timezone.utc)
+    result = dataset_freshness({
+        "dataset_type": "market",
+        "data_as_of": "2026-12-20T00:00:00Z",
+        "fetched_at": "2026-12-31T23:00:00Z",
+        "status": "available",
+    }, now=now)
+    assert result["state"] == "stale"
+    assert result["age_days"] == 12.0
+    assert result["threshold_days"] == 3
+
+
+def test_review_flags_stale_dataset_in_ai_research_package():
+    package = {
+        "reports": [],
+        "datasets": [{
+            "dataset_id": "stale-market",
+            "dataset_type": "market",
+            "subject": "7203.T",
+            "data_as_of": "2020-01-01T00:00:00Z",
+            "fetched_at": "2026-12-31T23:00:00Z",
+            "quality": "high",
+            "status": "available",
+            "warnings": [],
+        }],
+    }
+    result = review_research_package(package)
+    freshness = next(
+        item for item in result["unverified_items"]
+        if item["type"] == "dataset_freshness"
+    )
+    assert freshness["dataset_id"] == "stale-market"
+    assert freshness["state"] == "stale"
+    assert result["dataset_freshness"][0]["state"] == "stale"
+
+
+def test_dataset_freshness_is_unknown_without_date_or_known_policy():
+    now = datetime(2027, 1, 1, tzinfo=timezone.utc)
+    no_timestamp = dataset_freshness({
+        "dataset_type": "market", "status": "available",
+    }, now=now)
+    no_policy = dataset_freshness({
+        "dataset_type": "custom_vendor_metric",
+        "data_as_of": "2026-12-31T00:00:00Z",
+        "status": "available",
+    }, now=now)
+    assert no_timestamp["state"] == "unknown"
+    assert no_policy["state"] == "unknown"
 
