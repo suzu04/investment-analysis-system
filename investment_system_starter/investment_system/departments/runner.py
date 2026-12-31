@@ -98,6 +98,7 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
         )
         datasets[key] = DatasetSnapshot(
             dataset=key,
+            snapshot_id=item.id,
             symbol=item.subject,
             records=records,
             source=item.provider,
