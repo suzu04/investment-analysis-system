@@ -51,18 +51,18 @@ form .fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;
 <div id="workspaceResult" class="list"><div class="empty">部門と対象を選び「必要データを確認」を押してください。</div></div><pre id="analysisResult" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1422;border:1px solid var(--line);border-radius:8px;padding:12px;max-height:360px;overflow:auto"></pre></section><section class="panel"><h2>外部データ・手動データを一括登録</h2><p>契約データ、公式統計、CSV等を共通形式に整えてJSONで登録します。CSVの自動解釈や単位変換は行わず、元データの意味を保ったまま保存します（最大500件）。</p><label>データセットJSON（datasets配列）</label><textarea id="datasetImportContent" rows="11" style="width:100%;background:#0b1422;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:12px;font:12px/1.5 ui-monospace,monospace">{
   "datasets": [
     {
-      "dataset_type": "macro",
+      "dataset_type": "flows",
       "subject": "7203.T",
       "provider": "manual_official_source",
       "data_as_of": "2026-12-31T00:00:00Z",
       "quality": "medium",
       "status": "available",
-      "unit": "percent",
+      "unit": "JPY",
       "currency": "JPY",
       "timezone_name": "Asia/Tokyo",
       "coverage": {"records": 1},
-      "payload": {"records": [{"date": "2026-12-31", "gdp_growth": 1.2, "inflation": 2.7, "policy_rate_change": 0.0, "unemployment_change": -0.1, "fx_change_pct": 0.5}]},
-      "warnings": ["7203.T向けの例。実際の観測値・単位・出典URL・公表日を確認して置き換えてください。"]
+      "payload": {"records": [{"date": "2026-12-31", "net_flow": 250000000, "flow_pct": 0.8, "institutional_net": 100000000, "etf_flow": 50000000, "positioning_change": 1.5}]},
+      "warnings": ["7203.T向けの例。実際の観測値・単位・符号・対象期間・出典URLを確認して置き換えてください。"]
     }
   ]
 }</textarea><div class="actions" style="margin-top:10px"><button type="button" onclick="importDatasets()">データセットを登録</button><span id="datasetImportResult" class="statusline"></span></div></section><section class="panel"><h2>外部分析・手動レポートを登録</h2><p>外部ツール、独自分析、AIの分析結果を共通形式で保存します。入力データID・上流レポートIDを指定すると参照関係も保持します。</p>
