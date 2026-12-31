@@ -43,7 +43,7 @@ DEPARTMENTS = [
         "description": "業種別の相対強度、資金循環、業績サイクルを整理する。",
         "inputs": ["sector_membership", "market_ohlcv", "fundamentals", "earnings", "flows"],
         "outputs": ["sector_rotation_report"],
-        "implementation_status": "planned",
+        "implementation_status": "partial",
     },
     {
         "department_id": "discovery",
@@ -129,9 +129,9 @@ def get_department(department_id: str):
 DEPARTMENT_DATASET_REQUIREMENTS = {
     "overall": ["market", "macro", "flow", "fundamental", "derivatives", "news"],
     "market": ["market", "macro"],
-    "market_structure": ["derivatives", "options_surface", "futures", "positioning"],
+    "market_structure": ["market", "derivatives", "options_surface", "futures", "positioning"],
     "flows": ["flow", "etf_flows", "margin_credit", "positioning"],
-    "sector": ["market", "fundamental", "flow", "earnings"],
+    "sector": ["sector_membership", "market", "fundamental", "flows", "earnings"],
     "discovery": ["market", "flow", "derivatives", "news"],
     "company": ["fundamental", "earnings", "guidance"],
     "technical": ["market", "corporate_actions"],
