@@ -225,3 +225,35 @@ def test_flows_dataset_alias_is_consistent_across_readiness_and_analysis(client)
     assert analysis.status_code == 200, analysis.text
     assert "flow" not in analysis.json()["report"]["body"]["missing_required_dataset_types"]
     assert "flows" in analysis.json()["report"]["body"]["loaded_dataset_types"]
+
+
+
+def test_batch_department_analysis_saves_independent_reports(client):
+    for dataset_type, subject, records in [
+        ("market", "BATCH-ANALYSIS-TEST", [{"date": "2026-12-30", "close": 100, "volume": 1000}]),
+        ("flows", "BATCH-ANALYSIS-TEST", [{"date": "2026-12-30", "net_flow": 250000000}]),
+    ]:
+        response = client.post("/api/v1/datasets", json={
+            "dataset_type": dataset_type,
+            "subject": subject,
+            "provider": "ci-test",
+            "data_as_of": "2026-12-30T00:00:00Z",
+            "quality": "high",
+            "status": "available",
+            "coverage": {"records": len(records)},
+            "payload": {"records": records},
+            "warnings": [],
+        })
+        assert response.status_code == 200, response.text
+
+    response = client.post("/api/v1/departments/analyze-all", json={
+        "subject": "BATCH-ANALYSIS-TEST",
+        "department_ids": ["market", "flows"],
+    })
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["succeeded_count"] == 2
+    assert body["failed_count"] == 0
+    assert {item["report"]["department_id"] for item in body["results"]} == {"market", "flows"}
+    assert len({item["report"]["report_id"] for item in body["results"]}) == 2
+    assert all(item["report"]["input_dataset_ids"] for item in body["results"])
