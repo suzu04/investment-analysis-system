@@ -1048,8 +1048,9 @@ def get_dataset_freshness_status(
     }
     query = db.query(DatasetSnapshotRecord)
     if dataset_type:
-        normalized_type = "flow" if dataset_type == "flows" else dataset_type
-        query = query.filter(DatasetSnapshotRecord.dataset_type == normalized_type)
+        query = query.filter(
+            DatasetSnapshotRecord.dataset_type.in_(_dataset_type_variants(dataset_type))
+        )
     if subject:
         query = query.filter(DatasetSnapshotRecord.subject == subject)
 
