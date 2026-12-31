@@ -587,3 +587,41 @@ def test_report_lineage_endpoint_traverses_reports_and_dataset_snapshots(client)
         (downstream.json()["report_id"], upstream_id, "derived_from_report"),
     }
 
+def test_markdown_research_package_highlights_stale_dataset_freshness(client):
+    dataset = client.post("/api/v1/datasets", json={
+        "dataset_type": "market",
+        "subject": "STALE-EXPORT-TEST",
+        "provider": "ci-test",
+        "data_as_of": "2020-01-01T00:00:00Z",
+        "fetched_at": "2026-12-31T23:00:00Z",
+        "quality": "high",
+        "status": "available",
+        "coverage": {"records": 1},
+        "payload": {"records": [{"date": "2020-01-01", "close": 100}]},
+        "warnings": [],
+    })
+    assert dataset.status_code == 200, dataset.text
+
+    report = client.post("/api/v1/reports", json={
+        "department_id": "market",
+        "title": "Stale data report",
+        "subject": "STALE-EXPORT-TEST",
+        "status": "available",
+        "input_dataset_ids": [dataset.json()["dataset_id"]],
+        "upstream_report_ids": [],
+        "body": {"analysis": {}},
+        "methodology": "CI",
+        "limitations": [],
+    })
+    assert report.status_code == 200, report.text
+
+    exported = client.post("/api/v1/research-packages/export-markdown", json={
+        "report_ids": [report.json()["report_id"]],
+        "include_lineage": True,
+    })
+    assert exported.status_code == 200, exported.text
+    markdown = exported.json()["content"]
+    assert "### Dataset freshness" in markdown
+    assert "stale" in markdown
+    assert "dataset_freshness" in markdown
+
