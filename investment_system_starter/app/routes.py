@@ -22,7 +22,7 @@ from investment_system.data.models import (
 from investment_system.data.services.data_service import DataService
 from investment_system.data.services.market_data_service import MarketDataService
 from investment_system.data.providers.registry import list_providers, get_data_coverage
-from investment_system.departments.registry import list_departments, get_department, get_department_dataset_requirements
+from investment_system.departments.registry import list_departments, get_department, get_department_dataset_requirements\nfrom investment_system.departments.runner import run_department_analysis, supported_analysis_departments
 
 
 router = APIRouter()
@@ -579,6 +579,12 @@ class ResearchPackageRequest(BaseModel):
     include_lineage: bool = True
 
 
+class DepartmentAnalysisRunRequest(BaseModel):
+    subject: str = Field(..., min_length=1, max_length=128)
+    dataset_ids: list[str] | None = Field(default=None, max_length=100)
+    title: str | None = Field(default=None, max_length=256)
+
+
 def serialize_snapshot(item):
     return {
         "dataset_id": item.id,
@@ -756,6 +762,92 @@ def get_dataset_snapshot(dataset_id: str, db: Session = Depends(get_db)):
     if item is None:
         raise HTTPException(status_code=404, detail="Dataset snapshot not found")
     return serialize_snapshot(item)
+
+
+
+@router.post("/departments/{department_id}/analyze")
+def analyze_department_from_shared_data(
+    department_id: str,
+    request: DepartmentAnalysisRunRequest,
+    db: Session = Depends(get_db),
+):
+    """共通スナップショットから単一部門だけを実行し、結果を部門レポートとして保存する。"""
+    department = get_department(department_id)
+    if department is None:
+        raise HTTPException(status_code=404, detail="Department not found")
+
+    supported = supported_analysis_departments()
+    if department_id not in supported:
+        raise HTTPException(
+            status_code=501,
+            detail={
+                "message": "この部門の専用分析処理はまだ実装されていません。データ要件と保存機能は利用できます。",
+                "supported_departments": supported,
+                "department_id": department_id,
+            },
+        )
+
+    required_types = get_department_dataset_requirements(department_id)
+    selected = []
+    if request.dataset_ids is not None:
+        selected = db.query(DatasetSnapshotRecord).filter(
+            DatasetSnapshotRecord.id.in_(request.dataset_ids)
+        ).all()
+        found_ids = {item.id for item in selected}
+        missing_ids = [item_id for item_id in request.dataset_ids if item_id not in found_ids]
+        if missing_ids:
+            raise HTTPException(status_code=400, detail={"missing_dataset_ids": missing_ids})
+        selected = [item for item in selected if item.subject in (None, request.subject)]
+    else:
+        for dataset_type in required_types:
+            query = db.query(DatasetSnapshotRecord).filter(
+                DatasetSnapshotRecord.dataset_type == dataset_type,
+                DatasetSnapshotRecord.subject.in_([request.subject, None]),
+            )
+            item = query.order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
+            if item is not None:
+                selected.append(item)
+
+    result_bundle = run_department_analysis(department_id, request.subject, selected)
+    if result_bundle is None:
+        raise HTTPException(status_code=501, detail="専用分析処理が未実装です。")
+    result, analysis_request = result_bundle
+
+    loaded_types = sorted({item.dataset_type for item in selected})
+    missing_types = sorted(set(required_types) - set(loaded_types))
+    report_status = "partial" if missing_types or result.signal.value == "unavailable" else "available"
+    body = {
+        "analysis": result.model_dump(mode="json"),
+        "loaded_dataset_types": loaded_types,
+        "missing_required_dataset_types": missing_types,
+        "input_warnings": [warning for item in selected for warning in (item.warnings or [])],
+        "notice": "単一部門の専門分析結果です。自動統合判断・投資推奨・注文指示ではありません。",
+    }
+    report = DepartmentReportRecord(
+        department_id=department_id,
+        title=request.title or f"{department['name']} - {request.subject}",
+        subject=request.subject,
+        status=report_status,
+        input_dataset_ids=[item.id for item in selected],
+        upstream_report_ids=[],
+        body=body,
+        methodology=result.methodology,
+        limitations=result.limitations or [],
+    )
+    try:
+        db.add(report)
+        db.commit()
+        db.refresh(report)
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="分析レポートの保存に失敗しました。")
+    return {
+        "report": serialize_department_report(report),
+        "analysis": result.model_dump(mode="json"),
+        "loaded_dataset_types": loaded_types,
+        "missing_required_dataset_types": missing_types,
+        "status": report_status,
+    }
 
 
 @router.post("/reports")
