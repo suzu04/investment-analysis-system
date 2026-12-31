@@ -58,6 +58,9 @@ class DataRecordMixin:
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     shared_dataset_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    unit: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    timezone_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     symbol: Mapped[str | None] = mapped_column(
         String(32), index=True, nullable=True
