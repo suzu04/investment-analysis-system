@@ -148,7 +148,7 @@ research_packは市場データ（dataset_type=`market`）のpayload.recordsに�
 - `include_lineage=false`では、指定されたレポート・データセットだけを収集します。部門レポート内の入力データID・上流レポートIDは記録として残りますが、参照先の実データはパッケージに含まれない場合があります。その場合、research_packの制約事項に「指定により省略」と件数を記載します。これはデータ消失や参照切れとは区別してください。
 - 外部AIへ渡す場合、原則として `include_lineage=true` を使い、全入力データを含めてください。資料サイズを小さくする目的で省略する場合は、別途元データを確認できる状態にしてください。
 - `GET /api/v1/datasets/status` は dataset_type / subject ごとの最新スナップショットを返し、鮮度を `fresh / stale / unknown / unavailable` で示します。`flow` と `flows` は同じ論理データ種別として扱い、最新の観測データを一つ表示します。
-- 鮮度は `data_as_of`（元データの観測日）がある場合に限り `fresh / stale` を判定します。`data_as_of` がなく `fetched_at` しかない場合、取得日時は参考表示しますが、元データの観測時点を保証できないため `unknown` とします。取得日時 `fetched_at` が新しくても、観測日が古ければ新しいデータとはみなしません。インポート時は可能な限り `data_as_of` を指定してください。閾値は初期目安であり、休場日や各提供元の公表周期に応じて解釈してください。
+- 鮮度は `data_as_of`（元データの観測日）がある場合に限り `fresh / stale` を判定します。`data_as_of` がなく `fetched_at` しかない場合、取得日時は参考表示しますが、元データの観測時点を保証できないため `unknown` とします。APIの `freshness_reference_field` と `observation_date_verified` で判定根拠も確認できます。取得日時 `fetched_at` が新しくても、観測日が古ければ新しいデータとはみなしません。インポート時は可能な限り `data_as_of` を指定してください。閾値は初期目安であり、休場日や各提供元の公表周期に応じて解釈してください。
 
 ## 研究資料に含まれるデータ鮮度
 
