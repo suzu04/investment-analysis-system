@@ -128,3 +128,62 @@ def test_dashboard_overview_reports_database_and_order_safety(client):
         "market", "fundamental", "macro", "flows"
     }
     assert "integrated_decision" in body["modules"]
+
+
+
+def test_overall_system_report_persists_latest_operational_status(client):
+    saved = client.post("/api/v1/datasets", json={
+        "dataset_type": "market",
+        "subject": "OVERALL-TEST",
+        "provider": "ci-test",
+        "data_as_of": "2026-12-31T00:00:00Z",
+        "quality": "high",
+        "status": "available",
+        "coverage": {"records": 1},
+        "payload": {"records": [{"date": "2026-12-31", "close": 100}]},
+        "warnings": [],
+    })
+    assert saved.status_code == 200, saved.text
+
+    response = client.post("/api/v1/system/overview-report")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["report"]["department_id"] == "overall"
+    assert body["report"]["report_id"]
+    assert body["overview"]["database"]["dataset_snapshot_count"] == 1
+    assert body["overview"]["datasets"]["latest_counts_by_quality"]["high"] == 1
+    assert body["overview"]["departments"]
+    assert body["overview"]["status_reasons"]
+
+
+def test_overall_status_uses_latest_snapshot_quality_not_old_history(client):
+    base = {
+        "dataset_type": "market",
+        "subject": "OVERALL-HISTORY-TEST",
+        "provider": "ci-test",
+        "coverage": {"records": 1},
+        "payload": {"records": [{"date": "2026-12-30", "close": 100}]},
+    }
+    old = client.post("/api/v1/datasets", json={
+        **base, "fetched_at": "2026-12-20T00:00:00Z",
+        "data_as_of": "2026-12-20T00:00:00Z",
+        "quality": "low", "status": "partial",
+        "warnings": ["過去スナップショットの警告"],
+    })
+    new = client.post("/api/v1/datasets", json={
+        **base, "fetched_at": "2026-12-31T00:00:00Z",
+        "data_as_of": "2026-12-31T00:00:00Z",
+        "quality": "high", "status": "available", "warnings": [],
+    })
+    assert old.status_code == 200 and new.status_code == 200
+
+    response = client.post("/api/v1/system/overview-report")
+    assert response.status_code == 200, response.text
+    overview = response.json()["overview"]
+    assert overview["datasets"]["counts_by_quality"]["low"] == 1
+    assert overview["datasets"]["latest_counts_by_quality"]["high"] == 1
+    assert not overview["recent_warnings"]
+    assert not any(
+        item["type"] == "latest_dataset_quality" and item["state"] == "low"
+        for item in overview["status_reasons"]
+    )
