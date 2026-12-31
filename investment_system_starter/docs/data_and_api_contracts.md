@@ -207,3 +207,30 @@ Expected initial public/basic coverage:
 - flow and derivatives reports may initially be import-driven or unavailable.
 
 A department being registered does not mean its full institutional-grade data coverage is implemented. UI and exports must show implementation status separately from report status and data availability.
+
+
+## 追加実装：共通データセット・部門レポート保存
+
+### 共通データセット
+- `dataset_snapshots` は取得時点ごとの不変スナップショットを保存する。
+- 主キー `dataset_id` はUUID文字列。
+- `dataset_type`、`subject`、`provider`、`data_as_of`、`fetched_at`、`quality`、`status`、単位・通貨・タイムゾーン、coverage、payload、warnings、schema_versionを保持する。
+- 既存の市場データ取得処理は従来テーブルへの保存に加え、共通スナップショットも作成する。既存APIの戻り値に `shared_dataset_id` を追加する。
+- 既存の市場・財務・マクロ・フローの保存APIは後方互換のため維持する。今後の新規データ連携は共通スナップショット形式を標準とする。
+
+### 部門レポート
+- `department_reports` は部門ごとのレポートを保存する。
+- `report_id` はUUID文字列。
+- 入力データセットIDと上流レポートIDをJSON配列で保持する。保存時に参照先の存在を確認する。
+- 本文、手法、制約、対象期間、生成日時、状態を保持する。
+
+### API
+- `POST /api/v1/datasets`：共通データセット保存
+- `GET /api/v1/datasets`：データセット検索
+- `GET /api/v1/datasets/{dataset_id}`：単一データセット取得
+- `POST /api/v1/reports`：部門レポート保存
+- `GET /api/v1/reports`：部門・対象別レポート検索
+- `GET /api/v1/reports/{report_id}`：単一レポート取得
+- `POST /api/v1/research-packages/build`：指定IDのデータ・レポートをAI投入用パッケージに集約
+
+この段階では、全ての既存データ種別が自動的に共通スナップショットへ移行するわけではない。市場データ取得は接続済み。財務・マクロ・フロー等の各取得アダプターは順次この保存形式へ接続する。
