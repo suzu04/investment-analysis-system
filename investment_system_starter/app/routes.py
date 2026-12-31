@@ -268,8 +268,10 @@ def get_departments_readiness(
                     "age_days": freshness_info["age_days"],
                     "freshness_threshold_days": freshness_info["threshold_days"],
                 })
+        fresh_count = sum(item["freshness"] == "fresh" for item in available)
         stale_count = sum(item["freshness"] == "stale" for item in available)
         unknown_freshness_count = sum(item["freshness"] == "unknown" for item in available)
+        unavailable_freshness_count = sum(item["freshness"] == "unavailable" for item in available)
         report_count = db.query(DepartmentReportRecord).filter(
             DepartmentReportRecord.department_id == department_id
         ).count()
@@ -282,8 +284,10 @@ def get_departments_readiness(
             "required_count": len(required_types),
             "available_count": len(available),
             "missing_count": len(missing),
+            "fresh_count": fresh_count,
             "stale_count": stale_count,
             "unknown_freshness_count": unknown_freshness_count,
+            "unavailable_freshness_count": unavailable_freshness_count,
             "coverage": round(len(available) / len(required_types), 4) if required_types else None,
             "readiness_state": (
                 "data_requirements_missing" if required_types and missing
@@ -301,6 +305,14 @@ def get_departments_readiness(
         "subject": subject,
         "department_count": len(results),
         "departments_with_complete_data": sum(x["required_count"] > 0 and x["missing_count"] == 0 for x in results),
+        "departments_with_fresh_data": sum(
+            x["required_count"] > 0
+            and x["missing_count"] == 0
+            and x["stale_count"] == 0
+            and x["unknown_freshness_count"] == 0
+            and x["unavailable_freshness_count"] == 0
+            for x in results
+        ),
         "departments_with_stale_data": sum(x["stale_count"] > 0 for x in results),
         "departments_with_unknown_freshness": sum(x["unknown_freshness_count"] > 0 for x in results),
         "departments_without_fixed_dataset_requirements": sum(x["required_count"] == 0 for x in results),
