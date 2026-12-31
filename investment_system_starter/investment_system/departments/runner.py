@@ -52,14 +52,22 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
 
     newest_by_type = {}
     def freshness_key(item):
-        # Missing timestamps sort behind dated snapshots; normalize naive datetimes to UTC.
+        # Observation date is primary; import time breaks ties between equal vintages.
         from datetime import timezone
-        value = item.data_as_of or item.fetched_at
-        if value is None:
-            return (0, 0.0)
-        if value.tzinfo is None:
-            value = value.replace(tzinfo=timezone.utc)
-        return (1, value.timestamp())
+
+        def timestamp(value):
+            if value is None:
+                return 0.0
+            if value.tzinfo is None:
+                value = value.replace(tzinfo=timezone.utc)
+            return value.timestamp()
+
+        return (
+            1 if item.data_as_of is not None else 0,
+            timestamp(item.data_as_of),
+            timestamp(item.fetched_at),
+            str(getattr(item, "id", "") or ""),
+        )
 
     for item in snapshots:
         key = DATASET_ALIASES.get(item.dataset_type, item.dataset_type)
