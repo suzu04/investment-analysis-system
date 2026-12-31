@@ -332,3 +332,14 @@ def test_research_pack_endpoint_saves_conflict_review_and_exports_lineage(client
     assert exported.status_code == 200, exported.text
     assert "CI market report" in exported.json()["content"]
     assert "CI flows report" in exported.json()["content"]
+
+
+
+def test_workflow_only_workspace_does_not_claim_dataset_coverage(client):
+    for department_id in ("overall", "research_pack"):
+        response = client.get(f"/api/v1/departments/{department_id}/workspace-data")
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["coverage"] is None
+        assert body["readiness_state"] == "workflow_available"
+        assert body["required_dataset_types"] == []
