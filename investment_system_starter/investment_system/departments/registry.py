@@ -123,3 +123,26 @@ def get_department(department_id: str):
         if department["department_id"] == department_id:
             return deepcopy(department)
     return None
+
+
+# 部門が参照する共通データ種別。未実装データも要件として明示し、存在しない値は欠損扱いにする。
+DEPARTMENT_DATASET_REQUIREMENTS = {
+    "overall": ["market", "macro", "flow", "fundamental", "derivatives", "news"],
+    "market": ["market", "macro"],
+    "market_structure": ["derivatives", "options_surface", "futures", "positioning"],
+    "flows": ["flow", "etf_flows", "margin_credit", "positioning"],
+    "sector": ["market", "fundamental", "flow", "earnings"],
+    "discovery": ["market", "flow", "derivatives", "news"],
+    "company": ["fundamental", "earnings", "guidance"],
+    "technical": ["market", "corporate_actions"],
+    "quant": ["market", "fundamental", "macro", "flow", "derivatives"],
+    "research_pack": ["market", "macro", "flow", "fundamental", "derivatives", "news"],
+    "risk": ["market", "derivatives", "liquidity"],
+    "portfolio": ["market", "fundamental", "risk_inputs"],
+    "trade_planning": ["market", "technical_inputs", "liquidity"],
+}
+
+
+def get_department_dataset_requirements(department_id: str):
+    """部門別に必要なデータ種別を返す。"""
+    return list(DEPARTMENT_DATASET_REQUIREMENTS.get(department_id, []))
