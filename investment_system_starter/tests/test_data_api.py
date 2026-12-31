@@ -822,3 +822,51 @@ def test_analysis_marks_unknown_freshness_as_partial_and_discloses_it(client):
     assert body["report"]["body"]["input_dataset_manifest"][0]["freshness"]["state"] == "unknown"
     assert any("鮮度を確認できません" in item for item in body["report"]["limitations"])
 
+def test_analysis_uses_latest_import_when_observation_vintages_are_equal(client):
+    subject = "EQUAL-VINTAGE-IMPORT-ORDER-TEST"
+    common = {
+        "dataset_type": "market",
+        "subject": subject,
+        "provider": "ci-equal-vintage",
+        "data_as_of": "2026-12-31T00:00:00Z",
+        "quality": "high",
+        "status": "available",
+        "coverage": {"records": 6},
+        "warnings": [],
+    }
+    older_import = client.post("/api/v1/datasets", json={
+        **common,
+        "fetched_at": "2027-01-01T00:00:00Z",
+        "payload": {"records": [
+            {"date": "2026-12-26", "close": 90},
+            {"date": "2026-12-27", "close": 91},
+            {"date": "2026-12-28", "close": 92},
+            {"date": "2026-12-29", "close": 93},
+            {"date": "2026-12-30", "close": 94},
+            {"date": "2026-12-31", "close": 95},
+        ]},
+    })
+    newer_import = client.post("/api/v1/datasets", json={
+        **common,
+        "fetched_at": "2027-01-02T00:00:00Z",
+        "payload": {"records": [
+            {"date": "2026-12-26", "close": 100},
+            {"date": "2026-12-27", "close": 101},
+            {"date": "2026-12-28", "close": 102},
+            {"date": "2026-12-29", "close": 103},
+            {"date": "2026-12-30", "close": 104},
+            {"date": "2026-12-31", "close": 105},
+        ]},
+    })
+    assert older_import.status_code == newer_import.status_code == 200
+    old_id = older_import.json()["dataset_id"]
+    new_id = newer_import.json()["dataset_id"]
+
+    response = client.post("/api/v1/departments/market/analyze", json={
+        "subject": subject,
+        "dataset_ids": [old_id, new_id],
+    })
+    assert response.status_code == 200, response.text
+    assert response.json()["used_dataset_ids"] == [new_id]
+    assert response.json()["report"]["input_dataset_ids"] == [new_id]
+
