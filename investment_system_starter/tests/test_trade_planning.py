@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 from investment_system.common.schemas import (
@@ -73,7 +74,7 @@ def test_trade_planning_short_side_and_runner_registration():
         subject="7203.T",
         provider="manual",
         payload={"records": [row]},
-        fetched_at=None,
+        fetched_at=datetime.now(timezone.utc),
         data_as_of=None,
         quality="high",
         status="available",
