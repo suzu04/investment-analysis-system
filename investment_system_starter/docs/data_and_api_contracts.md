@@ -287,7 +287,7 @@ A department being registered does not mean its full institutional-grade data co
 - When `dataset_ids` is supplied, only those existing snapshots for the requested subject or global scope are used.
 - Implemented analyzers currently available through this endpoint: `market`, `flows`, `technical`, `quant`, and `company` (mapped to the existing fundamental analyzer).
 - Other departments return HTTP 501 with the currently supported analyzer list. Their workspace definitions, dataset requirements, data storage, and report storage remain available; no placeholder analysis is generated.
-- The stored report records the exact input dataset IDs, missing required dataset types, input warnings, methodology, and limitations. Partial input produces a partial report.
+- The stored report records the exact input dataset IDs, an input manifest (provider, subject, as-of/fetched timestamps, quality and status), missing required dataset types, input warnings, methodology, and limitations. Missing required inputs or degraded input quality/status produces a partial report.
 - This endpoint does not call the integrated decision engine and does not produce an automatic cross-department investment verdict.
 
 - `GET /api/v1/departments` now exposes `analysis_endpoint_available` and `analysis_execution` per department, so the UI can distinguish a runnable specialist analyzer from a workspace that currently provides data requirements and report storage only.
