@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from investment_system.data.providers.registry import get_provider
+from investment_system.data.models import DatasetSnapshotRecord
 from investment_system.data.services.data_service import DataService
 
 
@@ -140,6 +141,13 @@ class MarketDataService:
         quality = "medium"
         status = "partial" if validation_warnings or getattr(provider, "last_warnings", []) else "available"
 
+        payload = {
+            "records": records,
+            "provider": provider_name,
+            "interval": interval,
+            "adjustment": "unadjusted_ohlc_with_adjusted_close",
+        }
+        source_name = f"{provider_name}:yfinance"
         saved = self.data_service.save_dataset(
             dataset="market",
             record={
@@ -148,16 +156,37 @@ class MarketDataService:
                 "timeframe": interval,
                 "data_as_of": data_as_of,
                 "fetched_at": fetched_at,
-                "source": f"{provider_name}:yfinance",
+                "source": source_name,
                 "quality": quality,
                 "status": status,
-                "payload": {
-                    "records": records,
-                    "provider": provider_name,
-                    "interval": interval,
-                    "adjustment": "unadjusted_ohlc_with_adjusted_close",
-                },
+                "payload": payload,
                 "warnings": warnings,
             },
         )
+
+        # 既存の市場データ保存と同時に、全13部門が参照する共通スナップショットも作成する。
+        shared_snapshot = DatasetSnapshotRecord(
+            dataset_type="market",
+            subject=symbol.strip(),
+            provider=source_name,
+            data_as_of=data_as_of,
+            fetched_at=fetched_at,
+            quality=quality,
+            status=status,
+            unit="price",
+            currency="provider_defined",
+            timezone_name="UTC",
+            coverage={"start": records[0]["date"], "end": records[-1]["date"], "records": len(records)},
+            payload=payload,
+            warnings=warnings,
+            schema_version="1.0",
+        )
+        self.session.add(shared_snapshot)
+        try:
+            self.session.commit()
+            self.session.refresh(shared_snapshot)
+        except Exception:
+            self.session.rollback()
+            raise RuntimeError("共通データセットへの保存に失敗しました。")
+        saved.shared_dataset_id = shared_snapshot.id
         return saved, len(records), warnings
