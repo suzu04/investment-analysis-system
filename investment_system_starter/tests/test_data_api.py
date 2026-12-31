@@ -606,6 +606,7 @@ def test_markdown_research_package_highlights_stale_dataset_freshness(client):
         "subject": "STALE-EXPORT-TEST",
     })
     assert analysis.status_code == 200, analysis.text
+    assert analysis.json()["status"] == "partial"
     manifest = analysis.json()["report"]["body"]["input_dataset_manifest"]
     assert manifest[0]["freshness"]["state"] == "stale"
 
