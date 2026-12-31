@@ -313,7 +313,7 @@ def get_department_workspace_data(
     missing = []
     for dataset_type in required_types:
         query = db.query(DatasetSnapshotRecord).filter(
-            DatasetSnapshotRecord.dataset_type == dataset_type,
+            DatasetSnapshotRecord.dataset_type.in_(_dataset_type_variants(dataset_type)),
             DatasetSnapshotRecord.status.in_(("available", "partial")),
         )
         if subject:
@@ -1159,13 +1159,13 @@ def analyze_department_from_shared_data(
     else:
         for dataset_type in required_types:
             item = db.query(DatasetSnapshotRecord).filter(
-                DatasetSnapshotRecord.dataset_type == dataset_type,
+                DatasetSnapshotRecord.dataset_type.in_(_dataset_type_variants(dataset_type)),
                 DatasetSnapshotRecord.subject == request.subject,
                 DatasetSnapshotRecord.status.in_(usable_statuses),
             ).order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
             if item is None:
                 item = db.query(DatasetSnapshotRecord).filter(
-                    DatasetSnapshotRecord.dataset_type == dataset_type,
+                    DatasetSnapshotRecord.dataset_type.in_(_dataset_type_variants(dataset_type)),
                     DatasetSnapshotRecord.subject.is_(None),
                     DatasetSnapshotRecord.status.in_(usable_statuses),
                 ).order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
