@@ -292,3 +292,12 @@ A department being registered does not mean its full institutional-grade data co
 - This endpoint does not call the integrated decision engine and does not produce an automatic cross-department investment verdict.
 
 - `GET /api/v1/departments` now exposes `analysis_endpoint_available` and `analysis_execution` per department, so the UI can distinguish a runnable specialist analyzer from a workspace that currently provides data requirements and report storage only.
+
+
+## Markdown research package export
+
+- `POST /api/v1/research-packages/export-markdown` accepts the same `dataset_ids`, `report_ids`, and `include_lineage` request as the JSON package builder.
+- It resolves report lineage and dataset references through the same package-building logic, then returns a Markdown document in the `content` field with filename `investment_research_package.md`.
+- The document includes report content, methodology, limitations, dataset payloads, source/provider, as-of and fetched timestamps, quality/status, units, warnings, and unresolved references.
+- The export preserves missing-reference warnings and explicitly instructs downstream AI not to infer missing data or convert unavailable values to zero.
+- The endpoint returns content rather than writing a local file; clients can save the returned content as a Markdown file or paste it into an AI conversation.
