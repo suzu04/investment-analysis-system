@@ -235,3 +235,15 @@ def test_sector_membership_has_a_configured_long_cycle_freshness_window():
     assert result["threshold_days"] == 365
     assert result["state"] == "fresh"
 
+def test_recent_import_time_alone_does_not_certify_data_freshness():
+    now = datetime(2027, 1, 1, tzinfo=timezone.utc)
+    result = dataset_freshness({
+        "dataset_type": "market",
+        "fetched_at": "2026-12-31T23:00:00Z",
+        "status": "available",
+    }, now=now)
+    assert result["state"] == "unknown"
+    assert result["reference_field"] == "fetched_at_only"
+    assert result["observation_date_verified"] is False
+    assert result["age_days"] == 0.04
+
