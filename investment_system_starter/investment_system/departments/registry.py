@@ -41,7 +41,7 @@ DEPARTMENTS = [
         "department_id": "sector",
         "name": "セクター分析",
         "description": "業種別の相対強度、資金循環、業績サイクルを整理する。",
-        "inputs": ["sector_membership", "market_ohlcv", "fundamentals", "earnings", "flows"],
+        "inputs": ["sector_membership", "market", "fundamental", "flow", "earnings"],
         "outputs": ["sector_rotation_report"],
         "implementation_status": "partial",
     },
