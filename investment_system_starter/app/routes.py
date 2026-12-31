@@ -1685,6 +1685,15 @@ def export_research_package_markdown(
         lines.append(f"- {signal}: {count}")
     if not review.get("signal_distribution"):
         lines.append("- シグナル情報を抽出できるレポートはありません。")
+    lines.extend(["", "### Data period coverage", ""])
+    for item in review.get("period_coverage") or []:
+        lines.append(
+            f"- {item['department_id']} / {item['dataset_type']}: "
+            f"{item['start']} to {item['end']} "
+            f"({item['record_count']} records; dataset {item['dataset_id']})"
+        )
+    if not review.get("period_coverage"):
+        lines.append("- 入力レコードから期間を特定できるデータはありません。")
     lines.extend(["", "### Differences and consistency checks", ""])
     for issue in review.get("issues") or []:
         lines.append(f"- [{issue.get('type')}] {issue.get('message')}")
