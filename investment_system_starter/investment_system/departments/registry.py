@@ -49,9 +49,9 @@ DEPARTMENTS = [
         "department_id": "discovery",
         "name": "先行指標・銘柄発見",
         "description": "異常値、出来高変化、モメンタム、材料から分析候補を抽出する。",
-        "inputs": ["market_ohlcv", "sector_reports", "flows", "derivatives", "news_events"],
+        "inputs": ["market", "flow", "derivatives", "news"],
         "outputs": ["candidate_screen_report"],
-        "implementation_status": "planned",
+        "implementation_status": "partial",
     },
     {
         "department_id": "company",
