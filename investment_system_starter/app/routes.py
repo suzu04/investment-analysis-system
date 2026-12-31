@@ -828,11 +828,32 @@ def analyze_department_from_shared_data(
 
     loaded_types = sorted({item.dataset_type for item in selected})
     missing_types = sorted(set(required_types) - set(loaded_types))
-    report_status = "partial" if missing_types or result.signal.value == "unavailable" else "available"
+    degraded_inputs = [
+        item for item in selected
+        if item.status not in ("available",) or item.quality in ("low", "unavailable")
+    ]
+    report_status = (
+        "partial"
+        if missing_types or degraded_inputs or result.signal.value == "unavailable"
+        else "available"
+    )
     body = {
         "analysis": result.model_dump(mode="json"),
         "loaded_dataset_types": loaded_types,
         "missing_required_dataset_types": missing_types,
+        "input_dataset_manifest": [
+            {
+                "dataset_id": item.id,
+                "dataset_type": item.dataset_type,
+                "subject": item.subject,
+                "provider": item.provider,
+                "data_as_of": item.data_as_of.isoformat() if item.data_as_of else None,
+                "fetched_at": item.fetched_at.isoformat() if item.fetched_at else None,
+                "quality": item.quality,
+                "status": item.status,
+            }
+            for item in selected
+        ],
         "input_warnings": [warning for item in selected for warning in (item.warnings or [])],
         "notice": "単一部門の専門分析結果です。自動統合判断・投資推奨・注文指示ではありません。",
     }
