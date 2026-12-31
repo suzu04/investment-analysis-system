@@ -800,11 +800,15 @@ def analyze_department_from_shared_data(
         selected = [item for item in selected if item.subject in (None, request.subject)]
     else:
         for dataset_type in required_types:
-            query = db.query(DatasetSnapshotRecord).filter(
+            item = db.query(DatasetSnapshotRecord).filter(
                 DatasetSnapshotRecord.dataset_type == dataset_type,
-                DatasetSnapshotRecord.subject.in_([request.subject, None]),
-            )
-            item = query.order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
+                DatasetSnapshotRecord.subject == request.subject,
+            ).order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
+            if item is None:
+                item = db.query(DatasetSnapshotRecord).filter(
+                    DatasetSnapshotRecord.dataset_type == dataset_type,
+                    DatasetSnapshotRecord.subject.is_(None),
+                ).order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
             if item is not None:
                 selected.append(item)
 
