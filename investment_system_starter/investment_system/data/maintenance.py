@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import os
 import sqlite3
+from contextlib import closing
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 
 def _integrity_check(path: Path) -> None:
-    with sqlite3.connect(str(path)) as connection:
+    with closing(sqlite3.connect(str(path))) as connection:
         result = connection.execute("PRAGMA integrity_check").fetchone()
     if not result or result[0] != "ok":
         raise RuntimeError(f"SQLite integrity check failed for {path}: {result}")
@@ -34,8 +35,8 @@ def backup_database(source: str | Path, destination: str | Path) -> Path:
     os.close(fd)
     temporary_path = Path(temporary_name)
     try:
-        with sqlite3.connect(str(source_path)) as source_connection:
-            with sqlite3.connect(str(temporary_path)) as backup_connection:
+        with closing(sqlite3.connect(str(source_path))) as source_connection:
+            with closing(sqlite3.connect(str(temporary_path))) as backup_connection:
                 source_connection.backup(backup_connection)
         _integrity_check(temporary_path)
         os.replace(temporary_path, destination_path)
@@ -51,7 +52,7 @@ def verify_database(path: str | Path) -> dict:
     if not database_path.is_file():
         raise FileNotFoundError(f"Database file does not exist: {database_path}")
     _integrity_check(database_path)
-    with sqlite3.connect(str(database_path)) as connection:
+    with closing(sqlite3.connect(str(database_path))) as connection:
         tables = [
             row[0] for row in connection.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
@@ -104,7 +105,7 @@ def restore_database(
     temporary_path = Path(temporary_name)
     try:
         with sqlite3.connect(str(source_path)) as source_connection:
-            with sqlite3.connect(str(temporary_path)) as target_connection:
+            with closing(sqlite3.connect(str(temporary_path))) as target_connection:
                 source_connection.backup(target_connection)
         _integrity_check(temporary_path)
         # Stop the application before restore; no process may retain WAL/SHM handles.
