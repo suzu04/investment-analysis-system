@@ -174,8 +174,10 @@ def get_department_registry():
     departments = list_departments()
     for department in departments:
         department["analysis_endpoint_available"] = department["department_id"] in supported
+        department["workflow_endpoint_available"] = department["department_id"] == "research_pack"
         department["analysis_execution"] = (
             "independent_analyzer" if department["analysis_endpoint_available"]
+            else "report_aggregation_workflow" if department["workflow_endpoint_available"]
             else "data_workspace_and_report_storage_only"
         )
     return {"count": len(departments), "departments": departments,
@@ -241,6 +243,7 @@ def get_departments_readiness(
             "name": department["name"],
             "implementation_status": department["implementation_status"],
             "analysis_supported": department_id in supported_analysis_departments(),
+            "workflow_supported": department_id == "research_pack",
             "required_count": len(required_types),
             "available_count": len(available),
             "missing_count": len(missing),
@@ -1108,6 +1111,7 @@ def summarize_department_reports(db: Session = Depends(get_db)):
             "name": department["name"],
             "implementation_status": department["implementation_status"],
             "analysis_endpoint_available": department_id in supported_analysis_departments(),
+            "workflow_endpoint_available": department_id == "research_pack",
             "report_count": report_count,
             "status_counts": status_counts,
             "latest_report": serialize_department_report(latest) if latest else None,
