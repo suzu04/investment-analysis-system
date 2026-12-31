@@ -480,6 +480,8 @@ def test_end_to_end_all_departments_to_ai_research_package(client):
     assert exported.status_code == 200, exported.text
     markdown = exported.json()["content"]
     assert "Investment Research Package" in markdown
+    assert "Data period coverage" in markdown
+    assert "2026-12-29" in markdown and "2026-12-30" in markdown
     assert "research_pack" in markdown
     assert all(item["department_id"] in markdown for item in department_reports)
     assert all(dataset_id in markdown for dataset_id in dataset_ids)
