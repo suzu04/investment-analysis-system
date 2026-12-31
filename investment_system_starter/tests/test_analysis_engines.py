@@ -65,3 +65,18 @@ def test_backtest_metrics():
     assert annualized_volatility(returns) > 0
     assert isinstance(annualized_return(returns), float)
     assert isinstance(sharpe_ratio(returns), float)
+
+def test_registered_department_workspaces_and_analysis_runner_stay_in_sync():
+    from investment_system.departments.registry import (
+        DEPARTMENTS, DEPARTMENT_DATASET_REQUIREMENTS,
+    )
+    from investment_system.departments.runner import supported_analysis_departments
+
+    registered_ids = {item["department_id"] for item in DEPARTMENTS}
+    assert len(registered_ids) == 13
+    assert set(DEPARTMENT_DATASET_REQUIREMENTS) == registered_ids
+    assert set(supported_analysis_departments()).issubset(registered_ids)
+    assert registered_ids - set(supported_analysis_departments()) == {
+        "overall", "research_pack",
+    }
+
