@@ -209,16 +209,23 @@ def get_department_workspace_data(
             DatasetSnapshotRecord.dataset_type == dataset_type
         )
         if subject:
-            query = query.filter(DatasetSnapshotRecord.subject == subject)
-        item = query.order_by(
-            DatasetSnapshotRecord.fetched_at.desc()
-        ).first()
+            item = query.filter(
+                DatasetSnapshotRecord.subject == subject
+            ).order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
+            # 分析ランナーと同じく、銘柄固有データがなければ共通データを利用する。
+            if item is None:
+                item = query.filter(
+                    DatasetSnapshotRecord.subject.is_(None)
+                ).order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
+        else:
+            item = query.order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
         if item is None:
             missing.append(dataset_type)
         else:
             available.append({
                 "required_type": dataset_type,
                 "dataset": serialize_snapshot(item),
+                "subject_match": item.subject == subject if subject else None,
             })
 
     return {
