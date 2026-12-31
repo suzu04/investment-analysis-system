@@ -572,6 +572,7 @@ class DepartmentReportWriteRequest(BaseModel):
 class ResearchPackageRequest(BaseModel):
     dataset_ids: list[str] = Field(default_factory=list, max_length=100)
     report_ids: list[str] = Field(default_factory=list, max_length=100)
+    include_lineage: bool = True
 
 
 def serialize_snapshot(item):
@@ -791,29 +792,50 @@ def build_research_package(
     request: ResearchPackageRequest,
     db: Session = Depends(get_db),
 ):
-    """選択したデータ・レポートをAIへ渡せる一つの資料パッケージにまとめる。"""
-    datasets = []
-    reports = []
-    missing_dataset_ids = []
-    missing_report_ids = []
-    for item_id in request.dataset_ids:
-        item = db.get(DatasetSnapshotRecord, item_id)
+    """選択レポートと上流参照をたどり、AIへ渡せる研究資料にまとめる。"""
+    dataset_ids = set(request.dataset_ids)
+    report_ids = set(request.report_ids)
+    missing_dataset_ids = set()
+    missing_report_ids = set()
+    reports_by_id = {}
+    pending = list(request.report_ids)
+
+    while pending:
+        report_id = pending.pop()
+        if report_id in reports_by_id:
+            continue
+        item = db.get(DepartmentReportRecord, report_id)
         if item is None:
-            missing_dataset_ids.append(item_id)
+            missing_report_ids.add(report_id)
+            continue
+        reports_by_id[report_id] = item
+        if request.include_lineage:
+            dataset_ids.update(item.input_dataset_ids or [])
+            for upstream_id in item.upstream_report_ids or []:
+                if upstream_id not in reports_by_id:
+                    pending.append(upstream_id)
+
+    datasets = []
+    for dataset_id in sorted(dataset_ids):
+        item = db.get(DatasetSnapshotRecord, dataset_id)
+        if item is None:
+            missing_dataset_ids.add(dataset_id)
         else:
             datasets.append(serialize_snapshot(item))
-    for item_id in request.report_ids:
-        item = db.get(DepartmentReportRecord, item_id)
-        if item is None:
-            missing_report_ids.append(item_id)
-        else:
-            reports.append(serialize_department_report(item))
+
+    reports = [
+        serialize_department_report(item)
+        for item in sorted(reports_by_id.values(), key=lambda value: value.generated_at)
+    ]
     return {
         "package_type": "investment_research_package",
-        "created_at": datetime.utcnow().isoformat() + "Z",
+        "created_at": datetime.now().isoformat(),
+        "include_lineage": request.include_lineage,
+        "dataset_count": len(datasets),
+        "report_count": len(reports),
         "datasets": datasets,
         "reports": reports,
-        "missing_dataset_ids": missing_dataset_ids,
-        "missing_report_ids": missing_report_ids,
+        "missing_dataset_ids": sorted(missing_dataset_ids),
+        "missing_report_ids": sorted(missing_report_ids),
         "notice": "この資料は分析用データの整理物であり、自動的な投資判断・売買指示ではありません。",
     }
