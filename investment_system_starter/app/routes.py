@@ -558,6 +558,28 @@ class DatasetSnapshotWriteRequest(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     schema_version: str = "1.0"
 
+    @field_validator("dataset_type", "provider")
+    @classmethod
+    def trim_required_text(cls, value):
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("dataset_typeとproviderは空欄にできません。")
+        return normalized
+
+    @field_validator("quality")
+    @classmethod
+    def validate_quality(cls, value):
+        if value not in {"high", "medium", "low", "unavailable"}:
+            raise ValueError("qualityはhigh / medium / low / unavailableのいずれかです。")
+        return value
+
+    @field_validator("status")
+    @classmethod
+    def validate_status(cls, value):
+        if value not in {"available", "partial", "unavailable", "failed"}:
+            raise ValueError("statusはavailable / partial / unavailable / failedのいずれかです。")
+        return value
+
 
 class DatasetSnapshotBatchWriteRequest(BaseModel):
     datasets: list[DatasetSnapshotWriteRequest] = Field(..., min_length=1, max_length=500)
