@@ -104,7 +104,7 @@ def restore_database(
     os.close(fd)
     temporary_path = Path(temporary_name)
     try:
-        with sqlite3.connect(str(source_path)) as source_connection:
+        with closing(sqlite3.connect(str(source_path))) as source_connection:
             with closing(sqlite3.connect(str(temporary_path))) as target_connection:
                 source_connection.backup(target_connection)
         _integrity_check(temporary_path)
