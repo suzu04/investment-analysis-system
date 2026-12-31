@@ -181,15 +181,6 @@ def get_department_registry():
             "independent_analyzer_count": len(supported)}
 
 
-@router.get("/departments/{department_id}")
-def get_department_detail(department_id: str):
-    """指定部門の定義を返す。"""
-    department = get_department(department_id)
-    if department is None:
-        raise HTTPException(status_code=404, detail="Department not found")
-    return department
-
-
 @router.get("/departments/readiness")
 def get_departments_readiness(
     subject: str | None = None,
@@ -264,6 +255,15 @@ def get_departments_readiness(
         "departments": results,
         "notice": "データ要件の充足は取得済みスナップショットの有無を示します。品質・鮮度・適合性の確認は別途必要です。",
     }
+
+
+@router.get("/departments/{department_id}")
+def get_department_detail(department_id: str):
+    """指定部門の定義を返す。"""
+    department = get_department(department_id)
+    if department is None:
+        raise HTTPException(status_code=404, detail="Department not found")
+    return department
 
 
 @router.get("/departments/{department_id}/workspace-data")
