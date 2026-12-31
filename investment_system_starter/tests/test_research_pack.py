@@ -134,3 +134,30 @@ def test_review_does_not_apply_ohlc_checks_to_non_market_datasets():
                "payload": {"records": [{"date": "2026-01-01", "open": -1, "high": 0}]}}
     result = review_research_package({"reports": [], "datasets": [dataset]})
     assert result["dataset_integrity_issues"] == []
+
+def test_review_discloses_lineage_intentionally_omitted_from_package():
+    package = {
+        "include_lineage": False,
+        "reports": [{
+            "report_id": "r1",
+            "department_id": "market",
+            "status": "available",
+            "input_dataset_ids": ["d1", "d2"],
+            "upstream_report_ids": ["r0"],
+            "body": {},
+            "limitations": [],
+        }],
+        "datasets": [],
+    }
+    result = review_research_package(package)
+    note = next(
+        item["text"] for item in result["limitations"]
+        if "指定により省略" in item["text"]
+    )
+    assert "データセット参照 2 件" in note
+    assert "レポート参照 1 件" in note
+    assert not any(
+        item.get("type") == "missing_dataset_reference"
+        for item in result["unverified_items"]
+    )
+
