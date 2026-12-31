@@ -17,7 +17,7 @@ from investment_system.backtesting.metrics import (
 from investment_system.portfolio.allocator import capped_equal_weight
 from investment_system.data.database import get_db
 from investment_system.data.models import (
-    AnalysisRecord, MarketDataRecord, FundamentalDataRecord, MacroDataRecord, FlowDataRecord,
+    AnalysisRecord, DataSourceRecord, MarketDataRecord, FundamentalDataRecord, MacroDataRecord, FlowDataRecord,
     DatasetSnapshotRecord, DepartmentReportRecord,
 )
 from investment_system.data.services.data_service import DataService
@@ -678,9 +678,13 @@ def create_system_overview_report(db: Session = Depends(get_db)):
         {"department_id": item["department_id"], "dataset_types": item["missing_dataset_types"]}
         for item in departments if item["missing_dataset_types"]
     ]
+    data_source_items = db.query(DataSourceRecord).order_by(DataSourceRecord.source_name).all()
     degraded = (
         freshness["counts"].get("stale", 0)
+        + freshness["counts"].get("unknown", 0)
         + freshness["counts"].get("unavailable", 0)
+        + quality_counts.get("low", 0)
+        + quality_counts.get("unavailable", 0)
         + status_counts.get("partial", 0)
         + status_counts.get("failed", 0)
         + len(missing_department_inputs)
@@ -704,6 +708,11 @@ def create_system_overview_report(db: Session = Depends(get_db)):
         "providers": {
             "coverage_status_counts": provider_status_counts,
             "coverage": provider_items,
+            "registered_sources": [
+                {"source_name": item.source_name, "provider": item.provider,
+                 "source_type": item.source_type, "is_active": item.is_active}
+                for item in data_source_items
+            ],
         },
         "departments": departments,
         "reports": {"counts_by_status": report_status_counts},
