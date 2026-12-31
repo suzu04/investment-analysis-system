@@ -135,9 +135,9 @@ Every run returns:
 
 Departments must be deterministic for the same data/configuration where feasible. Record method/config version to make results reproducible.
 
-## 6. Department dependency map
+## 6. Target department dependency map
 
-This is a reference graph, not a mandatory execution pipeline.
+This is the broader target-scope reference graph, not a claim that every listed input is consumed by the current analyzer implementation. The current executable requirements are listed separately below. Missing dependencies do not block unrelated departments.
 
 - Overall information management: all ingestion runs, dataset snapshots, and reports.
 - Market analysis: market, macro, rates, FX, breadth.
@@ -264,6 +264,28 @@ A department being registered does not mean its full institutional-grade data co
 - `include_lineage=false` を指定すると、指定されたレポートとデータだけを含める。
 - 上流レポートは循環参照があっても重複収集しない。参照先が削除・欠損している場合はIDを明示する。
 - パッケージにはデータ・レポートの件数、生成日時、参照元を含め、後から根拠を追跡できるようにする。
+
+## Current analyzer input coverage (implemented contract)
+
+Readiness must only mark a dataset as required when the current analyzer actually consumes it. Broader target dependencies above remain planned capabilities until wired into the analyzer.
+
+| Department | Current required inputs | Current implemented scope |
+|---|---|---|
+| overall | none | System, source, dataset, freshness and report operations |
+| market | market | Price momentum, realized volatility and volume statistics |
+| market_structure | market, derivatives, options_surface, futures, positioning | Explicit futures/options/positioning observations; basis only when comparable market price exists |
+| flows | flow (alias: flows) | net_flow, flow_pct, positioning_change, institutional_net, etf_flow |
+| sector | sector_membership, market, fundamental, flow, earnings | Cross-sectional sector aggregates from supplied multi-symbol records |
+| discovery | market, flow, derivatives, news | Per-symbol price metrics and explicitly supplied flow/derivative/news fields |
+| company | fundamental | revenue_growth, earnings_growth, roe, pe, pb, debt_to_equity |
+| technical | market | SMA, RSI, MACD and Bollinger metrics from OHLCV |
+| quant | market | Return, volatility and momentum descriptive statistics; no trained prediction model |
+| research_pack | none | User-selected report/data aggregation and conflict/limitation review |
+| risk | market | Realized volatility, downside risk, historical VaR/CVaR and drawdown |
+| portfolio | portfolio_input | Weights, concentration, exposures and optional supplied return series |
+| trade_planning | trade_planning_input, market | User-defined scenario sizing and cost-aware outcome calculations |
+
+The macro dataset remains available to the legacy /api/v1/analysis/run-from-db workflow. A macro-specific analyzer and region-aware macro-to-security routing are not part of the current 11 independent department analyzers. Earnings and guidance are retained as available dataset types, but the current company analyzer consumes fundamental only. Corporate actions are not yet incorporated into technical indicators. Liquidity/derivatives are not yet included in the risk analyzer. These gaps must remain visible as planned work, not be represented as currently analyzed inputs.
 
 ## Provider capability and data coverage catalog
 
