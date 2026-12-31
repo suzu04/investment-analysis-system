@@ -1279,7 +1279,7 @@ def analyze_department_from_shared_data(
         if (
             item.status not in ("available",)
             or item.quality in ("low", "unavailable")
-            or input_freshness[item.id]["state"] == "stale"
+            or input_freshness[item.id]["state"] in ("stale", "unknown", "unavailable")
             or bool(normalization_warnings.get(item.id))
         )
     ]
@@ -1297,6 +1297,10 @@ def analyze_department_from_shared_data(
         if input_freshness[item.id]["state"] == "stale":
             report_limitations.append(
                 f"入力データ {item.id} ({item.dataset_type}) は鮮度目安を超えています。"
+            )
+        elif input_freshness[item.id]["state"] in ("unknown", "unavailable"):
+            report_limitations.append(
+                f"入力データ {item.id} ({item.dataset_type}) の鮮度を確認できません。"
             )
         for warning in normalization_warnings.get(item.id, []):
             report_limitations.append(f"入力データ {item.id} の正規化警告: {warning}")
