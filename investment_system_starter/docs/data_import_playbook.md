@@ -1,0 +1,129 @@
+# データ取込・更新の実務ルール
+
+## 1. 取込の基本単位
+
+データはすべて共通スナップショットとして保存します。APIは受け取った内容を履歴として追加し、既存スナップショットを上書きしません。更新時は同じ dataset_type / subject の新しいスナップショットを登録します。
+
+共通項目:
+
+- dataset_type: データの種類。例: market, fundamental, macro, flows, futures, options_surface, positioning, earnings, news
+- subject: データをまとめる対象。単一銘柄なら 7203.T、複数銘柄横断なら JP_UNIVERSE、業種構成なら JP_SECTORS など
+- provider: 取得元・資料名・手動取込元。空欄不可
+- data_as_of: 元データが示す観測日時・基準日。取得日時ではない
+- quality: high / medium / low / unavailable
+- status: available / partial / unavailable / failed
+- unit / currency / timezone_name: 値の単位・通貨・タイムゾーン
+- coverage: 収録件数・期間・対象範囲など
+- warnings: 欠損・推計値・変換・遅延・定義差などの注意事項
+- payload: 元データを共通形式にしたJSONオブジェクト
+- schema_version: データ形式の版。既定値は 1.0
+
+APIはトップレベル項目と quality/status を検証しますが、payload内部のすべての列・単位・意味を自動検証するわけではありません。登録成功は分析に必要なデータが揃っていることを意味しません。部門別の必須列は分析結果・warnings・limitationsで確認してください。
+
+## 2. 標準の登録例
+
+1銘柄の日足データの例:
+
+```json
+{
+  "dataset_type": "market",
+  "subject": "7203.T",
+  "provider": "yahoo_finance",
+  "data_as_of": "2026-12-30T00:00:00Z",
+  "quality": "medium",
+  "status": "available",
+  "unit": "JPY",
+  "currency": "JPY",
+  "timezone_name": "Asia/Tokyo",
+  "coverage": {
+    "records": 2,
+    "start": "2026-12-29",
+    "end": "2026-12-30"
+  },
+  "warnings": [
+    "未調整OHLCと調整後終値を分けて保持"
+  ],
+  "payload": {
+    "records": [
+      {
+        "date": "2026-12-29",
+        "open": 3000,
+        "high": 3050,
+        "low": 2980,
+        "close": 3030,
+        "adjusted_close": 3030,
+        "volume": 1200000
+      },
+      {
+        "date": "2026-12-30",
+        "open": 3030,
+        "high": 3070,
+        "low": 3010,
+        "close": 3060,
+        "adjusted_close": 3060,
+        "volume": 1400000
+      }
+    ]
+  }
+}
+```
+
+1件は POST /api/v1/datasets、複数件は POST /api/v1/datasets/batch（最大500件）で登録します。バッチは全件を1トランザクションで保存します。1件でも保存時に失敗すれば全件ロールバックされます。
+
+## 3. 部門別のデータ内容
+
+| dataset_type | subjectの例 | payload.records の主な列 |
+|---|---|---|
+| market | 7203.T | date, open, high, low, close, adjusted_close, volume |
+| fundamental | 7203.T | revenue_growth, earnings_growth, roe, pe, pb, debt_to_equity |
+| earnings | 7203.T | fiscal_period, actual, consensus, surprise_pct, guidance |
+| macro | JP_MACRO | date, gdp_growth, inflation, policy_rate_change, unemployment_change, fx_change_pct |
+| flows | 7203.T / JP_MARKET | date, net_flow, flow_pct, institutional_net, etf_flow, positioning_change |
+| futures | JP_INDEX_FUTURES | contract, expiry, close または price, open_interest, volume |
+| options_surface | NK225_OPTIONS | expiry, call_put, strike, delta, iv, open_interest, volume |
+| positioning | JP_POSITIONING | date, participant, net_position または long / short |
+| derivatives | 指数・市場単位 | 提供元が定義した vix, put_call_ratio, dealer_gamma, gamma_exposure 等 |
+| news | 7203.T / JP_MARKET | title, published_at, source, url, provider_sentiment |
+| sector_membership | JP_SECTORS | symbol, sector, 任意で weight, region |
+| portfolio_input | my_portfolio | symbol と market_value、quantity/price、または全銘柄の weight |
+| trade_planning_input | 7203.T | side, entry_price, stop_price, target_price, capital, risk_budget_pct, max_allocation_pct, lot_size, fee_rate, slippage_rate |
+
+列名は分析部門が読む共通キーです。提供元独自の列名をそのまま入れる場合は、登録前に共通キーへ変換し、元の定義・単位・出典を warnings や別のメタデータに残してください。変換できない値を似た名前の列へ無理に割り当てないでください。
+
+複数銘柄をまとめる場合は、各レコードに symbol を含め、subjectは共通ユニバース名に統一します。セクター分析は sector_membership / market / fundamental / flows / earnings を同じ subject（例: JP_SECTORS）にまとめます。銘柄発見分析は market / flows / derivatives / news を同じ subject（例: JP_UNIVERSE）にまとめます。
+
+## 4. 更新手順
+
+1. 元データの出典、利用条件、観測日、取得日時、単位、通貨、対象範囲を確認します。
+2. 取込前に列名と値の意味を共通キーへ対応付けます。日付・時刻のタイムゾーンと、金額の通貨・倍率（円/百万円/億円等）を統一します。
+3. 欠損や対象範囲の不足がある場合は status=partial または quality=low とし、warningsに具体的な理由を書きます。
+4. 新しいスナップショットを登録します。過去のスナップショットは履歴として残します。
+5. GET /api/v1/datasets/status で鮮度・品質・状態を確認します。
+6. GET /api/v1/departments/readiness?subject=対象 で必要データの不足を確認します。
+7. POST /api/v1/departments/analyze-all で11部門を独立実行します。部分レポートや失敗部門を確認します。
+8. レポートを選択して research_pack を作成し、Markdownを外部AIへ渡します。
+
+## 5. 最新データの扱い
+
+部門分析は対象 subject の利用可能な最新スナップショットを優先し、対象固有データがなければ subject が未指定の共通データを参照します。status が unavailable / failed のスナップショットは分析入力から除外されます。過去の利用可能スナップショットが残っていれば、それが分析入力に選ばれることがあります。したがって、最新の取得失敗がある場合は、鮮度画面と分析レポートの入力データIDを両方確認してください。
+
+同じ dataset_type / subject で再登録すると履歴が増えます。重複したデータを何度も登録すると履歴が膨らむため、取得・登録の前に対象期間と既存スナップショットを確認してください。データの削除・自動圧縮は現行運用では行いません。
+
+## 6. 取得頻度の初期目安
+
+| データ | 初期鮮度目安 | 実際の更新基準 |
+|---|---:|---|
+| 日足市場データ | 3日 | 取引日終了後 |
+| 先物・オプション・流動性 | 1日 | 取引日・公表タイミング |
+| 資金フロー・建玉・信用 | 10日 | 公表周期に合わせる |
+| マクロ | 14日 | 指標公表後 |
+| 財務・決算・ガイダンス | 120日 | 決算・開示後 |
+| コーポレートアクション | 365日 | 発表・権利日変更後 |
+
+この日数は鮮度表示の初期ルールであり、休場日・公表周期・提供元の遅延を考慮した品質保証ではありません。提供元ごとの実際の公表タイミングに合わせて見直してください。
+
+## 7. 現在の自動取得範囲
+
+自動取得はYahoo Finance/yfinanceの日足市場データのみです。複数銘柄は最大50銘柄単位で取得し、銘柄ごとに成功・失敗を分けます。マクロ、財務、決算、資金フロー、先物、オプション、ポジショニング、ニュース等は自動取得されません。公式・契約データの導入、または出典を明記した手動取込が必要です。
+
+Yahoo Financeは非公式の公開データ経路です。取得できたことを、完全性・正確性・遅延の不存在の保証として扱わないでください。データの利用条件と再配布権限は利用者側で確認してください。
