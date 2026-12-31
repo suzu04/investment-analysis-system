@@ -1,0 +1,96 @@
+from investment_system.common.schemas import (
+    AnalysisRequest, DatasetSnapshot, DataQuality, DataStatus, Signal,
+)
+from investment_system.departments.runner import (
+    run_department_analysis, supported_analysis_departments,
+)
+from investment_system.departments.trade_planning import TradePlanningAnalysis
+
+
+def _snapshot(dataset, records):
+    return DatasetSnapshot(
+        dataset=dataset,
+        symbol="7203.T",
+        records=records,
+        source="manual",
+        quality=DataQuality.high,
+        status=DataStatus.available,
+    )
+
+
+def _scenario(**overrides):
+    row = {
+        "symbol": "7203.T",
+        "side": "long",
+        "entry_price": 100,
+        "stop_price": 95,
+        "target_price": 115,
+        "capital": 1_000_000,
+        "risk_budget_pct": 0.01,
+        "max_allocation_pct": 0.20,
+        "lot_size": 100,
+        "fee_rate": 0.001,
+        "slippage_rate": 0.0005,
+    }
+    row.update(overrides)
+    return row
+
+
+def test_trade_planning_calculates_cost_aware_quantity_and_pnl():
+    request = AnalysisRequest(
+        symbol="7203.T",
+        datasets={
+            "trade_planning_input": _snapshot("trade_planning_input", [_scenario()]),
+            "market": _snapshot("market", [{"date": "2026-12-30", "close": 101}]),
+        },
+    )
+    result = TradePlanningAnalysis().analyze(request)
+
+    assert result.signal == Signal.neutral
+    assert result.metrics["quantity"] == 1800
+    assert result.metrics["notional"] == 180000
+    assert result.metrics["estimated_stop_loss"] < result.metrics["risk_budget_amount"]
+    assert result.metrics["estimated_target_profit"] > 0
+    assert result.metrics["latest_market_close"] == 101
+
+
+def test_trade_planning_short_side_and_runner_registration():
+    assert "trade_planning" in supported_analysis_departments()
+    row = _scenario(
+        side="short",
+        entry_price=100,
+        stop_price=105,
+        target_price=90,
+    )
+    request = AnalysisRequest(
+        symbol="7203.T",
+        datasets={"trade_planning_input": _snapshot("trade_planning_input", [row])},
+    )
+    result, _ = run_department_analysis("trade_planning", "7203.T", [
+        request.datasets["trade_planning_input"]
+    ])
+    assert result.metrics["side"] == "short"
+    assert result.metrics["quantity"] > 0
+
+
+def test_trade_planning_rejects_invalid_price_order():
+    request = AnalysisRequest(
+        symbol="7203.T",
+        datasets={
+            "trade_planning_input": _snapshot(
+                "trade_planning_input",
+                [_scenario(stop_price=105)],
+            )
+        },
+    )
+    result = TradePlanningAnalysis().analyze(request)
+    assert result.signal == Signal.unavailable
+    assert any("longでは" in message for message in result.risks)
+
+
+def test_trade_planning_missing_input_does_not_invent_values():
+    result = TradePlanningAnalysis().analyze(
+        AnalysisRequest(symbol="7203.T", datasets={})
+    )
+    assert result.signal == Signal.unavailable
+    assert result.metrics == {}
