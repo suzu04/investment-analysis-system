@@ -34,11 +34,13 @@ Recommended:
 - raw_payload_reference
 - schema_version and content_hash
 
-Data status:
-- available: expected coverage is present.
-- partial: some expected fields/periods are missing.
-- stale: data exists but is older than the configured freshness threshold.
+Data status stored on a snapshot:
+- available: usable data is present.
+- partial: some expected fields/periods are missing or input quality is degraded.
 - unavailable: no usable data.
+- failed: acquisition or preparation failed.
+
+`stale` is a separate freshness assessment returned by `GET /api/v1/datasets/status`; it is not a persisted snapshot status.
 
 Quality describes reliability/completeness, not bullishness or usefulness.
 
@@ -286,12 +288,21 @@ A department being registered does not mean its full institutional-grade data co
 - `POST /api/v1/departments/{department_id}/analyze` runs exactly one specialist analyzer and stores its result as a `department_reports` record.
 - Request body: `subject` is required; `dataset_ids` is optional. When omitted, the service selects the latest snapshots matching the department's declared dataset requirements, preferring a subject-specific snapshot over a global snapshot.
 - When `dataset_ids` is supplied, only those existing snapshots for the requested subject or global scope are used.
-- Implemented analyzers currently available through this endpoint: `market`, `flows`, `technical`, `quant`, and `company` (mapped to the existing fundamental analyzer).
-- Other departments return HTTP 501 with the currently supported analyzer list. Their workspace definitions, dataset requirements, data storage, and report storage remain available; no placeholder analysis is generated.
+- Implemented independent analyzers currently available through this endpoint: `market`, `market_structure`, `flows`, `sector`, `discovery`, `company` (mapped to the fundamental analyzer), `technical`, `quant`, `risk`, `portfolio`, and `trade_planning` (11 departments).
+- `overall` and `research_pack` are separate management workflows, not independent market analyzers. Other registered departments must not be presented as runnable analyzers unless `analysis_endpoint_available` is true.
 - The stored report records the exact input dataset IDs, an input manifest (provider, subject, as-of/fetched timestamps, quality and status), missing required dataset types, input warnings, methodology, and limitations. Missing required inputs or degraded input quality/status produces a partial report.
-- This endpoint does not call the integrated decision engine and does not produce an automatic cross-department investment verdict.
+- The flow dataset names `flow` and `flows` are treated as aliases by department readiness, workspace lookup, execution, and freshness filtering. They both feed the same canonical flow analyzer input.
+- This endpoint runs one department at a time. It does not call the integrated decision engine and does not produce an automatic cross-department investment verdict.
 
-- `GET /api/v1/departments` now exposes `analysis_endpoint_available` and `analysis_execution` per department, so the UI can distinguish a runnable specialist analyzer from a workspace that currently provides data requirements and report storage only.
+- `GET /api/v1/departments` exposes `analysis_endpoint_available`, `workflow_endpoint_available`, and `analysis_execution` per department, distinguishing independent analyzers, management workflows, and report-only workspaces.
+
+## Management workflows
+
+- `POST /api/v1/system/overview-report` creates and saves an `overall` system-status report. It aggregates dataset inventory, historical and latest quality/status counts, freshness, provider coverage, registered sources, department requirements, report inventory, and latest-snapshot warnings.
+- The report's overall status is `partial` when current freshness/quality/status issues, latest warnings, or missing department inputs exist. The body includes `status_reasons` so the status is explainable. Historical counts are retained separately from latest-snapshot status to avoid old warnings being treated as current.
+- `GET /api/v1/departments/readiness` compares department requirements with snapshots. Departments with no fixed dataset requirements expose `coverage: null` and a workflow readiness state; they are not incorrectly displayed as having 100% data coverage.
+- `POST /api/v1/research-packages/analyze-and-save` saves a user-selected report/data package as a `research_pack` report. It preserves disagreements, mixed subjects, duplicates, missing references, data quality, warnings, and limitations; it does not vote or resolve conflicts.
+- Both workflows preserve lineage and do not create investment recommendations, final investment decisions, or orders.
 
 
 ## Markdown research package export
