@@ -77,8 +77,8 @@ APIはトップレベル項目と quality/status を検証しますが、payload
 | market | 7203.T | date, open, high, low, close, adjusted_close, volume |
 | fundamental | 7203.T | revenue_growth, earnings_growth, roe, pe, pb, debt_to_equity |
 | earnings | 7203.T | fiscal_period, actual, consensus, surprise_pct, guidance |
-| macro | JP_MACRO | date, gdp_growth, inflation, policy_rate_change, unemployment_change, fx_change_pct |
-| flows | 7203.T / JP_MARKET | date, net_flow, flow_pct, institutional_net, etf_flow, positioning_change |
+| macro | 7203.T（銘柄別）/ null（共通） | date, gdp_growth, inflation, policy_rate_change, unemployment_change, fx_change_pct |
+| flows | 7203.T（銘柄別）/ null（共通） | date, net_flow, flow_pct, institutional_net, etf_flow, positioning_change |
 | futures | JP_INDEX_FUTURES | contract, expiry, close または price, open_interest, volume |
 | options_surface | NK225_OPTIONS | expiry, call_put, strike, delta, iv, open_interest, volume |
 | positioning | JP_POSITIONING | date, participant, net_position または long / short |
@@ -89,6 +89,8 @@ APIはトップレベル項目と quality/status を検証しますが、payload
 | trade_planning_input | 7203.T | side, entry_price, stop_price, target_price, capital, risk_budget_pct, max_allocation_pct, lot_size, fee_rate, slippage_rate |
 
 列名は分析部門が読む共通キーです。提供元独自の列名をそのまま入れる場合は、登録前に共通キーへ変換し、元の定義・単位・出典を warnings や別のメタデータに残してください。変換できない値を似た名前の列へ無理に割り当てないでください。
+
+通常の部門分析では、対象銘柄と同じ subject のデータ、または subject=null の共通データが自動選択されます。JP_MACRO のような地域名だけの subject は、7203.T の分析時に自動で選択されません。地域別マクロや市場全体フローを銘柄分析に使う場合は、対象銘柄ごとに登録するか、共通適用してよいデータだけを subject=null で登録してください。国・地域の対応をシステムが推測することはありません。
 
 複数銘柄をまとめる場合は、各レコードに symbol を含め、subjectは共通ユニバース名に統一します。セクター分析は sector_membership / market / fundamental / flows / earnings を同じ subject（例: JP_SECTORS）にまとめます。銘柄発見分析は market / flows / derivatives / news を同じ subject（例: JP_UNIVERSE）にまとめます。
 
