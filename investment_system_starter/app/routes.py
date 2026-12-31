@@ -1798,10 +1798,17 @@ def export_research_package_markdown(
             f"{item['threshold_days']} days"
             if item.get("threshold_days") is not None else "no configured threshold"
         )
+        basis = (
+            "observation date"
+            if item.get("reference_field") == "data_as_of"
+            else "import time only (observation date unverified)"
+            if item.get("reference_field") == "fetched_at_only"
+            else "timestamp unavailable"
+        )
         lines.append(
             f"- {item.get('dataset_type')} / {item.get('subject') or 'Global'} "
             f"(dataset {item.get('dataset_id')}): {item['state']} "
-            f"({age}; threshold {threshold})"
+            f"({basis}; {age}; threshold {threshold})"
         )
     if not review.get("dataset_freshness"):
         lines.append("- データセットは含まれていません。")
