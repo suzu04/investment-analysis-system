@@ -224,11 +224,17 @@ def get_departments_readiness(
             if subject:
                 item = query.filter(
                     DatasetSnapshotRecord.subject == subject
-                ).order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
+                ).order_by(
+                    DatasetSnapshotRecord.data_as_of.desc().nullslast(),
+                    DatasetSnapshotRecord.fetched_at.desc(),
+                ).first()
                 if item is None:
                     item = query.filter(
                         DatasetSnapshotRecord.subject.is_(None)
-                    ).order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
+                    ).order_by(
+                    DatasetSnapshotRecord.data_as_of.desc().nullslast(),
+                    DatasetSnapshotRecord.fetched_at.desc(),
+                ).first()
             else:
                 item = query.order_by(
                     DatasetSnapshotRecord.fetched_at.desc()
@@ -319,14 +325,23 @@ def get_department_workspace_data(
         if subject:
             item = query.filter(
                 DatasetSnapshotRecord.subject == subject
-            ).order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
+            ).order_by(
+                    DatasetSnapshotRecord.data_as_of.desc().nullslast(),
+                    DatasetSnapshotRecord.fetched_at.desc(),
+                ).first()
             # 分析ランナーと同じく、銘柄固有データがなければ共通データを利用する。
             if item is None:
                 item = query.filter(
                     DatasetSnapshotRecord.subject.is_(None)
-                ).order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
+                ).order_by(
+                    DatasetSnapshotRecord.data_as_of.desc().nullslast(),
+                    DatasetSnapshotRecord.fetched_at.desc(),
+                ).first()
         else:
-            item = query.order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
+            item = query.order_by(
+                    DatasetSnapshotRecord.data_as_of.desc().nullslast(),
+                    DatasetSnapshotRecord.fetched_at.desc(),
+                ).first()
         if item is None:
             missing.append(dataset_type)
         else:
@@ -1181,13 +1196,19 @@ def analyze_department_from_shared_data(
                 DatasetSnapshotRecord.dataset_type.in_(_dataset_type_variants(dataset_type)),
                 DatasetSnapshotRecord.subject == request.subject,
                 DatasetSnapshotRecord.status.in_(usable_statuses),
-            ).order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
+            ).order_by(
+                    DatasetSnapshotRecord.data_as_of.desc().nullslast(),
+                    DatasetSnapshotRecord.fetched_at.desc(),
+                ).first()
             if item is None:
                 item = db.query(DatasetSnapshotRecord).filter(
                     DatasetSnapshotRecord.dataset_type.in_(_dataset_type_variants(dataset_type)),
                     DatasetSnapshotRecord.subject.is_(None),
                     DatasetSnapshotRecord.status.in_(usable_statuses),
-                ).order_by(DatasetSnapshotRecord.fetched_at.desc()).first()
+                ).order_by(
+                    DatasetSnapshotRecord.data_as_of.desc().nullslast(),
+                    DatasetSnapshotRecord.fetched_at.desc(),
+                ).first()
             if item is not None:
                 selected.append(item)
 
