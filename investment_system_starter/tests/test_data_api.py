@@ -681,3 +681,84 @@ def test_explicit_analysis_dataset_selection_reports_exclusion_reasons(client):
     assert excluded[failed.json()["dataset_id"]] == ["unusable_status"]
     assert body["excluded_unusable_dataset_ids"] == [failed.json()["dataset_id"]]
 
+def test_analysis_reports_malformed_record_drops_as_partial_input(client):
+    subject = "MALFORMED-RECORD-TEST"
+    saved = client.post("/api/v1/datasets", json={
+        "dataset_type": "market",
+        "subject": subject,
+        "provider": "ci-normalization",
+        "data_as_of": "2026-12-31T00:00:00Z",
+        "quality": "high",
+        "status": "available",
+        "coverage": {"records": 3},
+        "payload": {"records": [
+            {"date": "2026-12-29", "open": 99, "high": 101, "low": 98, "close": 100, "volume": 1000},
+            "malformed-row",
+            {"date": "2026-12-31", "open": 100, "high": 103, "low": 99, "close": 102, "volume": 1200},
+        ]},
+        "warnings": [],
+    })
+    assert saved.status_code == 200, saved.text
+    dataset_id = saved.json()["dataset_id"]
+
+    response = client.post("/api/v1/departments/market/analyze", json={
+        "subject": subject,
+        "dataset_ids": [dataset_id],
+    })
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "partial"
+    assert body["used_dataset_ids"] == [dataset_id]
+    assert body["report"]["input_dataset_ids"] == [dataset_id]
+    manifest = body["report"]["body"]["input_dataset_manifest"][0]
+    assert len(manifest["normalization_warnings"]) == 1
+    assert "1件除外" in manifest["normalization_warnings"][0]
+    assert body["report"]["body"]["analysis"]["data_status"] == "partial"
+
+
+def test_analysis_lineage_contains_only_newest_snapshot_actually_used(client):
+    subject = "NEWEST-SNAPSHOT-USED-TEST"
+    common = {
+        "dataset_type": "market",
+        "subject": subject,
+        "provider": "ci-snapshot-order",
+        "quality": "high",
+        "status": "available",
+        "coverage": {"records": 2},
+        "warnings": [],
+    }
+    old = client.post("/api/v1/datasets", json={
+        **common,
+        "data_as_of": "2026-12-20T00:00:00Z",
+        "payload": {"records": [
+            {"date": "2026-12-19", "open": 99, "high": 101, "low": 98, "close": 100, "volume": 1000},
+            {"date": "2026-12-20", "open": 100, "high": 102, "low": 99, "close": 101, "volume": 1100},
+        ]},
+    })
+    newest = client.post("/api/v1/datasets", json={
+        **common,
+        "data_as_of": "2026-12-31T00:00:00Z",
+        "payload": {"records": [
+            {"date": "2026-12-30", "open": 100, "high": 103, "low": 99, "close": 102, "volume": 1200},
+            {"date": "2026-12-31", "open": 102, "high": 104, "low": 101, "close": 103, "volume": 1300},
+        ]},
+    })
+    assert old.status_code == newest.status_code == 200
+    old_id = old.json()["dataset_id"]
+    newest_id = newest.json()["dataset_id"]
+
+    response = client.post("/api/v1/departments/market/analyze", json={
+        "subject": subject,
+        "dataset_ids": [old_id, newest_id],
+    })
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["used_dataset_ids"] == [newest_id]
+    assert body["report"]["input_dataset_ids"] == [newest_id]
+    assert body["report"]["body"]["input_dataset_manifest"][0]["dataset_id"] == newest_id
+    excluded = next(
+        item for item in body["excluded_dataset_details"]
+        if item["dataset_id"] == old_id
+    )
+    assert excluded["reasons"] == ["superseded_by_newer_snapshot_or_alias"]
+
