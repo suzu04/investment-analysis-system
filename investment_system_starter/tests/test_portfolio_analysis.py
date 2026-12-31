@@ -1,0 +1,66 @@
+from investment_system.common.schemas import AnalysisRequest, DatasetSnapshot, DataQuality, DataStatus, Signal
+from investment_system.departments.portfolio_analysis import PortfolioAnalysis
+from investment_system.departments.runner import supported_analysis_departments, run_department_analysis
+
+
+def _snapshot(records):
+    return DatasetSnapshot(
+        dataset="portfolio_input",
+        symbol="sample",
+        records=records,
+        source="manual",
+        quality=DataQuality.high,
+        status=DataStatus.available,
+    )
+
+
+def test_portfolio_analysis_calculates_weights_and_concentration():
+    request = AnalysisRequest(
+        symbol="sample",
+        datasets={
+            "portfolio_input": _snapshot([
+                {"symbol": "7203.T", "market_value": 600000, "asset_class": "equity", "sector": "auto", "region": "JP", "currency": "JPY"},
+                {"symbol": "AAPL", "quantity": 10, "price": 40000, "asset_class": "equity", "sector": "tech", "region": "US", "currency": "USD"},
+            ])
+        },
+    )
+    result = PortfolioAnalysis().analyze(request)
+
+    assert result.signal == Signal.neutral
+    assert result.metrics["holding_count"] == 2
+    assert result.metrics["total_market_value"] == 1000000
+    assert result.metrics["holdings"][0]["symbol"] == "7203.T"
+    assert result.metrics["holdings"][0]["weight"] == 0.6
+    assert result.metrics["hhi"] == 0.52
+    assert "asset_class" in result.metrics["exposures"]
+
+
+def test_portfolio_runner_is_registered_and_supports_explicit_weights():
+    assert "portfolio" in supported_analysis_departments()
+    request = AnalysisRequest(
+        symbol="sample",
+        datasets={
+            "portfolio_input": _snapshot([
+                {"symbol": "AAA", "weight": 0.25},
+                {"symbol": "BBB", "weight": 0.75},
+            ])
+        },
+    )
+    result = PortfolioAnalysis().analyze(request)
+    assert result.metrics["total_market_value"] is None
+    assert result.metrics["top_holding_weight"] == 0.75
+
+
+def test_portfolio_without_usable_valuation_returns_unavailable():
+    request = AnalysisRequest(
+        symbol="sample",
+        datasets={
+            "portfolio_input": _snapshot([
+                {"symbol": "AAA", "quantity": 10},
+                {"symbol": "BBB", "market_value": 100},
+            ])
+        },
+    )
+    result = PortfolioAnalysis().analyze(request)
+    assert result.signal == Signal.unavailable
+    assert result.metrics["missing_valuation_symbols"] == ["AAA"]
