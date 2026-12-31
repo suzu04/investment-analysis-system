@@ -237,7 +237,8 @@ def get_departments_readiness(
                 ).first()
             else:
                 item = query.order_by(
-                    DatasetSnapshotRecord.fetched_at.desc()
+                    DatasetSnapshotRecord.data_as_of.desc().nullslast(),
+                    DatasetSnapshotRecord.fetched_at.desc(),
                 ).first()
             if item is None:
                 provider_info = coverage_items.get(dataset_type, {})
