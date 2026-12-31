@@ -600,6 +600,81 @@ def list_dataset_snapshots(
     return {"count": len(items), "results": [serialize_snapshot(item) for item in items]}
 
 
+@router.get("/datasets/status")
+def get_dataset_freshness_status(
+    dataset_type: str | None = None,
+    subject: str | None = None,
+    db: Session = Depends(get_db),
+):
+    """データセットごとの最新取得状況・鮮度・欠損を一覧化する。"""
+    from datetime import timezone, timedelta
+
+    # 市場データは短期更新、ファンダメンタルは決算周期を考慮した目安。
+    freshness_days = {
+        "market": 3,
+        "macro": 14,
+        "flow": 10,
+        "fundamental": 120,
+    }
+    query = db.query(DatasetSnapshotRecord)
+    if dataset_type:
+        normalized_type = "flow" if dataset_type == "flows" else dataset_type
+        query = query.filter(DatasetSnapshotRecord.dataset_type == normalized_type)
+    if subject:
+        query = query.filter(DatasetSnapshotRecord.subject == subject)
+
+    items = query.order_by(DatasetSnapshotRecord.fetched_at.desc()).limit(2000).all()
+    latest = {}
+    for item in items:
+        key = (item.dataset_type, item.subject or "")
+        if key not in latest:
+            latest[key] = item
+
+    now = datetime.now(timezone.utc)
+    results = []
+    for item in latest.values():
+        threshold = freshness_days.get(item.dataset_type)
+        timestamp = item.data_as_of or item.fetched_at
+        if timestamp is not None and timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=timezone.utc)
+        age_days = max(0, (now - timestamp).total_seconds() / 86400) if timestamp else None
+        if item.status in ("unavailable", "failed"):
+            freshness = "unavailable"
+        elif age_days is None or threshold is None:
+            freshness = "unknown"
+        elif age_days > threshold:
+            freshness = "stale"
+        else:
+            freshness = "fresh"
+        results.append({
+            "dataset_id": item.id,
+            "dataset_type": item.dataset_type,
+            "subject": item.subject,
+            "provider": item.provider,
+            "data_as_of": item.data_as_of,
+            "fetched_at": item.fetched_at,
+            "age_days": round(age_days, 2) if age_days is not None else None,
+            "freshness_threshold_days": threshold,
+            "freshness": freshness,
+            "quality": item.quality,
+            "status": item.status,
+            "record_count": (item.coverage or {}).get("records"),
+            "warnings": item.warnings or [],
+        })
+    results.sort(key=lambda row: (row["dataset_type"], row["subject"] or ""))
+    counts = {
+        state: sum(row["freshness"] == state for row in results)
+        for state in ("fresh", "stale", "unknown", "unavailable")
+    }
+    return {
+        "count": len(results),
+        "counts": counts,
+        "freshness_rules_days": freshness_days,
+        "results": results,
+        "notice": "鮮度の判定日数は初期目安です。データ種別・提供元に応じて調整してください。",
+    }
+
+
 @router.get("/datasets/{dataset_id}")
 def get_dataset_snapshot(dataset_id: str, db: Session = Depends(get_db)):
     item = db.get(DatasetSnapshotRecord, dataset_id)
