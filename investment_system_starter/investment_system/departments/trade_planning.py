@@ -13,6 +13,9 @@ from investment_system.departments.base import AnalysisDepartment
 
 
 def _num(value: Any) -> float | None:
+    # boolはPython上intの派生型なので、数値として誤受理しない。
+    if isinstance(value, bool):
+        return None
     try:
         result = float(value)
     except (TypeError, ValueError):
