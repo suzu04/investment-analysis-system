@@ -315,7 +315,10 @@ class MarketStructureAnalysis(AnalysisDepartment):
                 change = latest["change_net"]
                 if change is None and prior is not None:
                     change = latest["net_position"] - prior["net_position"]
-                label = " | ".join((participant, instrument, source, currency, unit))
+                label_parts = [participant, instrument, source]
+                if currency != "UNSPECIFIED" or unit != "unspecified":
+                    label_parts.extend((currency, unit))
+                label = " | ".join(label_parts)
                 summary[label] = {
                     "participant": participant, "instrument": instrument, "source": source,
                     "currency": currency, "unit": unit,
