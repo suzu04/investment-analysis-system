@@ -184,7 +184,27 @@ def review_research_package(package: dict) -> dict:
         if report.get("status") != "available":
             unverified.append({"type": "report_status", "report_id": report.get("report_id"),
                                "status": report.get("status") or "unknown"})
-        for upstream_id in report.get("upstream_report_ids") or []:
+        upstream_ids = report.get("upstream_report_ids") or []
+        duplicate_upstream_ids = sorted(
+            item_id for item_id, count in Counter(upstream_ids).items() if count > 1
+        )
+        if duplicate_upstream_ids:
+            unverified.append({
+                "type": "duplicate_upstream_report_reference",
+                "report_id": report.get("report_id"),
+                "report_ids": duplicate_upstream_ids,
+            })
+        input_dataset_ids = report.get("input_dataset_ids") or []
+        duplicate_dataset_ids = sorted(
+            item_id for item_id, count in Counter(input_dataset_ids).items() if count > 1
+        )
+        if duplicate_dataset_ids:
+            unverified.append({
+                "type": "duplicate_input_dataset_reference",
+                "report_id": report.get("report_id"),
+                "dataset_ids": duplicate_dataset_ids,
+            })
+        for upstream_id in upstream_ids:
             upstream = reports_by_id.get(upstream_id)
             if not upstream:
                 continue
