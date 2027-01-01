@@ -97,11 +97,11 @@ class SectorAnalysis(AnalysisDepartment):
             volumes = frame["volume"].tolist() if "volume" in frame else [None] * len(frame)
             momentum = closes[-1] / closes[-21] - 1 if len(closes) >= 21 and closes[-21] else None
             daily = closes[-1] / closes[-2] - 1 if len(closes) >= 2 and closes[-2] else None
-            valid_volumes = [x for x in volumes if x is not None and _number(x) is not None]
             vol_ratio = None
-            if len(valid_volumes) >= 20:
-                avg20 = sum(valid_volumes[-20:]) / 20
-                avg5 = sum(valid_volumes[-5:]) / 5
+            volume_window = volumes[-20:]
+            if len(volume_window) == 20 and all(x is not None and _number(x) is not None and x >= 0 for x in volume_window):
+                avg20 = sum(volume_window) / 20
+                avg5 = sum(volume_window[-5:]) / 5
                 vol_ratio = avg5 / avg20 if avg20 else None
             last_date = str(frame.iloc[-1].get("date", "")) if "date" in frame else ""
             price_stats[symbol] = {
