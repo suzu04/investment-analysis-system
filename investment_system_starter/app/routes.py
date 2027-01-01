@@ -406,12 +406,21 @@ def get_department_workspace_data(
                 ).first()
             # 分析ランナーと同じく、銘柄固有データがなければ共通データを利用する。
             if item is None:
-                item = query.filter(
+                global_query = query.filter(
                     DatasetSnapshotRecord.subject.is_(None)
                 ).order_by(
                     DatasetSnapshotRecord.data_as_of.desc().nullslast(),
                     DatasetSnapshotRecord.fetched_at.desc(),
-                ).first()
+                )
+                if (_canonical_dataset_type(dataset_type) == "market"
+                        and department_id in {"market", "technical", "quant", "risk", "trade_planning"}):
+                    item = next(
+                        (candidate for candidate in global_query.all()
+                         if _global_market_snapshot_matches_subject(candidate, subject)),
+                        None,
+                    )
+                else:
+                    item = global_query.first()
         else:
             item = query.order_by(
                     DatasetSnapshotRecord.data_as_of.desc().nullslast(),
