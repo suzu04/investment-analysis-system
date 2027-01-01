@@ -156,7 +156,7 @@ class FundamentalAnalysis(AnalysisDepartment):
         group_components = {
             "growth": [], "profitability": [], "valuation": [], "leverage": [],
         }
-        evidence, metrics = [], {}
+        evidence, metrics = [], input_data_reliability(snapshot)
         metrics["symbol_filter_applied"] = bool(tagged_records)
         metrics["excluded_other_or_untagged_record_count"] = symbol_scope_exclusions
         accounting_scope = (
@@ -232,7 +232,7 @@ class FundamentalAnalysis(AnalysisDepartment):
                     "必要項目: revenue_growth, earnings_growth, roe, pe, pb, debt_to_equity",
                     *([f"単位不適合で除外した項目: {', '.join(sorted(invalid_units))}"] if invalid_units else []),
                 ],
-                metrics={**unavailable_metrics,
+                metrics={**unavailable_metrics, **input_data_reliability(snapshot),
                          "symbol_filter_applied": bool(tagged_records),
                          "excluded_other_or_untagged_record_count": symbol_scope_exclusions},
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
