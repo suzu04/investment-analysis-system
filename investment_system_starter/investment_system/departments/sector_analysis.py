@@ -6,8 +6,9 @@ from statistics import median
 from typing import Any
 import math
 
-from investment_system.common.schemas import AnalysisRequest, AnalysisResult, Signal
+from investment_system.common.schemas import AnalysisRequest, AnalysisResult, DataStatus, Signal
 from investment_system.departments.base import AnalysisDepartment
+from investment_system.departments.market_series import normalize_market_frame
 
 
 def _number(value: Any) -> float | None:
@@ -81,22 +82,32 @@ class SectorAnalysis(AnalysisDepartment):
                     })
 
         price_stats = {}
+        market_diagnostics = {
+            "raw_records": 0, "invalid_close_rows": 0,
+            "invalid_date_rows": 0, "duplicate_date_rows": 0,
+            "observations": 0,
+        }
         for symbol, rows in market_by_symbol.items():
-            rows.sort(key=lambda x: x["date"])
-            closes = [x["close"] for x in rows]
-            volumes = [x["volume"] for x in rows]
+            frame, diagnostics = normalize_market_frame(rows)
+            for key in market_diagnostics:
+                market_diagnostics[key] += diagnostics[key]
+            if frame.empty:
+                continue
+            closes = frame["close"].tolist()
+            volumes = frame["volume"].tolist() if "volume" in frame else [None] * len(frame)
             momentum = closes[-1] / closes[-21] - 1 if len(closes) >= 21 and closes[-21] else None
             daily = closes[-1] / closes[-2] - 1 if len(closes) >= 2 and closes[-2] else None
+            valid_volumes = [x for x in volumes if x is not None and _number(x) is not None]
             vol_ratio = None
-            valid_volumes = [x for x in volumes if x is not None]
             if len(valid_volumes) >= 20:
                 avg20 = sum(valid_volumes[-20:]) / 20
                 avg5 = sum(valid_volumes[-5:]) / 5
                 vol_ratio = avg5 / avg20 if avg20 else None
+            last_date = str(frame.iloc[-1].get("date", "")) if "date" in frame else ""
             price_stats[symbol] = {
                 "momentum_20": momentum, "daily_return": daily,
                 "volume_ratio_5d_20d": vol_ratio, "observations": len(closes),
-                "data_as_of": rows[-1]["date"] or None,
+                "data_as_of": last_date or None,
             }
 
         fundamental = datasets.get("fundamental")
@@ -181,6 +192,8 @@ class SectorAnalysis(AnalysisDepartment):
             risks.append("未取得または未登録の比較データ: " + ", ".join(missing_types))
         if not price_stats:
             risks.append("価格履歴がないため相対強度を算出できません。")
+        if market_diagnostics["invalid_close_rows"] + market_diagnostics["invalid_date_rows"] + market_diagnostics["duplicate_date_rows"]:
+            risks.append("市場データの不正終値・不正日付・重複日を除外して集計しました。")
         limitations = [
             "セクター集計は登録された構成銘柄に依存し、未登録銘柄や指数構成変更を自動補正しません。",
             "価格モメンタムは構成銘柄の単純中央値であり、時価総額加重セクター指数ではありません。",
@@ -196,6 +209,7 @@ class SectorAnalysis(AnalysisDepartment):
             "sector_count": len(sector_results),
             "constituent_count": len(members),
             "coverage_counts": coverage_counts,
+            "market_series_diagnostics": market_diagnostics,
             "sectors": sector_results,
             "relative_strength_ranking": [
                 {"rank": rank, "sector": sector, "momentum_20_median": value}
@@ -213,7 +227,8 @@ class SectorAnalysis(AnalysisDepartment):
             summary=f"{len(sector_results)}業種・{len(members)}銘柄の相対強度、資金フロー、業績指標を集計しました。",
             evidence=evidence, risks=risks, metrics=metrics,
             data_as_of=as_of, source=", ".join(sources),
-            data_quality=primary.quality, data_status=primary.status,
+            data_quality=primary.quality,
+            data_status=DataStatus.partial if market_diagnostics["invalid_close_rows"] + market_diagnostics["invalid_date_rows"] + market_diagnostics["duplicate_date_rows"] else primary.status,
             limitations=limitations,
             methodology="構成銘柄の20営業日モメンタム・騰落比率・出来高比率の中央値、銘柄別財務/フロー/決算データの業種別集計。売買方向の判定は行わない。",
         )
