@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import date, datetime
 from statistics import median
 from typing import Any
 import math
@@ -19,8 +20,30 @@ def _number(value: Any) -> float | None:
     return result if math.isfinite(result) else None
 
 
+def _canonical_date(value: Any) -> str | None:
+    """ISO日付・日時を暦日に統一し、解釈できない日付は拒否する。"""
+    if value is None or not str(value).strip():
+        return None
+    raw = str(value).strip()
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")).date().isoformat()
+    except ValueError:
+        try:
+            return date.fromisoformat(raw).isoformat()
+        except ValueError:
+            return "INVALID:" + raw
+
+
+def _row_observation_date(row: dict, keys: tuple[str, ...] = ("date", "as_of", "period_end")) -> str | None:
+    for key in keys:
+        value = row.get(key)
+        if value is not None and str(value).strip():
+            return _canonical_date(value)
+    return None
+
+
 def _latest_by_symbol(records: list[dict]) -> tuple[dict[str, dict], set[str]]:
-    """Return latest rows and symbols with conflicting rows at the latest date."""
+    """Return latest rows; reject ambiguous dates and conflicting latest observations."""
     grouped = defaultdict(list)
     for row in records:
         symbol = str(row.get("symbol") or row.get("ticker") or "").strip()
@@ -29,22 +52,26 @@ def _latest_by_symbol(records: list[dict]) -> tuple[dict[str, dict], set[str]]:
     result = {}
     ambiguous = set()
     for symbol, rows in grouped.items():
-        dated = [
-            (str(row.get("date") or row.get("as_of") or row.get("period_end") or "").strip(), row)
-            for row in rows
-        ]
-        latest_date = max((date for date, _ in dated), default="")
-        latest_rows = [row for date, row in dated if date == latest_date]
-        # Exact duplicate imports are harmless; distinct same-date records may
-        # represent different periods, participants, or accounting definitions.
-        unique_rows = {repr(sorted(row.items())) for row in latest_rows}
+        dated = [(_row_observation_date(row), row) for row in rows]
+        dates = [value for value, _ in dated]
+        if any(value is None for value in dates) and any(value is not None for value in dates):
+            ambiguous.add(symbol)
+            continue
+        if any(value is not None and value.startswith("INVALID:") for value in dates):
+            ambiguous.add(symbol)
+            continue
+        latest_date = max((value for value in dates if value is not None), default=None)
+        latest_rows = [row for value, row in dated if value == latest_date] if latest_date else rows
+        unique_rows = {
+            repr(sorted(row.items()))
+            for row in latest_rows
+        }
         if len(unique_rows) > 1:
             ambiguous.add(symbol)
             continue
         if latest_rows:
             result[symbol] = latest_rows[0]
     return result, ambiguous
-
 
 class SectorAnalysis(AnalysisDepartment):
     """セクターの相対状況を観測値から比較。銘柄推奨や売買シグナルは生成しない。"""
@@ -75,11 +102,18 @@ class SectorAnalysis(AnalysisDepartment):
         ambiguous_membership_symbols = set()
         for symbol, rows in membership_by_symbol.items():
             dated_rows = [
-                (str(row.get("effective_date") or row.get("as_of") or row.get("date") or "").strip(), row)
+                (_row_observation_date(row, ("effective_date", "as_of", "date")), row)
                 for row in rows
             ]
-            latest_date = max((date for date, _ in dated_rows), default="")
-            latest_rows = [row for date, row in dated_rows if date == latest_date]
+            dates = [value for value, _ in dated_rows]
+            if any(value is None for value in dates) and any(value is not None for value in dates):
+                ambiguous_membership_symbols.add(symbol)
+                continue
+            if any(value is not None and value.startswith("INVALID:") for value in dates):
+                ambiguous_membership_symbols.add(symbol)
+                continue
+            latest_date = max((value for value in dates if value is not None), default=None)
+            latest_rows = [row for value, row in dated_rows if value == latest_date] if latest_date else rows
             unique_rows = {repr(sorted(row.items())) for row in latest_rows}
             if len(unique_rows) > 1:
                 ambiguous_membership_symbols.add(symbol)
