@@ -256,7 +256,7 @@ def test_macro_department_is_registered_and_executable():
     snapshot = DatasetSnapshot(
         dataset="macro", symbol=None,
         records=[{
-            "gdp_growth": 1.5, "inflation": 2.0,
+            "date": "2026-12-31", "gdp_growth": 1.5, "inflation": 2.0,
             "policy_rate_change": 0.0, "unemployment_change": -0.1,
             "fx_change_pct": 0.5,
         }],
@@ -275,4 +275,6 @@ def test_macro_department_is_registered_and_executable():
     assert result.department == "macro"
     assert result.signal != Signal.unavailable
     assert "gdp_growth" in result.metrics
+    assert result.metrics["observation_date"] == "2026-12-31"
+    assert any("パーセントポイント" in item for item in result.limitations)
     assert request.datasets["macro"].source == "test"
