@@ -1364,7 +1364,6 @@ def analyze_department_from_shared_data(
     else:
         # 通常実行では必須データに加え、分析部門が参照する任意データも自動選択する。
         # 必須グループは候補のうち取得済みの先頭1種類を選ぶ。明示dataset_ids指定時は利用者の選択を優先する。
-        candidate_types = list(required_types)
         selected_by_id = {}
         for dataset_type in required_types:
             item = _select_department_snapshot(
@@ -1380,7 +1379,6 @@ def analyze_department_from_shared_data(
                 if item is not None:
                     selected_by_id[item.id] = item
                     break
-        candidate_types.extend(optional_types)
         seen_optional_types = set()
         for dataset_type in optional_types:
             canonical_type = _canonical_dataset_type(dataset_type)
