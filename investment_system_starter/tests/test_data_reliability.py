@@ -1,6 +1,9 @@
 from datetime import datetime, timezone
 
-from investment_system.common.data_reliability import input_data_reliability
+from investment_system.common.data_reliability import (
+    input_data_reliability,
+    input_data_reliability_for_snapshots,
+)
 from investment_system.common.schemas import DataQuality, DataStatus, DatasetSnapshot
 
 
@@ -49,3 +52,25 @@ def test_missing_diagnostics_do_not_invent_excluded_records():
 
     assert result["input_data_integrity_score"] == 1.0
     assert result["input_data_excluded_record_ratio"] == 0.0
+
+
+
+def test_multi_dataset_reliability_preserves_inputs_and_uses_conservative_minimum():
+    result = input_data_reliability_for_snapshots({
+        "market": _snapshot(),
+        "macro": _snapshot(quality=DataQuality.medium, status=DataStatus.partial),
+    })
+
+    assert result["input_data_reliability"] == 0.6
+    assert result["input_data_reliability_aggregation"] == "minimum"
+    assert result["input_data_reliability_input_count"] == 2
+    assert result["input_data_reliability_by_dataset"]["market"]["input_data_reliability"] == 1.0
+    assert result["input_data_reliability_by_dataset"]["macro"]["input_data_reliability"] == 0.6
+    assert result["input_data_freshness_included"] is False
+
+
+def test_multi_dataset_reliability_empty_inputs_is_unknown_not_zero():
+    result = input_data_reliability_for_snapshots({})
+
+    assert result["input_data_reliability"] is None
+    assert result["input_data_reliability_input_count"] == 0
