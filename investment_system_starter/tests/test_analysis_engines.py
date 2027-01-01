@@ -54,9 +54,12 @@ def test_flow_analysis_preserves_distinct_participant_flows_without_summing_them
     snapshot = DatasetSnapshot(
         dataset="flows", symbol=None,
         records=[
-            {"date": "2026-12-25", "participant": "foreign", "net_flow": 1200},
-            {"date": "2026-12-25", "participant": "individual", "net_flow": -450},
-            {"date": "2026-12-25", "participant": "trust_bank", "net_flow": -300},
+            {"date": "2026-12-25", "participant": "foreign", "net_flow": 1200,
+             "buy_value": 1500, "sell_value": 300},
+            {"date": "2026-12-25", "participant": "individual", "net_flow": -450,
+             "buy_value": 200, "sell_value": 650},
+            {"date": "2026-12-25", "participant": "trust_bank", "net_flow": -300,
+             "buy_value": 400, "sell_value": 700},
         ],
         source="jpx:investor_type", unit="JPY_100M",
         data_as_of=datetime.now(timezone.utc),
@@ -71,6 +74,14 @@ def test_flow_analysis_preserves_distinct_participant_flows_without_summing_them
         "foreign": 1200.0, "individual": -450.0, "trust_bank": -300.0
     }
     assert result.metrics["participant_count"] == 3
+    assert result.metrics["participant_buy_values"] == {
+        "foreign": 1500.0, "individual": 200.0, "trust_bank": 400.0
+    }
+    assert result.metrics["participant_sell_values"] == {
+        "foreign": 300.0, "individual": 650.0, "trust_bank": 700.0
+    }
+    assert result.metrics["gross_buy_value_total"] == 2100.0
+    assert result.metrics["gross_sell_value_total"] == 1650.0
     assert result.metrics["scope"] == "market_wide_or_unspecified"
     assert "市場全体の参考情報" in result.limitations[0]
     assert "net_flow" not in result.metrics
