@@ -77,6 +77,10 @@ def test_analyze_all_executes_all_12_departments_independently():
     assert body["succeeded_count"] == 12
     assert body["failed_count"] == 0
     assert {item["report"]["department_id"] for item in body["results"]} == set(departments)
+    for item in body["results"]:
+        analysis = item["report"]["body"]["analysis"]
+        assert "method_confidence" in analysis["metrics"]
+        assert "input_data_reliability" in analysis["metrics"]
 
 
 def test_overall_department_exposes_management_workflow():
@@ -269,3 +273,14 @@ def test_department_registry_distinguishes_implemented_and_planned_inputs():
     assert not any("market.close" in item for item in departments["portfolio"]["implemented_inputs"])
     assert any("automated_news_feed" in item for item in departments["discovery"]["planned_inputs"])
     assert not any("automated_news_feed" in item for item in departments["discovery"]["implemented_inputs"])
+
+
+
+def test_dashboard_uses_the_current_twelve_analyzer_count():
+    from pathlib import Path
+
+    dashboard = Path(__file__).resolve().parents[1] / "app" / "dashboard.html"
+    html = dashboard.read_text(encoding="utf-8")
+
+    assert "12部門を一括分析" in html
+    assert "11部門" not in html
