@@ -481,6 +481,14 @@ def test_end_to_end_all_departments_to_ai_research_package(client):
     }
     assert set(dataset_ids).issubset({item["dataset_id"] for item in package["datasets"]})
     assert set(dataset_ids).issubset(set(research_report["input_dataset_ids"]))
+    original_reports_by_id = {item["report_id"]: item for item in department_reports}
+    for packaged_report in package["reports"]:
+        original_report = original_reports_by_id[packaged_report["report_id"]]
+        # Report body is the evidence-bearing source of truth; packaging must not
+        # silently drop analysis evidence, input manifests, warnings, or diagnostics.
+        assert packaged_report["body"] == original_report["body"]
+        assert packaged_report["methodology"] == original_report["methodology"]
+        assert packaged_report["limitations"] == original_report["limitations"]
     assert package["missing_dataset_ids"] == []
     assert package["missing_report_ids"] == []
 
