@@ -456,3 +456,42 @@ def test_jpx_flow_service_rejects_invalid_source_sha256(monkeypatch, digest):
             market_segment="TSE_PRIME",
             source_sha256=digest,
         )
+
+
+@pytest.mark.parametrize(
+    "source_unit",
+    ["jpy", "thousand_jpy", "million_jpy", "hundred_million_jpy"],
+)
+def test_jpx_flow_service_preserves_explicit_source_unit(source_unit, monkeypatch):
+    captured = {}
+
+    class FakeDataService:
+        def __init__(self, session):
+            pass
+
+        def save_dataset(self, *, dataset, record):
+            captured.update(dataset=dataset, record=record)
+            return SimpleNamespace(payload=record["payload"])
+
+    monkeypatch.setattr(module, "DataService", FakeDataService)
+    module.JpxFlowDataService(object()).save_normalized(
+        records=[{"participant": "海外投資家", "buy_value": 12, "sell_value": 7}],
+        observation_date="2026-12-18",
+        market_segment="TSE_PRIME",
+        source_unit=source_unit,
+    )
+
+    record = captured["record"]
+    assert record["unit"] == source_unit
+    assert record["payload"]["source_unit"] == source_unit
+    assert record["payload"]["records"][0]["unit"] == source_unit
+
+
+def test_jpx_flow_service_rejects_unknown_source_unit():
+    with pytest.raises(ValueError, match="source_unit"):
+        module.JpxFlowDataService.normalize_records(
+            records=[{"participant": "海外投資家", "net_flow": 10}],
+            observation_date="2026-12-18",
+            market_segment="TSE_PRIME",
+            source_unit="unknown",
+        )
