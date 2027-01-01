@@ -1,6 +1,7 @@
 """Run one specialist department independently from shared dataset snapshots."""
 from investment_system.common.schemas import AnalysisRequest, DataStatus, DatasetSnapshot
 from investment_system.departments.market import MarketAnalysis
+from investment_system.departments.macro import MacroAnalysis
 from investment_system.departments.flows import FlowAnalysis
 from investment_system.departments.technical import TechnicalAnalysis
 from investment_system.departments.fundamental import FundamentalAnalysis
@@ -15,6 +16,7 @@ from investment_system.departments.discovery import DiscoveryAnalysis
 
 DEPARTMENT_ANALYZERS = {
     "market": MarketAnalysis,
+    "macro": MacroAnalysis,
     "flows": FlowAnalysis,
     "technical": TechnicalAnalysis,
     "company": FundamentalAnalysis,
