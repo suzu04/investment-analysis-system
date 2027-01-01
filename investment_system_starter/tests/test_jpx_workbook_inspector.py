@@ -39,3 +39,19 @@ def test_inspector_rejects_non_xlsx_bytes():
 def test_inspector_rejects_invalid_limits():
     with pytest.raises(ValueError, match="1以上"):
         inspect_jpx_workbook(_xlsx_bytes(), max_rows=0)
+
+
+def test_inspector_rejects_zip_that_is_not_an_xlsx_workbook():
+    from zipfile import ZipFile
+
+    archive_bytes = BytesIO()
+    with ZipFile(archive_bytes, "w") as archive:
+        archive.writestr("not-a-workbook.txt", "not an xlsx workbook")
+
+    with pytest.raises(ValueError, match="構造が不正"):
+        inspect_jpx_workbook(archive_bytes.getvalue())
+
+
+def test_inspector_rejects_corrupt_zip_payload():
+    with pytest.raises(ValueError, match="ZIP構造"):
+        inspect_jpx_workbook(b"PK\\x03\\x04broken-payload")
