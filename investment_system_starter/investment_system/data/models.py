@@ -107,6 +107,8 @@ class DatasetSnapshotRecord(Base):
     unit: Mapped[str | None] = mapped_column(String(64), nullable=True)
     currency: Mapped[str | None] = mapped_column(String(16), nullable=True)
     timezone_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    market: Mapped[str] = mapped_column(String(32), default="unknown")
+    timeframe: Mapped[str | None] = mapped_column(String(32), nullable=True)
     coverage: Mapped[dict] = mapped_column(JSON, default=dict)
     payload: Mapped[dict] = mapped_column(JSON)
     warnings: Mapped[list] = mapped_column(JSON, default=list)
