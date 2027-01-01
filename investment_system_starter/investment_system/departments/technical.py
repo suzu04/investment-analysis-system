@@ -19,6 +19,7 @@ from investment_system.common.schemas import (
     Signal,
 )
 from investment_system.departments.base import AnalysisDepartment
+from investment_system.common.data_reliability import input_data_reliability
 from investment_system.departments.market_series import normalize_market_frame
 
 
@@ -100,7 +101,7 @@ class TechnicalAnalysis(AnalysisDepartment):
                 signal=Signal.unavailable, score=0.0, confidence=0.0,
                 summary="テクニカル分析に必要な価格履歴が不足しています（最低15本）。",
                 risks=["価格履歴不足"],
-                metrics={"observations": int(len(frame)), **diagnostics},
+                metrics={"observations": int(len(frame)), **diagnostics, **input_data_reliability(snapshot, diagnostics), "method_confidence": round(confidence, 4)},
                 data_as_of=snapshot.data_as_of,
                 source=snapshot.source,
                 data_quality=snapshot.quality,
