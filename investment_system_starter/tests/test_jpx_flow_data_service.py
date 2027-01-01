@@ -128,3 +128,25 @@ def test_jpx_flow_service_rejects_non_string_warning_payload(monkeypatch):
             market_segment="TSE_PRIME",
             warnings="bad warning",
         )
+
+
+
+def test_jpx_flow_service_normalizes_datetime_period_start_to_date(monkeypatch):
+    captured = {}
+
+    class FakeDataService:
+        def __init__(self, session):
+            pass
+
+        def save_dataset(self, *, dataset, record):
+            captured["record"] = record
+            return SimpleNamespace(payload=record["payload"])
+
+    monkeypatch.setattr(module, "DataService", FakeDataService)
+    module.JpxFlowDataService(object()).save_normalized(
+        records=[{"participant": "海外投資家", "net_flow": 10}],
+        observation_date="2026-12-18",
+        period_start=__import__("datetime").datetime(2026, 12, 14, 9, 30),
+        market_segment="TSE_PRIME",
+    )
+    assert captured["record"]["payload"]["period_start"] == "2026-12-14"
