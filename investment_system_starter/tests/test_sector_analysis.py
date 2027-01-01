@@ -267,3 +267,46 @@ def test_sector_fundamental_latest_record_uses_same_observation_date_priority_as
     assert sector["fundamental_period_aligned"] is True
     assert sector["fundamental_periods"] == ["2026-09-30"]
     assert sector["revenue_growth_median"] == pytest.approx(0.15)
+
+
+
+def test_sector_financial_medians_require_matching_accounting_scope():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials"},
+            {"symbol": "BBB", "sector": "Industrials"},
+        ]),
+        "fundamental": snap("fundamental", [
+            {"symbol": "AAA", "date": "2026-09-30", "period_end": "2026-06-30",
+             "accounting_scope": "consolidated", "revenue_growth": 0.1},
+            {"symbol": "BBB", "date": "2026-09-30", "period_end": "2026-06-30",
+             "accounting_scope": "standalone", "revenue_growth": 0.3},
+        ]),
+    })
+    result = SectorAnalysis().analyze(request)
+    sector = result.metrics["sectors"]["Industrials"]
+    assert sector["fundamental_period_aligned"] is True
+    assert sector["fundamental_scope_aligned"] is False
+    assert sector["revenue_growth_median"] is None
+    assert any("連結/単体" in risk for risk in result.risks)
+
+
+def test_sector_financial_medians_require_matching_metric_units():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials"},
+            {"symbol": "BBB", "sector": "Industrials"},
+        ]),
+        "fundamental": snap("fundamental", [
+            {"symbol": "AAA", "date": "2026-09-30", "period_end": "2026-06-30",
+             "revenue_growth": 0.1, "revenue_growth_unit": "decimal_ratio"},
+            {"symbol": "BBB", "date": "2026-09-30", "period_end": "2026-06-30",
+             "revenue_growth": 12, "revenue_growth_unit": "percent"},
+        ]),
+    })
+    result = SectorAnalysis().analyze(request)
+    sector = result.metrics["sectors"]["Industrials"]
+    assert sector["fundamental_scope_aligned"] is True
+    assert sector["fundamental_metric_unit_alignment"]["revenue_growth"]["aligned"] is False
+    assert sector["revenue_growth_median"] is None
+    assert any("単位が混在" in risk for risk in result.risks)
