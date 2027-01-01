@@ -154,7 +154,7 @@ class JpxFlowDataService:
                 try:
                     buy_value = float(buy)
                     sell_value = float(sell)
-                except (TypeError, ValueError) as exc:
+                except (TypeError, ValueError, OverflowError) as exc:
                     raise ValueError("売買代金は数値で指定してください。") from exc
                 if not math.isfinite(buy_value) or not math.isfinite(sell_value):
                     raise ValueError("売買代金に有限値以外は指定できません。")
@@ -169,7 +169,7 @@ class JpxFlowDataService:
                 raise ValueError("net_flowに真偽値は指定できません。")
             try:
                 net_flow = float(raw_net)
-            except (TypeError, ValueError) as exc:
+            except (TypeError, ValueError, OverflowError) as exc:
                 raise ValueError("net_flowは数値で指定してください。") from exc
             if not math.isfinite(net_flow):
                 raise ValueError("net_flowに有限値以外は指定できません。")
