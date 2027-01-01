@@ -782,3 +782,44 @@ def test_runner_filters_global_market_rows_to_exact_symbol_and_keeps_index_symbo
     assert index_result.signal != Signal.unavailable
     assert len(index_request.datasets["market"].records) == 25
     assert {row["symbol"] for row in index_request.datasets["market"].records} == {"^N225"}
+
+
+
+def test_fundamental_analysis_rejects_explicit_percent_units_from_ratio_scores():
+    from investment_system.departments.fundamental import FundamentalAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="fundamental", symbol="TEST",
+        records=[{
+            "revenue_growth": 12, "revenue_growth_unit": "percent",
+            "roe": 0.15, "roe_unit": "decimal_ratio",
+            "pe": 15, "pe_unit": "multiple",
+            "accounting_scope": "consolidated",
+        }],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FundamentalAnalysis().analyze(
+        AnalysisRequest(symbol="TEST", datasets={"fundamental": snapshot})
+    )
+    assert result.signal != Signal.unavailable
+    assert "revenue_growth" not in result.metrics
+    assert result.metrics["roe"] == pytest.approx(0.15)
+    assert result.metrics["pe"] == pytest.approx(15)
+    assert result.metrics["invalid_metric_units"] == {"revenue_growth": "percent"}
+    assert result.metrics["accounting_scope"] == "consolidated"
+
+
+def test_fundamental_analysis_records_unknown_accounting_scope():
+    from investment_system.departments.fundamental import FundamentalAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="fundamental", symbol="TEST",
+        records=[{"roe": 0.15}],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FundamentalAnalysis().analyze(
+        AnalysisRequest(symbol="TEST", datasets={"fundamental": snapshot})
+    )
+    assert result.metrics["accounting_scope"] == "unspecified"
