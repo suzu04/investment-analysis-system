@@ -50,6 +50,19 @@ def test_backtest_api_rejects_invalid_returns():
     assert response.status_code == 400
 
 
+def test_analyze_all_request_accepts_all_independent_analysis_departments():
+    from app.routes import DepartmentAnalysisBatchRequest
+    from investment_system.departments.runner import supported_analysis_departments
+
+    departments = supported_analysis_departments()
+    assert len(departments) == 12
+    request = DepartmentAnalysisBatchRequest(
+        subject="7203.T",
+        department_ids=departments,
+    )
+    assert request.department_ids == departments
+
+
 def test_overall_department_exposes_management_workflow():
     registry = client.get("/api/v1/departments")
     assert registry.status_code == 200
