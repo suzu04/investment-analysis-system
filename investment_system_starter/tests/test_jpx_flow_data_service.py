@@ -114,6 +114,20 @@ def test_jpx_flow_service_rejects_invalid_buy_sell_values(row):
         )
 
 
+
+@pytest.mark.parametrize("row", [
+    {"participant": "海外投資家", "net_flow": True},
+    {"participant": "海外投資家", "buy_value": True, "sell_value": 0},
+    {"participant": "海外投資家", "buy_value": 100, "sell_value": False},
+])
+def test_jpx_flow_service_rejects_boolean_money_values(row):
+    with pytest.raises(ValueError, match="真偽値"):
+        module.JpxFlowDataService.normalize_records(
+            records=[row],
+            observation_date="2026-12-18",
+            market_segment="TSE_PRIME",
+        )
+
 def test_jpx_flow_service_rejects_non_string_warning_payload(monkeypatch):
     class FakeDataService:
         def __init__(self, session):
