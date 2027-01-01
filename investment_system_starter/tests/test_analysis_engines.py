@@ -162,7 +162,42 @@ def test_integrator_returns_unavailable_when_no_department_has_data():
     result = IntegratedDecisionEngine().analyze(AnalysisRequest(symbol="TEST"))
     assert result.signal == Signal.unavailable
     assert result.confidence == 0
-    assert len(result.department_results) == 6
+    assert len(result.department_results) == 7
+
+
+def test_integrated_decision_carries_market_structure_without_scoring_it_directionally():
+    request = AnalysisRequest(
+        symbol="7203.T",
+        datasets={
+            "flows": DatasetSnapshot(
+                dataset="flows", symbol=None,
+                records=[
+                    {"date": "2026-12-25", "market_segment": "TSE_PRIME",
+                     "participant": "海外投資家", "net_flow": 1200,
+                     "buy_value": 1500, "sell_value": 300},
+                    {"date": "2026-12-25", "market_segment": "TSE_PRIME",
+                     "participant": "個人", "net_flow": -400,
+                     "buy_value": 600, "sell_value": 1000},
+                ],
+                source="jpx:investor_type_weekly", unit="thousand_jpy",
+                quality=DataQuality.high, status=DataStatus.available,
+            ),
+            "futures": DatasetSnapshot(
+                dataset="futures", symbol="7203.T",
+                records=[{"date": "2026-12-25", "contract": "7203-202703",
+                          "expiry": "2027-03-12", "close": 3000, "open_interest": 100}],
+                source="test", quality=DataQuality.high, status=DataStatus.available,
+            ),
+        },
+    )
+    decision = IntegratedDecisionEngine().analyze(request)
+    market_structure = next(
+        item for item in decision.department_results
+        if item.department == "market_structure"
+    )
+    assert market_structure.metrics["jpx_investor_flows"]["scope"] == "market_wide"
+    assert market_structure.score == 0.0
+    assert market_structure.signal == Signal.neutral
 
 
 def test_risk_engine_flags_concentration_and_invalid_weight():
