@@ -69,6 +69,57 @@ def test_portfolio_without_usable_valuation_returns_unavailable():
 
 
 
+def test_portfolio_skips_returns_without_explicit_aligned_dates():
+    request = AnalysisRequest(
+        symbol="sample",
+        datasets={
+            "portfolio_input": _snapshot([
+                {"symbol": "AAA", "weight": 0.5, "currency": "JPY", "daily_returns": [0.01, -0.01]},
+                {"symbol": "BBB", "weight": 0.5, "currency": "JPY", "daily_returns": [0.02, -0.02]},
+            ])
+        },
+    )
+    result = PortfolioAnalysis().analyze(request)
+    assert "annualized_volatility" not in result.metrics
+    assert any("return_dates" in risk for risk in result.risks)
+
+
+def test_portfolio_skips_returns_when_observation_dates_do_not_align():
+    request = AnalysisRequest(
+        symbol="sample",
+        datasets={
+            "portfolio_input": _snapshot([
+                {"symbol": "AAA", "weight": 0.5, "currency": "JPY",
+                 "daily_returns": [0.01, -0.01], "return_dates": ["2026-12-30", "2026-12-31"]},
+                {"symbol": "BBB", "weight": 0.5, "currency": "JPY",
+                 "daily_returns": [0.02, -0.02], "return_dates": ["2026-12-29", "2026-12-31"]},
+            ])
+        },
+    )
+    result = PortfolioAnalysis().analyze(request)
+    assert "annualized_volatility" not in result.metrics
+    assert any("return_dates" in risk for risk in result.risks)
+
+
+def test_portfolio_skips_return_matrix_for_duplicate_holding_symbols():
+    request = AnalysisRequest(
+        symbol="sample",
+        datasets={
+            "portfolio_input": _snapshot([
+                {"symbol": "AAA", "weight": 0.3, "currency": "JPY",
+                 "daily_returns": [0.01, -0.01], "return_dates": ["2026-12-30", "2026-12-31"]},
+                {"symbol": "AAA", "weight": 0.2, "currency": "JPY",
+                 "daily_returns": [0.02, -0.02], "return_dates": ["2026-12-30", "2026-12-31"]},
+                {"symbol": "BBB", "weight": 0.5, "currency": "JPY",
+                 "daily_returns": [0.03, -0.03], "return_dates": ["2026-12-30", "2026-12-31"]},
+            ])
+        },
+    )
+    result = PortfolioAnalysis().analyze(request)
+    assert "annualized_volatility" not in result.metrics
+    assert any("同一symbol" in risk for risk in result.risks)
+
+
 def test_portfolio_rejects_mixed_currency_valuations_without_fx_conversion():
     request = AnalysisRequest(
         symbol="sample",
