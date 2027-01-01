@@ -67,17 +67,39 @@ class JpxFlowDataService:
             return tuple(map(int, match.groups()))
         return max(urls, key=date_key)
 
+    @classmethod
+    def _get_official_response(cls, url, *, timeout):
+        """JPXドメイン内のリダイレクトだけを追跡し、外部への転送を防ぐ。"""
+        current_url = cls._validate_official_url(url)
+        for _ in range(6):
+            response = requests.get(
+                current_url, timeout=timeout, allow_redirects=False
+            )
+            status_code = getattr(response, "status_code", 200)
+            if status_code in {301, 302, 303, 307, 308}:
+                location = (response.headers or {}).get("Location")
+                if not location:
+                    raise ValueError("JPX公式サイトのリダイレクト先がありません。")
+                current_url = cls._validate_official_url(
+                    urljoin(current_url, location)
+                )
+                continue
+            response.raise_for_status()
+            cls._validate_official_url(getattr(response, "url", None) or current_url)
+            return response
+        raise ValueError("JPX公式サイトのリダイレクト回数が上限を超えました。")
+
     def download_latest_workbook(self, *, timeout=30):
         """JPX公式ページから最新週のExcelを取得。解析前の原本bytesを返す。"""
-        page_response = requests.get(JPX_WEEKLY_PAGE, timeout=timeout)
-        page_response.raise_for_status()
-        self._validate_official_url(page_response.url or JPX_WEEKLY_PAGE)
+        page_response = self._get_official_response(
+            JPX_WEEKLY_PAGE, timeout=timeout
+        )
         workbook_url = self.find_latest_workbook_url(
             page_response.text, page_url=page_response.url or JPX_WEEKLY_PAGE
         )
-        workbook_response = requests.get(workbook_url, timeout=timeout)
-        workbook_response.raise_for_status()
-        self._validate_official_url(workbook_response.url or workbook_url)
+        workbook_response = self._get_official_response(
+            workbook_url, timeout=timeout
+        )
         content = workbook_response.content
         if not isinstance(content, bytes) or not content.startswith(b"PK"):
             raise ValueError("JPX週次Excelの形式が不正です（XLSX ZIPヘッダーがありません）。")
