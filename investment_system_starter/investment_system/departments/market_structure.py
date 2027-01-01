@@ -366,6 +366,9 @@ class MarketStructureAnalysis(AnalysisDepartment):
             metrics["symbol_scope_exclusions"] = scope_exclusions
             if any(scope_exclusions.values()):
                 risks.append("共通スナップショットから対象銘柄以外の市場構造レコードを除外しました。")
+        reliability_inputs = dict(used)
+        if market is not None and market.records:
+            reliability_inputs["market"] = market
         source_snapshots = list(used.values())
         statuses = {getattr(s.status, "value", str(s.status)) for s in source_snapshots}
         missing = sorted({"derivatives", "options_surface", "futures", "positioning"} - set(used))
@@ -382,7 +385,7 @@ class MarketStructureAnalysis(AnalysisDepartment):
                 signal=Signal.unavailable, score=0.0, confidence=0.0,
                 summary="登録データはありますが、利用可能な市場構造指標を算出できませんでした。",
                 risks=risks or ["分析可能な数値項目がありません"],
-                metrics=input_data_reliability_for_snapshots(used),
+                metrics=input_data_reliability_for_snapshots(reliability_inputs),
                 data_as_of=max((s.data_as_of for s in source_snapshots if s.data_as_of), default=None),
                 source=", ".join(sorted({s.source for s in source_snapshots})),
                 data_quality=source_snapshots[0].quality,
@@ -400,7 +403,7 @@ class MarketStructureAnalysis(AnalysisDepartment):
         ])
         primary = next(iter(used.values()))
         method_confidence = min(0.8, 0.3 + 0.1 * len(metrics))
-        metrics.update(input_data_reliability_for_snapshots(used))
+        metrics.update(input_data_reliability_for_snapshots(reliability_inputs))
         metrics["method_confidence"] = round(method_confidence, 4)
         as_of_values = [s.data_as_of for s in source_snapshots if s.data_as_of]
         return AnalysisResult(
