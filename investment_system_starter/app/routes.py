@@ -201,7 +201,6 @@ def get_department_registry():
             "independent_analyzer_count": len(supported)}
 
 
-@router.get("/departments/readiness")
 def _global_market_snapshot_matches_subject(snapshot, subject: str) -> bool:
     """全体marketスナップショットに対象銘柄の行が含まれるかを保守的に判定する。"""
     payload = snapshot.payload if isinstance(snapshot.payload, dict) else {}
@@ -222,6 +221,7 @@ def _global_market_snapshot_matches_subject(snapshot, subject: str) -> bool:
     return False
 
 
+@router.get("/departments/readiness")
 def get_departments_readiness(
     subject: str | None = None,
     db: Session = Depends(get_db),
