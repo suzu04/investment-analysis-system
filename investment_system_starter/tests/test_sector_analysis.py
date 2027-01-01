@@ -55,8 +55,27 @@ def test_sector_analysis_aggregates_flow_fundamental_and_earnings_by_symbol():
     result = SectorAnalysis().analyze(request)
     sector = result.metrics["sectors"]["Industrials"]
     assert sector["revenue_growth_median"] == pytest.approx(.15)
-    assert sector["flow_totals"]["net_flow"] == 80
+    assert sector["flow_medians"]["net_flow_median"] == 40
+    assert sector["flow_period_aligned"] is True
     assert sector["earnings_surprise_pct_median"] == .1
+
+
+
+def test_sector_flow_aggregation_is_suppressed_when_latest_dates_differ():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials"},
+            {"symbol": "BBB", "sector": "Industrials"},
+        ]),
+        "flows": snap("flows", [
+            {"symbol": "AAA", "date": "2026-12-20", "net_flow": 100},
+            {"symbol": "BBB", "date": "2026-12-19", "net_flow": -20},
+        ]),
+    })
+    sector = SectorAnalysis().analyze(request).metrics["sectors"]["Industrials"]
+    assert sector["flow_period_aligned"] is False
+    assert sector["flow_medians"] == {}
+    assert sector["flow_as_of_dates"] == ["2026-12-19", "2026-12-20"]
 
 
 def test_sector_runner_registered_and_missing_data_is_explicit():
