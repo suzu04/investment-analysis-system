@@ -118,8 +118,8 @@ class MacroDataFetchRequest(BaseModel):
     db_name: str = Field(..., min_length=2, max_length=8)
     series_codes: list[str] = Field(..., min_length=1, max_length=250)
     frequency: str = Field(..., min_length=1, max_length=2)
-    start_period: str = Field(..., min_length=4, max_length=6)
-    end_period: str = Field(..., min_length=4, max_length=6)
+    start_period: str = Field(..., min_length=4, max_length=8)
+    end_period: str = Field(..., min_length=4, max_length=8)
 
     @field_validator("db_name", "frequency", "start_period", "end_period")
     @classmethod
