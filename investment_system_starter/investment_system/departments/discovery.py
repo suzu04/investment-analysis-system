@@ -1,6 +1,7 @@
 """複数銘柄の観測指標を横断整理するスクリーニング部門。"""
 from __future__ import annotations
 from collections import defaultdict
+from datetime import date, datetime, timezone
 from statistics import pstdev
 from typing import Any
 import math
@@ -21,16 +22,47 @@ def _symbol(row: dict) -> str:
     return str(row.get("symbol") or row.get("ticker") or "").strip()
 
 
+def _row_date(row: dict) -> str | None:
+    value = row.get("date") or row.get("as_of") or row.get("observed_at")
+    if value is None:
+        return None
+    return str(value)[:10]
+
+
+def _age_days(value: Any) -> int | None:
+    if value is None:
+        return None
+    try:
+        observed = date.fromisoformat(str(value)[:10])
+        return (datetime.now(timezone.utc).date() - observed).days
+    except (TypeError, ValueError):
+        return None
+
+
 def _latest_rows(records: list[dict]) -> dict[str, dict]:
     grouped = defaultdict(list)
     for row in records:
-        if _symbol(row):
+        if isinstance(row, dict) and _symbol(row):
             grouped[_symbol(row)].append(row)
     result = {}
     for symbol, rows in grouped.items():
-        rows.sort(key=lambda x: str(x.get("date") or x.get("as_of") or x.get("observed_at") or ""))
-        result[symbol] = rows[-1]
+        dated = [row for row in rows if _row_date(row)]
+        if dated:
+            latest_date = max(_row_date(row) for row in dated)
+            result[symbol] = next(row for row in reversed(dated)
+                                  if _row_date(row) == latest_date)
+        else:
+            result[symbol] = rows[-1]
     return result
+
+
+def _news_key(item: dict) -> tuple:
+    url = str(item.get("url") or "").strip().lower()
+    if url:
+        return ("url", url)
+    return ("text", str(item.get("date") or "")[:10],
+            str(item.get("source") or "").strip().lower(),
+            " ".join(str(item.get("title") or "").lower().split()))
 
 
 class DiscoveryAnalysis(AnalysisDepartment):
@@ -101,8 +133,14 @@ class DiscoveryAnalysis(AnalysisDepartment):
         if news:
             for row in news.records:
                 if isinstance(row, dict) and _symbol(row):
+                    published = row.get("date") or row.get("published_at") or row.get("as_of")
+                    age = _age_days(published)
                     news_rows[_symbol(row)].append({
-                        "date": row.get("date") or row.get("published_at") or row.get("as_of"),
+                        "date": published,
+                        "age_days": age,
+                        "freshness": ("fresh" if age is not None and 0 <= age <= 3
+                                      else "stale" if age is not None and age > 3
+                                      else "unknown"),
                         "title": row.get("title") or row.get("headline"),
                         "source": row.get("source") or row.get("publisher"),
                         "url": row.get("url"), "provider_sentiment": row.get("sentiment"),
@@ -115,8 +153,24 @@ class DiscoveryAnalysis(AnalysisDepartment):
             f, d = flow_rows.get(symbol, {}), derivative_rows.get(symbol, {})
             item["reported_flows"] = {k: _num(f.get(k)) for k in flow_fields if _num(f.get(k)) is not None}
             item["reported_derivatives"] = {k: _num(d.get(k)) for k in derivative_fields if _num(d.get(k)) is not None}
-            item["news"] = sorted(news_rows.get(symbol, []), key=lambda x: str(x.get("date") or ""), reverse=True)[:10]
-            item["news_count"] = len(news_rows.get(symbol, []))
+            for label, row in (("flows", f), ("derivatives", d)):
+                observed = _row_date(row)
+                item[label + "_as_of"] = observed
+                age = _age_days(observed)
+                item[label + "_age_days"] = age
+                item[label + "_freshness"] = (
+                    "fresh" if age is not None and 0 <= age <= 3
+                    else "stale" if age is not None and age > 3 else "unknown")
+            unique_news = {}
+            for article in news_rows.get(symbol, []):
+                unique_news.setdefault(_news_key(article), article)
+            ordered_news = sorted(unique_news.values(),
+                                  key=lambda x: str(x.get("date") or ""), reverse=True)
+            item["news"] = ordered_news[:10]
+            item["news_count"] = len(ordered_news)
+            item["news_duplicate_count"] = len(news_rows.get(symbol, [])) - len(ordered_news)
+            item["news_fresh_count"] = sum(x["freshness"] == "fresh" for x in ordered_news)
+            item["news_stale_count"] = sum(x["freshness"] == "stale" for x in ordered_news)
 
         def ranking(metric):
             rows = [(s, v[metric]) for s, v in candidates.items() if v.get(metric) is not None]
@@ -171,7 +225,8 @@ class DiscoveryAnalysis(AnalysisDepartment):
                 "価格指標は登録された銘柄集合に限定され、上場廃止銘柄や過去の構成変更を自動補正しません。",
                 "出来高比率は直近5本平均と、その直前20本平均の比率です。異常値・株式分割の影響を確認してください。",
                 "フロー・デリバティブは提供元が明示した銘柄別観測値のみを表示し、OHLCVから推定しません。",
-                "ニュースの感情は提供元が明示した値のみを保持し、見出しから独自判定しません。",
+                "ニュースはURLまたは日付・出典・見出しで重複を除き、3日超をstale、日付不明をunknownとして表示します。古い記事も削除せず履歴として保持します。",
+                "フロー・デリバティブは銘柄別の最新観測行を付加し、観測日と3日基準の鮮度を併記します。これはデータ種別ごとの鮮度基準を代替しません。",
                 "複数データの基準日時・通貨・単位・銘柄コード体系を揃えてください。",
             ],
             methodology="銘柄別20/60営業日モメンタム、20日高値更新、直近5本/直前20本出来高比、20日実現変動率を算出。フロー・デリバティブ・ニュースは明示入力を銘柄別に付加し、指標別順位を出力。",
