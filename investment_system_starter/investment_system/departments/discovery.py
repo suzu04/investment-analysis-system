@@ -158,9 +158,10 @@ class DiscoveryAnalysis(AnalysisDepartment):
                 item[label + "_as_of"] = observed
                 age = _age_days(observed)
                 item[label + "_age_days"] = age
+                freshness_limit = 10 if label == "flows" else 1
                 item[label + "_freshness"] = (
-                    "fresh" if age is not None and 0 <= age <= 3
-                    else "stale" if age is not None and age > 3 else "unknown")
+                    "fresh" if age is not None and 0 <= age <= freshness_limit
+                    else "stale" if age is not None and age > freshness_limit else "unknown")
             unique_news = {}
             for article in news_rows.get(symbol, []):
                 unique_news.setdefault(_news_key(article), article)
@@ -226,7 +227,7 @@ class DiscoveryAnalysis(AnalysisDepartment):
                 "出来高比率は直近5本平均と、その直前20本平均の比率です。異常値・株式分割の影響を確認してください。",
                 "フロー・デリバティブは提供元が明示した銘柄別観測値のみを表示し、OHLCVから推定しません。",
                 "ニュースはURLまたは日付・出典・見出しで重複を除き、3日超をstale、日付不明をunknownとして表示します。古い記事も削除せず履歴として保持します。",
-                "フロー・デリバティブは銘柄別の最新観測行を付加し、観測日と3日基準の鮮度を併記します。これはデータ種別ごとの鮮度基準を代替しません。",
+                "フローは10日、デリバティブは1日を目安に鮮度を表示します。正式な鮮度判定はデータセット側の種別別基準を優先してください。",
                 "複数データの基準日時・通貨・単位・銘柄コード体系を揃えてください。",
             ],
             methodology="銘柄別20/60営業日モメンタム、20日高値更新、直近5本/直前20本出来高比、20日実現変動率を算出。フロー・デリバティブ・ニュースは明示入力を銘柄別に付加し、指標別順位を出力。",
