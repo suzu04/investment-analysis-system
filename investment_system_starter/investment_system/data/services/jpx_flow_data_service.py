@@ -1,4 +1,5 @@
 from datetime import date, datetime, time, timezone
+import hashlib
 import math
 from urllib.parse import urljoin, urlsplit
 import re
@@ -107,6 +108,7 @@ class JpxFlowDataService:
             raise ValueError("JPX週次Excelが許容サイズを超えています。")
         return {
             "content": content,
+            "sha256": hashlib.sha256(content).hexdigest(),
             "source_url": workbook_url,
             "filename": workbook_url.rsplit("/", 1)[-1].split("?", 1)[0],
             "content_type": workbook_response.headers.get("Content-Type"),
@@ -203,7 +205,7 @@ class JpxFlowDataService:
             # 出典URLや取得時刻だけが変わった再取得は同一データとして扱う。
             stable_keys = (
                 "records", "market_segment", "period_start", "period_end",
-                "scope", "source_unit", "source_currency", "source_definition",
+                "scope", "source_unit", "source_currency", "source_definition", "source_sha256",
             )
             if all(old_payload.get(key) == payload.get(key) for key in stable_keys):
                 return existing
@@ -211,7 +213,7 @@ class JpxFlowDataService:
 
     def save_normalized(
         self, *, records, observation_date, market_segment,
-        period_start=None, source_url=None, warnings=None,
+        period_start=None, source_url=None, source_sha256=None, warnings=None,
     ):
         normalized = self.normalize_records(
             records=records,
@@ -246,6 +248,14 @@ class JpxFlowDataService:
             ):
                 raise ValueError("source_urlはHTTPSのJPX公式ドメインを指定してください。")
 
+        if source_sha256 is not None:
+            if (
+                not isinstance(source_sha256, str)
+                or re.fullmatch(r"[0-9a-fA-F]{64}", source_sha256.strip()) is None
+            ):
+                raise ValueError("source_sha256は64桁のSHA-256 16進文字列で指定してください。")
+            source_sha256 = source_sha256.strip().lower()
+
         if warnings is None:
             warning_list = []
         elif isinstance(warnings, list) and all(isinstance(item, str) for item in warnings):
@@ -267,6 +277,7 @@ class JpxFlowDataService:
             "period_start": period_start.isoformat() if period_start else None,
             "period_end": observed.isoformat(),
             "source_url": source_url,
+            "source_sha256": source_sha256,
             "source_unit": "thousand_jpy",
             "source_currency": "JPY",
             "source_definition": "buy_value_minus_sell_value",
