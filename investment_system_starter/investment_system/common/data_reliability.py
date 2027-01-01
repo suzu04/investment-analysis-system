@@ -29,7 +29,8 @@ def input_data_reliability(
     分析スコアや既存 confidence は変更しない。
     """
     quality_score = _QUALITY_SCORE.get(snapshot.quality, 0.0)
-    status_score = _STATUS_SCORE.get(snapshot.status, 0.0)
+    has_observations = bool(snapshot.records)
+    status_score = _STATUS_SCORE.get(snapshot.status, 0.0) if has_observations else 0.0
     diagnostics = diagnostics or {}
     raw_records = max(0, int(diagnostics.get("raw_records", 0) or 0))
     excluded = sum(
@@ -49,6 +50,8 @@ def input_data_reliability(
         "input_data_status_score": round(status_score, 4),
         "input_data_integrity_score": round(integrity_score, 4),
         "input_data_excluded_record_ratio": round(excluded_ratio, 4),
+        "input_data_observation_count": len(snapshot.records),
+        "input_data_no_observations": not has_observations,
         "input_data_stale_status": snapshot.status == DataStatus.stale,
         "input_data_freshness_included": False,
     }
