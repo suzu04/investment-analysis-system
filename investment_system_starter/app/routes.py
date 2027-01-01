@@ -1478,6 +1478,8 @@ def analyze_department_from_shared_data(
                 "unit": item.unit,
                 "currency": item.currency,
                 "timezone": item.timezone_name,
+                "market": item.market,
+                "timeframe": item.timeframe,
                 "quality": item.quality,
                 "status": item.status,
                 "coverage": item.coverage or {},
