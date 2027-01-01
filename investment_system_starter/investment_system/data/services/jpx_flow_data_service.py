@@ -21,6 +21,12 @@ SUPPORTED_MARKET_SEGMENTS = {
     "TSE_GROWTH",
     "TOKYO_NAGOYA",
 }
+SUPPORTED_FLOW_UNITS = {
+    "jpy",
+    "thousand_jpy",
+    "million_jpy",
+    "hundred_million_jpy",
+}
 
 
 class JpxFlowDataService:
@@ -116,7 +122,9 @@ class JpxFlowDataService:
         }
 
     @staticmethod
-    def normalize_records(*, records, observation_date, market_segment):
+    def normalize_records(*, records, observation_date, market_segment, source_unit="thousand_jpy"):
+        if source_unit not in SUPPORTED_FLOW_UNITS:
+            raise ValueError("source_unitは対応するJPY単位を明示してください。")
         if market_segment not in SUPPORTED_MARKET_SEGMENTS:
             raise ValueError("未対応または未指定の市場区分です。市場区分を明示してください。")
         if isinstance(observation_date, datetime):
@@ -183,7 +191,7 @@ class JpxFlowDataService:
                 "participant": participant,
                 "net_flow": net_flow,
                 "market_segment": market_segment,
-                "unit": "thousand_jpy",
+                "unit": source_unit,
                 "currency": "JPY",
                 "scope": "market_wide",
             }
@@ -223,11 +231,13 @@ class JpxFlowDataService:
     def save_normalized(
         self, *, records, observation_date, market_segment,
         period_start=None, source_url=None, source_sha256=None, warnings=None,
+        source_unit="thousand_jpy",
     ):
         normalized = self.normalize_records(
             records=records,
             observation_date=observation_date,
             market_segment=market_segment,
+            source_unit=source_unit,
         )
         observed = date.fromisoformat(normalized[0]["date"])
         if period_start is not None:
@@ -287,7 +297,7 @@ class JpxFlowDataService:
             "period_end": observed.isoformat(),
             "source_url": source_url,
             "source_sha256": source_sha256,
-            "source_unit": "thousand_jpy",
+            "source_unit": source_unit,
             "source_currency": "JPY",
             "source_definition": "buy_value_minus_sell_value",
         }
