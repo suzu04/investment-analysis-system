@@ -37,7 +37,11 @@ class MarketStructureAnalysis(AnalysisDepartment):
                 summary="先物・オプション・ポジショニングの分析可能なデータがありません。",
                 risks=["市場構造データ未登録"],
                 limitations=["取引所・契約データまたは出典を確認した手動データを登録してください。"],
-                methodology="入力された市場構造データの記述統計。欠損値は推定しない。",
+                limitations=[
+                "先物ベーシスは futures の価格と market の最新closeを直接比較します。同一原資産・通貨・価格倍率・観測時点であることを入力側で確認してください。",
+                "限月間の価格差をロール調整せず集計するため、複数限月の建玉・出来高合計は単一契約の連続系列を意味しません。",
+            ],
+            methodology="入力された市場構造データの記述統計。欠損値は推定しない。",
             )
 
         metrics: dict[str, Any] = {}
