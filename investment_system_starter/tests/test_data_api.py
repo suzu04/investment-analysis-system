@@ -1018,3 +1018,54 @@ def test_research_package_markdown_export_preserves_subject_mismatch_details(cli
     assert "upstream_report_subject_mismatch" in markdown
     assert upstream.json()["report_id"] in markdown
     assert "AAPL" in markdown and "7203.T" in markdown
+
+def test_analysis_prefers_subject_snapshot_over_newer_global_snapshot(client):
+    subject = "SUBJECT-OVER-GLOBAL-PRIORITY"
+    common = {
+        "dataset_type": "market",
+        "provider": "ci-subject-priority",
+        "quality": "high",
+        "status": "available",
+        "coverage": {"records": 6},
+        "warnings": [],
+    }
+    records_subject = [
+        {"date": f"2026-12-{day:02d}", "open": 100 + day, "high": 102 + day,
+         "low": 99 + day, "close": 101 + day, "volume": 1000 + day * 10}
+        for day in range(15, 21)
+    ]
+    records_global = [
+        {"date": f"2026-12-{day:02d}", "open": 200 + day, "high": 202 + day,
+         "low": 199 + day, "close": 201 + day, "volume": 2000 + day * 10}
+        for day in range(26, 32)
+    ]
+    subject_data = client.post("/api/v1/datasets", json={
+        **common,
+        "subject": subject,
+        "data_as_of": "2026-12-20T00:00:00Z",
+        "payload": {"records": records_subject},
+    })
+    global_data = client.post("/api/v1/datasets", json={
+        **common,
+        "subject": None,
+        "data_as_of": "2026-12-31T00:00:00Z",
+        "payload": {"records": records_global},
+    })
+    assert subject_data.status_code == global_data.status_code == 200
+    subject_id = subject_data.json()["dataset_id"]
+    global_id = global_data.json()["dataset_id"]
+
+    response = client.post("/api/v1/departments/market/analyze", json={
+        "subject": subject,
+        "dataset_ids": [global_id, subject_id],
+    })
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["used_dataset_ids"] == [subject_id]
+    assert body["report"]["input_dataset_ids"] == [subject_id]
+    excluded = next(
+        item for item in body["excluded_dataset_details"]
+        if item["dataset_id"] == global_id
+    )
+    assert excluded["reasons"] == ["superseded_by_newer_snapshot_or_alias"]
+
