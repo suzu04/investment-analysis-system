@@ -1268,3 +1268,66 @@ def test_optional_department_datasets_do_not_reduce_readiness_coverage(client):
     assert sector["required_count"] == 1
     assert sector["missing_count"] == 1
     assert set(sector["optional_missing"] + [x["dataset_type"] for x in sector["optional_available"]]) == {"market", "fundamental", "flow", "earnings"}
+
+def test_research_package_handoff_preserves_metadata_and_ai_interpretation_rules(client):
+    dataset = client.post("/api/v1/datasets", json={
+        "dataset_type": "macro",
+        "subject": None,
+        "provider": "ci-handoff-provider",
+        "data_as_of": "2026-12-31T00:00:00Z",
+        "quality": "high",
+        "status": "available",
+        "unit": "percent",
+        "currency": "JPY",
+        "timezone_name": "Asia/Tokyo",
+        "coverage": {"records": 12, "start": "2026-01-01", "end": "2026-12-31"},
+        "payload": {"records": [{"date": "2026-12-31", "value": 1.25}]},
+        "warnings": ["公表値の改定可能性あり"],
+    })
+    assert dataset.status_code == 200, dataset.text
+
+    report = client.post("/api/v1/reports", json={
+        "department_id": "macro",
+        "title": "Macro handoff test",
+        "subject": None,
+        "period_start": "2026-01-01",
+        "period_end": "2026-12-31",
+        "status": "available",
+        "input_dataset_ids": [dataset.json()["dataset_id"]],
+        "upstream_report_ids": [],
+        "body": {
+            "analysis": {"signal": "neutral"},
+            "evidence": [{"dataset_id": dataset.json()["dataset_id"], "value": 1.25}],
+            "diagnostics": {"sample_size": 12},
+        },
+        "methodology": "CI methodology",
+        "limitations": ["サンプル数に制約あり"],
+    })
+    assert report.status_code == 200, report.text
+
+    package = client.post("/api/v1/research-packages/build", json={
+        "report_ids": [report.json()["report_id"]],
+        "include_lineage": True,
+    })
+    assert package.status_code == 200, package.text
+    package_body = package.json()
+    instructions = package_body["interpretation_instructions"]
+    assert any("不一致を保持" in item for item in instructions)
+    assert any("為替レート" in item for item in instructions)
+    assert any("欠損値をゼロ" in item for item in instructions)
+    assert package_body["datasets"][0]["coverage"]["records"] == 12
+    assert package_body["datasets"][0]["schema_version"]
+    assert package_body["reports"][0]["body"]["evidence"][0]["value"] == 1.25
+
+    exported = client.post("/api/v1/research-packages/export-markdown", json={
+        "report_ids": [report.json()["report_id"]],
+        "include_lineage": True,
+    })
+    assert exported.status_code == 200, exported.text
+    markdown = exported.json()["content"]
+    assert "2026-01-01 to 2026-12-31" in markdown
+    assert '"records": 12' in markdown
+    assert "Schema version:" in markdown
+    assert "公表値の改定可能性あり" in markdown
+    assert '"sample_size": 12' in markdown
+    assert all(instruction in markdown for instruction in instructions)
