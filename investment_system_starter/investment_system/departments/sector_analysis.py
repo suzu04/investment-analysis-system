@@ -30,7 +30,7 @@ def _latest_by_symbol(records: list[dict]) -> tuple[dict[str, dict], set[str]]:
     ambiguous = set()
     for symbol, rows in grouped.items():
         dated = [
-            (str(row.get("date") or row.get("period_end") or row.get("as_of") or "").strip(), row)
+            (str(row.get("date") or row.get("as_of") or row.get("period_end") or "").strip(), row)
             for row in rows
         ]
         latest_date = max((date for date, _ in dated), default="")
