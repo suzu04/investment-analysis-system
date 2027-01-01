@@ -1235,6 +1235,13 @@ def test_backtest_metrics_reject_invalid_annualization_periods(periods):
         annualized_volatility([0.01, -0.01], periods_per_year=periods)
 
 
+
+@pytest.mark.parametrize("periods_per_year", [True, 0, -1, float("nan"), float("inf"), "252"])
+def test_sharpe_rejects_invalid_annualization_periods(periods_per_year):
+    with pytest.raises(ValueError, match="periods_per_year"):
+        sharpe_ratio([0.01, -0.01], periods_per_year=periods_per_year)
+
+
 @pytest.mark.parametrize("risk_free_rate", [True, float("nan"), float("inf"), -1.0, "0.02"])
 def test_sharpe_rejects_invalid_risk_free_rate(risk_free_rate):
     with pytest.raises(ValueError):
