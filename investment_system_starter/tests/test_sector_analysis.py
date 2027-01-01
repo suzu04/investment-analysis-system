@@ -6,9 +6,10 @@ from types import SimpleNamespace
 from datetime import datetime, timezone
 
 
-def snap(dataset, records):
+def snap(dataset, records, currency=None, unit=None):
     return DatasetSnapshot(dataset=dataset, symbol="JP_SECTORS", records=records,
-        source="manual", quality=DataQuality.high, status=DataStatus.available)
+        source="manual", quality=DataQuality.high, status=DataStatus.available,
+        currency=currency, unit=unit)
 
 
 def test_sector_analysis_compares_momentum_and_constituent_breadth():
@@ -434,3 +435,21 @@ def test_sector_flow_amount_medians_reject_missing_currency_mixed_with_explicit(
     sector = SectorAnalysis().analyze(request).metrics["sectors"]["Industrials"]
     assert sector["flow_medians"] == {}
     assert sector["flow_metric_alignment"]["net_flow"]["aligned"] is False
+
+
+def test_sector_flow_uses_dataset_currency_and_unit_as_row_defaults():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials"},
+            {"symbol": "BBB", "sector": "Industrials"},
+        ]),
+        "flows": snap("flows", [
+            {"symbol": "AAA", "date": "2026-12-20", "net_flow": 100},
+            {"symbol": "BBB", "date": "2026-12-20", "net_flow": -20, "currency": "JPY"},
+        ], currency="JPY", unit="million"),
+    })
+    sector = SectorAnalysis().analyze(request).metrics["sectors"]["Industrials"]
+    assert sector["flow_medians"]["net_flow_median"] == 40
+    assert sector["flow_metric_alignment"]["net_flow"]["aligned"] is True
+    assert sector["flow_metric_alignment"]["net_flow"]["currencies"] == ["JPY"]
+    assert sector["flow_metric_alignment"]["net_flow"]["units"] == ["million"]
