@@ -35,14 +35,15 @@ DATA_COVERAGE = [
     {
         "dataset_type": "fundamental",
         "label": "企業財務・バリュエーション",
-        "status": "unavailable",
-        "provider": None,
-        "access": "manual_import_or_future_adapter",
-        "api_key_required": None,
-        "license_note": "現在、専用の安定した取得アダプターは未接続。",
+        "status": "partial",
+        "provider": "yahoo_finance",
+        "access": "public_best_effort",
+        "api_key_required": False,
+        "license_note": "Yahoo Financeの非公式公開データ。商用・再配布条件は別途確認が必要。",
         "limitations": [
-            "現在の接続済みアダプターは価格データ専用で、財務データ取得は実装されていない。",
-            "決算期・会計基準・通貨・更新日を明示したデータ投入が必要。",
+            "yfinanceの企業情報から取得できる財務・バリュエーション項目のみを登録する。",
+            "銘柄により項目欠損があり、決算期・会計基準・通貨・更新時点を独立確認する必要がある。",
+            "公式開示・契約データの代替や、投資判断の唯一の根拠にはしない。",
         ],
     },
     {
@@ -229,9 +230,9 @@ def list_providers():
     return [
         {
             "name": name,
-            "description": "Yahoo Financeの日足株価データ（yfinance経由）",
+            "description": "Yahoo Financeの日足株価・財務/バリュエーションデータ（yfinance経由）",
             "requires_api_key": False,
-            "supported_dataset_types": ["market_ohlcv"],
+            "supported_dataset_types": ["market_ohlcv", "fundamental"],
             "limitations": [
                 "非公式の公開APIを利用",
                 "個人の調査・検証用途向け",
