@@ -26,8 +26,8 @@ def equal_weight(symbols: list[str]) -> dict[str, float]:
 def capped_equal_weight(symbols: list[str], max_weight: float = 0.10) -> dict[str, float]:
     """単一銘柄上限を守り、残余を再配分。上限合計が100%未満なら未投資資金を残す。"""
     unique = _normalize_symbols(symbols)
-    if not isinstance(max_weight, (int, float)) or not math.isfinite(max_weight) or not 0 < max_weight <= 1:
-        raise ValueError("max_weight must be finite and in (0, 1]")
+    if isinstance(max_weight, bool) or not isinstance(max_weight, (int, float)) or not math.isfinite(max_weight) or not 0 < max_weight <= 1:
+        raise ValueError("max_weight must be a finite number in (0, 1]")
     if not unique:
         return {}
     weights = {symbol: 0.0 for symbol in unique}
