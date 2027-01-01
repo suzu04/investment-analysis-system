@@ -102,3 +102,52 @@ def test_boj_provider_rejects_truncated_result(monkeypatch):
             db_name="FM01", series_codes=["A"], frequency="M",
             start_period="202601", end_period="202612",
         )
+
+
+def test_macro_fetch_api_persists_shared_snapshot_and_unlocks_readiness(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    payload = {
+        "STATUS": 200,
+        "DATE": "2027-01-01T10:00:00+09:00",
+        "NEXTPOSITION": None,
+        "RESULTSET": [{
+            "SERIES_CODE": "TEST_RATE",
+            "NAME_OF_TIME_SERIES_J": "テスト金利",
+            "UNIT_J": "%",
+            "FREQUENCY": "MONTHLY",
+            "CATEGORY_J": "金利",
+            "LAST_UPDATE": 20261230,
+            "VALUES": {"SURVEY_DATES": [202610, 202611], "VALUES": [0.5, 0.75]},
+        }],
+    }
+    monkeypatch.setattr(
+        "investment_system.data.providers.bank_of_japan.requests.get",
+        lambda *args, **kwargs: FakeResponse(payload),
+    )
+
+    with TestClient(app) as client:
+        response = client.post("/api/v1/data/fetch/macro", json={
+            "db_name": "FM01",
+            "series_codes": ["TEST_RATE"],
+            "frequency": "M",
+            "start_period": "202610",
+            "end_period": "202611",
+        })
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["dataset"]["dataset_type"] == "macro"
+        assert body["dataset"]["subject"] is None
+        assert len(body["dataset"]["payload"]["records"]) == 2
+
+        readiness = client.get(
+            "/api/v1/departments/readiness",
+            params={"subject": "7203.T"},
+        )
+        assert readiness.status_code == 200, readiness.text
+        macro = next(
+            item for item in readiness.json()["departments"]
+            if item["department_id"] == "macro"
+        )
+        assert macro["readiness_state"] == "data_requirements_met"
