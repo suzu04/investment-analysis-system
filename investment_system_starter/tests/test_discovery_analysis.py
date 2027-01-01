@@ -45,7 +45,7 @@ def test_discovery_attaches_explicit_flows_derivatives_and_news_by_symbol():
 def test_discovery_runner_registered_and_missing_optional_data_is_reported():
     assert "discovery" in supported_analysis_departments()
     stored = SimpleNamespace(dataset_type="market", subject="JP_UNIVERSE", provider="manual",
-        payload={"records": [{"symbol": "AAA", "date": "2026-001", "close": 100}]},
+        payload={"records": [{"symbol": "AAA", "date": "2026-01-01", "close": 100}]},
         fetched_at=datetime.now(timezone.utc), data_as_of=None, quality="high",
         status="available", unit=None, warnings=[])
     result, _ = run_department_analysis("discovery", "JP_UNIVERSE", [stored])
