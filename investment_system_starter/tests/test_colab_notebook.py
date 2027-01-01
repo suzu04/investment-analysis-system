@@ -14,8 +14,10 @@ def test_colab_workspace_notebook_is_valid_and_python_cells_compile():
         source = "".join(cell["source"])
         compile(source, f"{notebook.name}:cell-{index}", "exec")
 
-    all_source = "\\n".join(
+    all_source = "\n".join(
         "".join(cell["source"]) for cell in document["cells"]
     )
     assert "COLAB_SMOKE_TEST: PASS" in all_source
     assert "execution_authorized" in all_source
+    assert "/api/v1/backtesting/run" in all_source
+    assert "COLAB-SMOKE-BT" in all_source
