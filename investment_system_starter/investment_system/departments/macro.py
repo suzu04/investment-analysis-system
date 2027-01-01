@@ -75,7 +75,7 @@ class MacroAnalysis(AnalysisDepartment):
                 return AnalysisResult(
                     department=self.name, symbol=request.symbol, signal=Signal.unavailable,
                     score=0, confidence=0,
-                    summary="マクロ時系列に地域または通貨の混在・欠損があるため、単一系列として評価できません。",
+                    summary="マクロ時系列に複数の国・地域または通貨の混在・欠損があるため、単一系列として評価できません。",
                     evidence=[f"最新観測日={observation_date}", *reasons],
                     risks=["異なる国・地域・通貨のマクロ指標を混在させず、地域・通貨ごとにデータセットを分けてください。"],
                     data_as_of=snapshot.data_as_of, source=snapshot.source,
