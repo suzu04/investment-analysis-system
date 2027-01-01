@@ -57,9 +57,34 @@ Colab上で外部からAPIへアクセスするには、別途Colabのポート�
 | POST | `/api/v1/risk/assess` | リスク評価 |
 | POST | `/api/v1/portfolio/allocate` | 上限付き均等配分 |
 | POST | `/api/v1/backtesting/metrics` | リターン・ボラティリティ・Sharpe・最大DD |
+| POST | `/api/v1/backtesting/run` | 共通DBの日足データで移動平均戦略を検証し、損益曲線・売買履歴・買い持ち比較を返す |
 | GET | `/api/v1/dashboard/overview` | DB蓄積件数・稼働概要 |
 | POST | `/api/v1/system/overview-report` | データ鮮度・品質・提供元・14部門・レポート状況を集計してoverallレポートとして保存 |
 | POST | `/api/v1/departments/analyze-all` | 12部門の独立分析を対象ごとに一括実行し、個別レポートとして保存 |
+
+
+### DB保存データを使ったバックテスト
+
+先に対象銘柄の日足OHLCVを共通DBへ保存し、`POST /api/v1/backtesting/run` を実行します。価格データが不足している場合はエラーにし、取得できた期間・品質・警告を結果に含めます。
+
+```json
+{
+  "symbol": "7203.T",
+  "start": "2025-01-06",
+  "end": "2026-12-18",
+  "short_window": 20,
+  "long_window": 60,
+  "initial_capital": 1000000,
+  "commission_rate": 0.001,
+  "slippage_rate": 0.0005,
+  "lot_size": 100
+}
+```
+
+- シグナルは当日の終値で計算し、約定は翌営業日の始値とします。
+- 手数料・スリッページ・売買単位を反映し、ロングオンリーで検証します。
+- 戦略の最終評価額・年率リターン・年率ボラティリティ・Sharpe比・最大ドローダウンと、同期間の買い持ち比較を返します。
+- これは研究用シミュレーションです。自動発注・証券口座接続・注文承認は行いません。
 
 ### 日足株価の取得
 
