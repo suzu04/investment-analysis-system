@@ -831,3 +831,29 @@ def test_review_flags_missing_upstream_report_and_input_dataset_references():
         item for item in result["unverified_items"]
         if item["type"] in {"missing_upstream_report", "missing_input_dataset"}
     ]) == 2
+
+
+def test_review_does_not_call_intentionally_omitted_lineage_broken():
+    package = {
+        "include_lineage": False,
+        "reports": [{
+            "report_id": "r1",
+            "department_id": "market",
+            "status": "available",
+            "upstream_report_ids": ["not-collected"],
+            "input_dataset_ids": ["not-collected-either"],
+            "body": {},
+        }],
+        "datasets": [],
+    }
+
+    result = review_research_package(package)
+
+    assert any(
+        item["type"] == "lineage_intentionally_omitted"
+        for item in result["unverified_items"]
+    )
+    assert not any(
+        item["type"] == "missing_lineage_references"
+        for item in result["issues"]
+    )
