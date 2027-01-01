@@ -185,7 +185,7 @@ def get_modules():
 
 @router.get("/departments")
 def get_department_registry():
-    """13部門の役割・入力データ・出力レポート・実装状況を返す。"""
+    """14部門の役割・入力データ・出力レポート・実装状況を返す。"""
     supported = set(supported_analysis_departments())
     departments = list_departments()
     for department in departments:
@@ -206,7 +206,7 @@ def get_departments_readiness(
     subject: str | None = None,
     db: Session = Depends(get_db),
 ):
-    """全13部門の必要データ・取得状況・分析実行可否を横断表示する。"""
+    """全14部門の必要データ・取得状況・分析実行可否を横断表示する。"""
     coverage_items = {
         item["dataset_type"]: item
         for item in get_data_coverage().get("coverage", [])
@@ -856,7 +856,7 @@ def create_system_overview_report(db: Session = Depends(get_db)):
         input_dataset_ids=[item.id for item in snapshots],
         upstream_report_ids=[],
         body=body,
-        methodology="共通データスナップショット、既存の鮮度判定、データ提供元カタログ、13部門の定義、部門レポート件数を読み取り集計。",
+        methodology="共通データスナップショット、既存の鮮度判定、データ提供元カタログ、14部門の定義、部門レポート件数を読み取り集計。",
         limitations=[
             "取得状況はDBに登録されたスナップショットに基づき、外部提供元の実稼働やデータ内容の正しさを独立検証しません。",
             "必要データの有無は種別単位の概況であり、対象銘柄・期間・単位の適合性までは保証しません。",
@@ -1496,7 +1496,7 @@ def list_department_reports(
 
 @router.get("/reports/summary")
 def summarize_department_reports(db: Session = Depends(get_db)):
-    """13部門ごとのレポート蓄積・最新状態を一覧化する。"""
+    """14部門ごとのレポート蓄積・最新状態を一覧化する。"""
     departments = list_departments()
     summary = []
     for department in departments:
