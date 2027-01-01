@@ -206,7 +206,8 @@ The repository currently implements the initial usable workflow in code. This is
 | Department | Current execution type | Implemented scope |
 |---|---|---|
 | overall | Platform overview workflow | Data/source/report inventory, freshness and quality summaries, department data gaps, saved system-status report |
-| market | Independent analyzer | Basic market and macro context from registered snapshots |
+| market | Independent analyzer | Price/volume statistics from registered market snapshots |
+| macro | Independent analyzer | Supplied macroeconomic indicators; no automatic region-to-security mapping |
 | market_structure | Independent analyzer | Explicit futures/options/positioning metrics when supplied; no inference from OHLCV |
 | flows | Independent analyzer | Flow metrics when supplied; unavailable/partial when missing |
 | sector | Independent analyzer | Sector membership, relative strength and supplied fundamentals/flows/earnings |
