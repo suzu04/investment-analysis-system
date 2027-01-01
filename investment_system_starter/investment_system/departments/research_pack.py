@@ -120,18 +120,31 @@ def _market_integrity(dataset):
         return []
     issues = []
     date_keys = []
+    symbol_fields = ("symbol", "ticker", "instrument", "instrument_id", "code")
     for record in records:
         if not isinstance(record, dict):
             continue
         raw_date = next((record.get(key) for key in _DATE_FIELDS if record.get(key) not in (None, "")), None)
         parsed = _date_value(raw_date)
         if parsed is not None:
-            date_keys.append(parsed.isoformat())
+            instrument = next(
+                (str(record.get(key)).strip() for key in symbol_fields
+                 if record.get(key) not in (None, "") and str(record.get(key)).strip()),
+                None,
+            )
+            date_keys.append((instrument, parsed.isoformat()))
     duplicate_counts = {key: count for key, count in Counter(date_keys).items() if count > 1}
-    duplicates = sorted(duplicate_counts)
+    duplicates = sorted({item[1] for item in duplicate_counts})
     if duplicates:
-        issues.append({"type": "duplicate_observation_dates", "dates": duplicates,
-                       "count": sum(duplicate_counts.values())})
+        issues.append({
+            "type": "duplicate_observation_dates",
+            "dates": duplicates,
+            "observations": [
+                {"symbol": symbol, "date": observation_date, "count": count}
+                for (symbol, observation_date), count in sorted(duplicate_counts.items(), key=lambda item: (item[0][0] or "", item[0][1]))
+            ],
+            "count": sum(duplicate_counts.values()),
+        })
     aliases = {
         "open": ("open", "Open"), "high": ("high", "High"),
         "low": ("low", "Low"), "close": ("close", "Close"),
