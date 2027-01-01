@@ -43,6 +43,7 @@ def test_dataset_api_saves_and_searches_shared_data(client):
     shared_item = shared.json()["results"][0]
     assert shared_item["market"] == "US"
     assert shared_item["timeframe"] == "1d"
+    assert shared_item["timezone"] is None
 
 
 def test_dataset_search_prefers_latest_snapshot_when_data_as_of_matches(client):
