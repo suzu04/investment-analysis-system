@@ -76,7 +76,10 @@ def apply_evidence_quality_adjustment(result):
     if not factors:
         return result
 
-    adjusted = round(result.confidence * min(factors), 4)
+    combined_factor = 1.0
+    for factor in factors:
+        combined_factor *= factor
+    adjusted = round(result.confidence * combined_factor, 4)
     note = "入力データの状態・品質を考慮して信頼度を調整: " + "、".join(reasons)
     return result.model_copy(update={
         "confidence": adjusted,
