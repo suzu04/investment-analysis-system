@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import date, datetime
+import json
 from typing import Any
 import math
 
@@ -19,6 +21,47 @@ def _num(value: Any) -> float | None:
 
 def _expiry_key(value: Any) -> str:
     return str(value or "")
+
+
+def _observation_date(row: dict) -> str | None:
+    value = row.get("date") or row.get("as_of") or row.get("observed_at") or row.get("report_date")
+    if value is None or not str(value).strip():
+        return None
+    raw = str(value).strip()
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")).date().isoformat()
+    except ValueError:
+        try:
+            return date.fromisoformat(raw).isoformat()
+        except ValueError:
+            return "INVALID:" + raw
+
+
+def _scoped_records(records: list[dict], symbol: str) -> tuple[list[dict], int]:
+    """銘柄タグ付き共通スナップショットでは対象銘柄だけを採用する。"""
+    keys = ("underlying_symbol", "underlying", "root_symbol", "ticker", "symbol")
+    valid = [row for row in records if isinstance(row, dict)]
+    tagged = [row for row in valid if any(str(row.get(key) or "").strip() for key in keys)]
+    if not tagged:
+        return valid, 0
+    selected = [
+        row for row in tagged
+        if any(str(row.get(key) or "").strip() == symbol for key in keys)
+    ]
+    return selected, len(valid) - len(selected)
+
+
+def _latest_unique_rows(records: list[dict]) -> list[dict]:
+    """最新観測日の行だけを返し、日付混在・同日競合は除外する。"""
+    if not records:
+        return []
+    dated = [(_observation_date(row), row) for row in records]
+    if any(day is None or day.startswith("INVALID:") for day, _ in dated):
+        return []
+    latest = max(day for day, _ in dated)
+    rows = [row for day, row in dated if day == latest]
+    # 同日の複数行はオプションのstrikeや先物の限月など正当な複数観測を許容する。
+    return rows
 
 
 class MarketStructureAnalysis(AnalysisDepartment):
@@ -48,25 +91,34 @@ class MarketStructureAnalysis(AnalysisDepartment):
         evidence: list[str] = []
         risks: list[str] = []
         limitations: list[str] = []
+        scope_exclusions = {}
         spot = None
         spot_as_of = None
         market = datasets.get("market")
         if market and market.records:
-            market_rows = [r for r in market.records if isinstance(r, dict)
-                           and _num(r.get("close")) is not None]
-            dated_market = [r for r in market_rows if r.get("date") or r.get("as_of")]
-            if dated_market:
-                latest_market = max(dated_market,
-                    key=lambda r: str(r.get("date") or r.get("as_of")))
-                spot = _num(latest_market.get("close"))
-                spot_as_of = str(latest_market.get("date") or latest_market.get("as_of"))
-            elif market_rows:
-                spot = _num(market_rows[-1].get("close"))
+            market_rows, excluded = _scoped_records(market.records, request.symbol)
+            scope_exclusions["market"] = excluded
+            market_rows = [r for r in market_rows if _num(r.get("close")) is not None]
+            dated_market = [( _observation_date(r), r) for r in market_rows]
+            if dated_market and all(day and not day.startswith("INVALID:") for day, _ in dated_market):
+                latest_date = max(day for day, _ in dated_market)
+                latest_rows = [r for day, r in dated_market if day == latest_date]
+                closes = {_num(r.get("close")) for r in latest_rows}
+                if len(closes) == 1:
+                    spot = next(iter(closes))
+                    spot_as_of = latest_date
+                else:
+                    risks.append("現物データの最新観測日に異なる終値が複数あるためベーシスを算出しません。")
+            elif market_rows and not any(day for day, _ in dated_market):
+                if len({_num(r.get("close")) for r in market_rows}) == 1:
+                    spot = _num(market_rows[-1].get("close"))
 
         # Futures: retain expiry granularity; basis only when a comparable spot is supplied.
         futures = datasets.get("futures")
         if futures and futures.records:
-            rows = [r for r in futures.records if isinstance(r, dict)]
+            rows, excluded = _scoped_records(futures.records, request.symbol)
+            scope_exclusions["futures"] = excluded
+            rows = _latest_unique_rows(rows)
             contracts = []
             for row in rows:
                 price = _num(row.get("close", row.get("price", row.get("last"))))
@@ -77,10 +129,10 @@ class MarketStructureAnalysis(AnalysisDepartment):
                     "expiry": row.get("expiry"),
                     "price": price, "open_interest": oi, "volume": volume,
                 }
-                futures_as_of = row.get("date") or row.get("as_of") or row.get("observed_at")
+                futures_as_of = _observation_date(row)
                 if (price is not None and spot is not None and spot > 0
                         and futures_as_of and spot_as_of
-                        and str(futures_as_of)[:10] == spot_as_of[:10]):
+                        and futures_as_of == spot_as_of):
                     item["basis"] = price - spot
                     item["basis_pct"] = price / spot - 1
                 contracts.append(item)
@@ -121,7 +173,9 @@ class MarketStructureAnalysis(AnalysisDepartment):
         # Options: ratios are computed only with both call and put observations.
         options = datasets.get("options_surface")
         if options and options.records:
-            rows = [r for r in options.records if isinstance(r, dict)]
+            rows, excluded = _scoped_records(options.records, request.symbol)
+            scope_exclusions["options_surface"] = excluded
+            rows = _latest_unique_rows(rows)
             iv_by_expiry = defaultdict(list)
             for row in rows:
                 expiry = _expiry_key(row.get("expiry")) or "unspecified"
@@ -193,9 +247,9 @@ class MarketStructureAnalysis(AnalysisDepartment):
         positioning = datasets.get("positioning")
         if positioning and positioning.records:
             grouped = defaultdict(list)
-            for row in positioning.records:
-                if not isinstance(row, dict):
-                    continue
+            scoped_positioning, excluded = _scoped_records(positioning.records, request.symbol)
+            scope_exclusions["positioning"] = excluded
+            for row in scoped_positioning:
                 participant = str(row.get("participant", row.get("category", "unspecified")))
                 instrument = str(row.get("instrument", row.get("contract", row.get("symbol", "unspecified"))))
                 source = str(row.get("source") or "unspecified")
@@ -207,7 +261,7 @@ class MarketStructureAnalysis(AnalysisDepartment):
                         net = long_pos - short_pos
                 if net is not None:
                     grouped[group_key].append({
-                        "date": str(row.get("date", row.get("report_date", ""))),
+                        "date": _observation_date(row),
                         "net_position": net,
                         "change_net": _num(row.get("change_net")),
                         "source": row.get("source"),
@@ -215,13 +269,24 @@ class MarketStructureAnalysis(AnalysisDepartment):
             summary = {}
             for (participant, instrument, source), observations in grouped.items():
                 dated = [x for x in observations if x["date"]]
+                if dated and len(dated) != len(observations):
+                    limitations.append("ポジショニングの日時付き・日時なしレコードが混在する区分は除外しました。")
+                    continue
+                if any(x["date"].startswith("INVALID:") for x in dated):
+                    limitations.append("不正な観測日を含むポジショニング区分を除外しました。")
+                    continue
                 if dated:
                     latest_date = max(x["date"] for x in dated)
                     latest_rows = [x for x in dated if x["date"] == latest_date]
-                    latest = latest_rows[-1]
+                    distinct_latest = {json.dumps(x, sort_keys=True, ensure_ascii=False, default=str)
+                                       for x in latest_rows}
+                    if len(distinct_latest) > 1:
+                        limitations.append("同一観測日に競合するポジショニング値がある区分は除外しました。")
+                        continue
+                    latest = latest_rows[0]
                     prior_dates = sorted({x["date"] for x in dated if x["date"] < latest_date})
-                    prior = ([x for x in dated if x["date"] == prior_dates[-1]][-1]
-                             if prior_dates else None)
+                    prior_rows = [x for x in dated if x["date"] == prior_dates[-1]] if prior_dates else []
+                    prior = prior_rows[0] if prior_rows else None
                 else:
                     latest = observations[-1]
                     prior = observations[-2] if len(observations) >= 2 else None
@@ -250,17 +315,30 @@ class MarketStructureAnalysis(AnalysisDepartment):
                 "gamma_exposure", "volatility_index", "term_structure_slope",
             )
             explicit = {}
-            for row in derivatives.records:
-                if not isinstance(row, dict):
-                    continue
+            scoped_derivatives, excluded = _scoped_records(derivatives.records, request.symbol)
+            scope_exclusions["derivatives"] = excluded
+            dated_derivatives = [( _observation_date(row), row) for row in scoped_derivatives]
+            if dated_derivatives and all(day and not day.startswith("INVALID:") for day, _ in dated_derivatives):
+                latest_date = max(day for day, _ in dated_derivatives)
+                scoped_derivatives = [row for day, row in dated_derivatives if day == latest_date]
+            elif any(day for day, _ in dated_derivatives):
+                scoped_derivatives = []
+                limitations.append("derivativesの観測日が欠損・不正なレコードと混在するため、集計値を除外しました。")
+            for row in scoped_derivatives:
                 for field in direct_fields:
                     value = _num(row.get(field))
                     if value is not None:
-                        explicit[field] = value
+                        explicit.setdefault(field, set()).add(value)
+            explicit = {field: next(iter(values)) for field, values in explicit.items()
+                        if len(values) == 1}
             if explicit:
                 metrics["reported_derivatives_metrics"] = explicit
                 evidence.append("derivativesの集計指標は提供元の値をそのまま記録")
 
+        if scope_exclusions:
+            metrics["symbol_scope_exclusions"] = scope_exclusions
+            if any(scope_exclusions.values()):
+                risks.append("共通スナップショットから対象銘柄以外の市場構造レコードを除外しました。")
         source_snapshots = list(used.values())
         statuses = {getattr(s.status, "value", str(s.status)) for s in source_snapshots}
         missing = sorted({"derivatives", "options_surface", "futures", "positioning"} - set(used))
