@@ -35,8 +35,17 @@ def normalize_market_frame(records: list[dict[str, Any]]) -> tuple[pd.DataFrame,
         diagnostics["invalid_date_rows"] = int((~valid_date).sum())
         frame = frame.loc[valid_date].copy()
         frame = frame.sort_values(["date", "_input_order"], kind="mergesort")
-        diagnostics["duplicate_date_rows"] = int(frame.duplicated(subset=["date"], keep="last").sum())
-        frame = frame.drop_duplicates(subset=["date"], keep="last")
+        duplicate_mask = frame.duplicated(subset=["date"], keep=False)
+        diagnostics["duplicate_date_rows"] = int(duplicate_mask.sum() - frame.loc[duplicate_mask, "date"].nunique())
+        conflicting_dates = set()
+        for observation_date, group in frame.loc[duplicate_mask].groupby("date", sort=False):
+            comparable = group.drop(columns=["_input_order", "date"], errors="ignore")
+            if len(comparable.drop_duplicates()) > 1:
+                conflicting_dates.add(observation_date)
+        diagnostics["conflicting_duplicate_date_groups"] = len(conflicting_dates)
+        if conflicting_dates:
+            frame = frame.loc[~frame["date"].isin(conflicting_dates)].copy()
+        frame = frame.drop_duplicates(subset=["date"], keep="first")
 
     if "volume" in frame.columns:
         frame["volume"] = pd.to_numeric(frame["volume"], errors="coerce")
