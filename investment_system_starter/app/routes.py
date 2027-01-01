@@ -3,7 +3,7 @@ import json
 from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StrictFloat, StrictInt, StrictStr, field_validator, model_validator
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -189,22 +189,22 @@ class AnalysisFromDatabaseRequest(BaseModel):
 
 
 class PortfolioAllocationRequest(BaseModel):
-    symbols: list[str] = Field(min_length=1)
-    max_weight: float = Field(default=0.10, gt=0, le=1)
+    symbols: list[StrictStr] = Field(min_length=1)
+    max_weight: StrictFloat = Field(default=0.10, gt=0, le=1)
 
 
 class RiskAssessmentRequest(BaseModel):
-    symbol: str
-    proposed_weight: float
-    annualized_volatility: float | None = None
-    portfolio_weight: float | None = None
-    liquidity_value: float | None = None
+    symbol: StrictStr = Field(..., min_length=1)
+    proposed_weight: StrictFloat
+    annualized_volatility: StrictFloat | None = None
+    portfolio_weight: StrictFloat | None = None
+    liquidity_value: StrictFloat | None = None
 
 
 class BacktestMetricsRequest(BaseModel):
-    returns: list[float]
-    risk_free_rate: float = 0.0
-    periods_per_year: int = Field(default=252, gt=0)
+    returns: list[StrictFloat]
+    risk_free_rate: StrictFloat = 0.0
+    periods_per_year: StrictInt = Field(default=252, gt=0)
 
 
 def request_to_dict(request):
