@@ -399,11 +399,13 @@ class MarketStructureAnalysis(AnalysisDepartment):
             "ポジショニングの前期比は参加者・商品・出典・通貨・数量単位ごとに分離します。",
         ])
         primary = next(iter(used.values()))
+        method_confidence = min(0.8, 0.3 + 0.1 * len(metrics))
         metrics.update(input_data_reliability_for_snapshots(used))
+        metrics["method_confidence"] = round(method_confidence, 4)
         as_of_values = [s.data_as_of for s in source_snapshots if s.data_as_of]
         return AnalysisResult(
             department=self.name, symbol=request.symbol,
-            signal=Signal.neutral, score=0.0, confidence=min(0.8, 0.3 + 0.1*len(metrics)),
+            signal=Signal.neutral, score=0.0, confidence=method_confidence,
             summary=f"{len(metrics)}種類の市場構造指標を入力データから整理しました。方向性判断は行っていません。",
             evidence=evidence, risks=risks, metrics=metrics,
             data_as_of=max(as_of_values, default=None),
