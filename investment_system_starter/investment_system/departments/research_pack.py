@@ -14,6 +14,20 @@ DATASET_FRESHNESS_DAYS = {
     "sector_membership": 365, "corporate_actions": 365,
 }
 
+DATASET_TYPE_ALIASES = {
+    "market_ohlcv": "market",
+    "indices": "market",
+    "flow": "flows",
+    "flows": "flows",
+    "investor_flows": "flows",
+    "fundamentals": "fundamental",
+}
+
+
+def canonical_dataset_type(dataset_type):
+    """部門実行APIと同じ別名を、研究パックの検査にも適用する。"""
+    return DATASET_TYPE_ALIASES.get(dataset_type, dataset_type)
+
 
 def dataset_freshness(dataset: dict, now: datetime | None = None) -> dict:
     """データ種別ごとの初期目安で、観測日を優先して鮮度を判定する。"""
@@ -40,7 +54,7 @@ def dataset_freshness(dataset: dict, now: datetime | None = None) -> dict:
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
 
-    dataset_type = dataset.get("dataset_type") or "unknown"
+    dataset_type = canonical_dataset_type(dataset.get("dataset_type") or "unknown")
     threshold = DATASET_FRESHNESS_DAYS.get(dataset_type)
     age_days = max(0, (now - timestamp).total_seconds() / 86400) if timestamp else None
     if dataset.get("status") in ("unavailable", "failed"):
@@ -236,9 +250,7 @@ def review_research_package(package: dict) -> dict:
             period = _dataset_period(dataset)
             if period is None:
                 continue
-            dataset_type = {"flow": "flows", "flows": "flows"}.get(
-                dataset.get("dataset_type"), dataset.get("dataset_type") or "unknown"
-            )
+            dataset_type = canonical_dataset_type(dataset.get("dataset_type") or "unknown")
             item = {
                 "report_id": report.get("report_id"),
                 "department_id": department,
@@ -257,6 +269,12 @@ def review_research_package(package: dict) -> dict:
             len(report.get("upstream_report_ids") or []) for report in reports
         )
         if referenced_dataset_count or referenced_report_count:
+            unverified.append({
+                "type": "lineage_intentionally_omitted",
+                "dataset_reference_count": referenced_dataset_count,
+                "report_reference_count": referenced_report_count,
+                "message": "上流データ・上流レポートの収集が指定により省略されています。",
+            })
             limitations.append({
                 "report_id": None,
                 "text": (
@@ -268,12 +286,10 @@ def review_research_package(package: dict) -> dict:
             })
 
     for dataset in datasets:
-        if dataset.get("dataset_type") == "market":
+        if canonical_dataset_type(dataset.get("dataset_type")) == "market":
             for integrity_issue in _market_integrity(dataset):
                 dataset_integrity_issues.append({"dataset_id": dataset.get("dataset_id"), **integrity_issue})
-        dataset_type = {"flow": "flows", "flows": "flows"}.get(
-            dataset.get("dataset_type"), dataset.get("dataset_type") or "unknown"
-        )
+        dataset_type = canonical_dataset_type(dataset.get("dataset_type") or "unknown")
         metadata = {
             key: dataset.get(key)
             for key in ("unit", "currency", "timezone")
