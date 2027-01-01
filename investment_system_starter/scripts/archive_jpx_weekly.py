@@ -16,7 +16,7 @@ from investment_system.data.services.jpx_workbook_archive import archive_jpx_wor
 
 
 def main() -> int:
-    workbook = JpxFlowDataService(None).download_latest_workbook()
+    workbook = JpxFlowDataService.download_latest_workbook()
     result = archive_jpx_workbook(
         workbook,
         PROJECT_ROOT / "data" / "raw" / "jpx" / "weekly",
