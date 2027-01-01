@@ -30,7 +30,7 @@ def normalize_market_frame(records: list[dict[str, Any]]) -> tuple[pd.DataFrame,
     frame = frame.loc[valid_close].copy()
 
     if "date" in frame.columns:
-        frame["date"] = pd.to_datetime(frame["date"], errors="coerce", utc=True)
+        frame["date"] = pd.to_datetime(frame["date"], format="mixed", errors="coerce", utc=True)
         valid_date = frame["date"].notna()
         diagnostics["invalid_date_rows"] = int((~valid_date).sum())
         frame = frame.loc[valid_date].copy()
