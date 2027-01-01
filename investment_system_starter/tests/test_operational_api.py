@@ -113,3 +113,83 @@ def test_overall_report_is_saved_with_platform_inventory():
     assert "recent_warnings" in overview
     assert client.get(f"/api/v1/reports/{report['report_id']}").status_code == 200
     assert "投資判断" in overview["notice"]
+
+
+
+def _create_department_input(dataset_type, subject, *, payload=None):
+    response = client.post(
+        "/api/v1/datasets",
+        json={
+            "dataset_type": dataset_type,
+            "subject": subject,
+            "provider": "test-fixture",
+            "quality": "high",
+            "status": "available",
+            "payload": payload or {"records": []},
+        },
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["dataset_id"]
+
+
+def test_market_structure_standard_run_loads_required_dataset_group():
+    subject = "AUTO-MARKET-STRUCTURE-GROUP"
+    futures_id = _create_department_input("futures", subject)
+    _create_department_input("options_surface", subject)
+
+    response = client.post(
+        "/api/v1/departments/market_structure/analyze",
+        json={"subject": subject},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    manifest_ids = {
+        item["dataset_id"]
+        for item in body["report"]["body"]["input_dataset_manifest"]
+    }
+    assert futures_id in manifest_ids
+    assert len(manifest_ids) == 1
+    assert body["report"]["body"]["missing_required_dataset_groups"] == []
+    assert body["report"]["status"] == "available"
+
+
+def test_market_structure_report_marks_missing_required_dataset_group():
+    subject = "AUTO-MARKET-STRUCTURE-MISSING-GROUP"
+
+    response = client.post(
+        "/api/v1/departments/market_structure/analyze",
+        json={"subject": subject},
+    )
+
+    assert response.status_code == 200, response.text
+    report = response.json()["report"]
+    assert report["status"] == "partial"
+    assert report["body"]["missing_required_dataset_groups"] == [
+        ["derivatives", "options_surface", "futures", "positioning"]
+    ]
+
+
+def test_sector_standard_run_loads_optional_datasets_automatically():
+    subject = "AUTO-SECTOR-OPTIONAL-DATA"
+    expected_ids = {
+        _create_department_input("sector_membership", subject),
+        _create_department_input("market", subject),
+        _create_department_input("fundamental", subject),
+        _create_department_input("flow", subject),
+        _create_department_input("earnings", subject),
+    }
+
+    response = client.post(
+        "/api/v1/departments/sector/analyze",
+        json={"subject": subject},
+    )
+
+    assert response.status_code == 200, response.text
+    report = response.json()["report"]
+    manifest_ids = {
+        item["dataset_id"]
+        for item in report["body"]["input_dataset_manifest"]
+    }
+    assert expected_ids.issubset(manifest_ids)
+    assert report["body"]["missing_required_dataset_types"] == []
