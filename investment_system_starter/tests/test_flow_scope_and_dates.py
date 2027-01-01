@@ -6,9 +6,9 @@ from investment_system.common.schemas import (
 from investment_system.departments.flows import FlowAnalysis
 
 
-def snapshot(records):
+def snapshot(records, symbol=None):
     return DatasetSnapshot(
-        dataset="flows", symbol=None, records=records, source="test",
+        dataset="flows", symbol=symbol, records=records, source="test",
         data_as_of=datetime.now(timezone.utc),
         quality=DataQuality.high, status=DataStatus.available,
     )
@@ -67,3 +67,14 @@ def test_flow_analysis_normalizes_timestamp_dates_before_selecting_latest():
 
     assert result.metrics["net_flow"] == 200
     assert result.metrics["observation_date"] == "2026-12-31"
+
+
+def test_flow_analysis_rejects_untagged_records_from_another_snapshot_symbol():
+    result = FlowAnalysis().analyze(AnalysisRequest(
+        symbol="7203.T",
+        datasets={"flows": snapshot([
+            {"date": "2026-12-31", "net_flow": 999},
+        ], symbol="6758.T")},
+    ))
+    assert result.signal == Signal.unavailable
+    assert result.metrics["symbol_scope_rejected"] is True
