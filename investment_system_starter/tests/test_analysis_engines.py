@@ -31,6 +31,25 @@ def test_flow_analysis_uses_flow_dataset():
 
 
 
+def test_flow_analysis_rejects_multiple_records_on_latest_date():
+    snapshot = DatasetSnapshot(
+        dataset="flows", symbol="TEST",
+        records=[
+            {"date": "2026-12-31", "participant": "foreign", "net_flow": 100},
+            {"date": "2026-12-31", "participant": "domestic", "net_flow": -50},
+            {"date": "2026-12-30", "participant": "foreign", "net_flow": 20},
+        ],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FlowAnalysis().analyze(
+        AnalysisRequest(symbol="TEST", datasets={"flows": snapshot})
+    )
+    assert result.signal == Signal.unavailable
+    assert result.confidence == 0
+    assert "複数の資金フローレコード" in result.summary
+
+
 def test_flow_analysis_does_not_combine_incompatible_metrics_into_a_signal():
     snapshot = DatasetSnapshot(
         dataset="flows", symbol="TEST",
