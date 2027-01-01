@@ -310,3 +310,23 @@ def test_sector_financial_medians_require_matching_metric_units():
     assert sector["fundamental_metric_unit_alignment"]["revenue_growth"]["aligned"] is False
     assert sector["revenue_growth_median"] is None
     assert any("単位が混在" in risk for risk in result.risks)
+
+
+
+def test_sector_rejects_consistently_tagged_but_unsupported_percent_units():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials"},
+            {"symbol": "BBB", "sector": "Industrials"},
+        ]),
+        "fundamental": snap("fundamental", [
+            {"symbol": "AAA", "date": "2026-09-30", "period_end": "2026-06-30",
+             "revenue_growth": 12, "revenue_growth_unit": "percent"},
+            {"symbol": "BBB", "date": "2026-09-30", "period_end": "2026-06-30",
+             "revenue_growth": 15, "revenue_growth_unit": "percent"},
+        ]),
+    })
+    result = SectorAnalysis().analyze(request)
+    sector = result.metrics["sectors"]["Industrials"]
+    assert sector["fundamental_metric_unit_alignment"]["revenue_growth"]["aligned"] is False
+    assert sector["revenue_growth_median"] is None
