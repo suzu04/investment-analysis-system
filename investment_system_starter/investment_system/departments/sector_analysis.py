@@ -69,10 +69,12 @@ class SectorAnalysis(AnalysisDepartment):
             symbol = str(row.get("symbol") or row.get("ticker") or "").strip()
             sector = str(row.get("sector") or row.get("industry") or "").strip()
             if symbol and sector:
+                region = str(row.get("region") or "").strip()
                 members[symbol] = {
                     "sector": sector,
+                    "region": region or None,
+                    "sector_key": f"{region} / {sector}" if region else sector,
                     "weight": _number(row.get("weight")),
-                    "region": row.get("region"),
                 }
         if not members:
             return AnalysisResult(
@@ -132,8 +134,9 @@ class SectorAnalysis(AnalysisDepartment):
         earnings_rows, ambiguous_earnings_symbols = _latest_by_symbol(earnings.records) if earnings else ({}, set())
 
         sectors = defaultdict(list)
+        # 同名セクターでも地域が異なる市場は別々に集計する。
         for symbol, info in members.items():
-            sectors[info["sector"]].append(symbol)
+            sectors[info["sector_key"]].append(symbol)
 
         sector_results = {}
         for sector, symbols in sorted(sectors.items()):
@@ -259,6 +262,7 @@ class SectorAnalysis(AnalysisDepartment):
             risks.append("市場データの不正終値・不正日付・重複日を除外して集計しました。")
         limitations = [
             "セクター集計は登録された構成銘柄に依存し、未登録銘柄や指数構成変更を自動補正しません。",
+            "regionが登録された銘柄は地域/セクター単位で分離します。region未設定の銘柄は地域不明としてセクター名だけで集計されるため、異なる地域を混在させないよう地域情報を登録してください。",
             "価格モメンタムは構成銘柄の単純中央値であり、時価総額加重セクター指数ではありません。",
             "資金フローは銘柄別最新レコードの観測日が一致する場合のみ中央値を算出します。金額系は合計せず、通貨・倍率の統一は取込側で必要です。",
             "財務・決算指標は銘柄間で会計期間キー（period_end/fiscal_period/period/date）が一致する場合のみ横断集計します。不一致または未設定の場合は中央値を出しません。",
