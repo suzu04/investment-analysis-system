@@ -305,8 +305,8 @@ def review_research_package(package: dict) -> dict:
         dataset_type = canonical_dataset_type(dataset.get("dataset_type") or "unknown")
         metadata = {
             key: dataset.get(key)
-            for key in ("unit", "currency", "timezone")
-            if dataset.get(key) not in (None, "")
+            for key in ("unit", "currency", "timezone", "market", "timeframe")
+            if dataset.get(key) not in (None, "", "unknown")
         }
         metadata_by_type_subject[(dataset_type, dataset.get("subject"))].append({
             "dataset_id": dataset.get("dataset_id"),
@@ -328,7 +328,7 @@ def review_research_package(package: dict) -> dict:
     metadata_conflicts = []
     incomplete_metadata = []
     for (dataset_type, subject), items in metadata_by_type_subject.items():
-        for field in ("unit", "currency", "timezone"):
+        for field in ("unit", "currency", "timezone", "market", "timeframe"):
             values = sorted({item["metadata"].get(field) for item in items if item["metadata"].get(field)})
             populated_items = [item for item in items if item["metadata"].get(field)]
             if len(values) > 1:
@@ -531,13 +531,13 @@ def review_research_package(package: dict) -> dict:
         issues.append({
             "type": "inconsistent_data_metadata",
             "details": metadata_conflicts,
-            "message": "同じ種類・同じ対象のデータで単位、通貨、タイムゾーンのメタデータが異なります。換算・統一が確認できるまで数値を直接比較しないでください。",
+            "message": "同じ種類・同じ対象のデータで単位、通貨、タイムゾーン、市場、時間軸のメタデータが異なります。条件の統一が確認できるまで数値を直接比較しないでください。",
         })
     if incomplete_metadata:
         issues.append({
             "type": "incomplete_data_metadata",
             "details": incomplete_metadata,
-            "message": "同じ種類・同じ対象の複数データセットで単位、通貨、タイムゾーンの情報が一部欠けています。欠損を同一条件とみなさず、比較前に元データを確認してください。",
+            "message": "同じ種類・同じ対象の複数データセットで単位、通貨、タイムゾーン、市場、時間軸の情報が一部欠けています。欠損を同一条件とみなさず、比較前に元データを確認してください。",
         })
     if inconsistent_observation_dates:
         issues.append({
