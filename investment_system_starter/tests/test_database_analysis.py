@@ -5,7 +5,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.main import app
 from investment_system.data.database import Base, get_db
-from investment_system.data.models import DatasetSnapshotRecord
+from investment_system.data.models import DatasetSnapshotRecord, FlowDataRecord
 
 
 def test_saved_market_and_flow_data_can_be_loaded_into_analysis():
@@ -258,22 +258,42 @@ def test_saved_market_structure_dataset_can_be_loaded_into_analysis():
             }]},
             warnings=[],
         ))
+        db.add(FlowDataRecord(
+            symbol=None,
+            market="JP",
+            source="jpx:investor_type_weekly",
+            quality="medium",
+            status="available",
+            unit="thousand_jpy",
+            currency="JPY",
+            payload={"records": [{
+                "date": "2026-12-25",
+                "market_segment": "TSE_PRIME",
+                "participant": "海外投資家",
+                "net_flow": 1200,
+                "buy_value": 1500,
+                "sell_value": 300,
+            }]},
+            warnings=[],
+        ))
         db.commit()
         db.close()
 
         with TestClient(app) as client:
             response = client.post(
                 "/api/v1/analysis/run-from-db",
-                json={"symbol": "7203.T", "datasets": ["futures"]},
+                json={"symbol": "7203.T", "datasets": ["futures", "flows"]},
             )
             assert response.status_code == 200, response.text
             body = response.json()
-            assert body["loaded_datasets"] == ["futures"]
+            assert body["loaded_datasets"] == ["flows", "futures"]
             results = {
                 item["department"]: item
                 for item in body["decision"]["department_results"]
             }
             assert results["market_structure"]["metrics"]["futures_contracts"][0]["contract"] == "TOYOTA-202703"
+            assert results["market_structure"]["metrics"]["jpx_investor_flows"]["scope"] == "market_wide"
+            assert results["market_structure"]["metrics"]["jpx_investor_flows"]["participants"]["海外投資家"]["net_flow"] == 1200
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
