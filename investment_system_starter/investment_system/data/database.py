@@ -55,6 +55,22 @@ def init_db():
                     )
 
 
+    # create_all() は既存テーブルへの列追加を行わないため、旧DBを段階的に拡張する。
+    inspector = inspect(engine)
+    if "dataset_snapshots" in inspector.get_table_names():
+        columns = {column["name"] for column in inspector.get_columns("dataset_snapshots")}
+        additions = {
+            "market": "VARCHAR(32) NOT NULL DEFAULT 'unknown'",
+            "timeframe": "VARCHAR(32)",
+        }
+        for column_name, column_type in additions.items():
+            if column_name not in columns:
+                with engine.begin() as connection:
+                    connection.execute(
+                        text(f"ALTER TABLE dataset_snapshots ADD COLUMN {column_name} {column_type}")
+                    )
+
+
 def get_db():
     """APIなどから利用するDBセッションを提供する。"""
 
