@@ -190,6 +190,8 @@ def test_sector_standard_run_loads_optional_datasets_automatically():
     }
     assert expected_ids.issubset(manifest_ids)
     assert report["body"]["missing_required_dataset_types"] == []
+    assert report["period_start"].startswith("2026-09-30")
+    assert report["period_end"].startswith("2026-09-30")
 
 
 
