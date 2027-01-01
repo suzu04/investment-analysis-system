@@ -133,25 +133,61 @@ def get_department(department_id: str):
     return None
 
 
-# 部門が参照する共通データ種別。未実装データも要件として明示し、存在しない値は欠損扱いにする。
+# 現行アナライザーが実行に最低限必要とするデータ。
+# 複数データを参照する部門でも、分析の実行に必須でないものは下の任意データに分類する。
 DEPARTMENT_DATASET_REQUIREMENTS = {
     "overall": [],
     "market": ["market"],
     "macro": ["macro"],
-    "market_structure": ["market", "derivatives", "options_surface", "futures", "positioning"],
+    "market_structure": [],
     "flows": ["flow"],
-    "sector": ["sector_membership", "market", "fundamental", "flow", "earnings"],
-    "discovery": ["market", "flow", "derivatives", "news"],
+    "sector": ["sector_membership"],
+    "discovery": ["market"],
     "company": ["fundamental"],
     "technical": ["market"],
     "quant": ["market"],
     "research_pack": [],
     "risk": ["market"],
     "portfolio": ["portfolio_input"],
-    "trade_planning": ["trade_planning_input", "market"],
+    "trade_planning": ["trade_planning_input"],
+}
+
+# market_structure は以下のいずれか1種類以上があれば分析を実行できる。
+DEPARTMENT_REQUIRED_DATASET_GROUPS = {
+    "market_structure": [
+        ["market", "derivatives", "options_surface", "futures", "positioning"]
+    ],
+}
+
+# 分析に利用するが、単独で分析実行の必須条件にはしないデータ。
+DEPARTMENT_OPTIONAL_DATASET_TYPES = {
+    "overall": [],
+    "market": [],
+    "macro": [],
+    "market_structure": [],
+    "flows": [],
+    "sector": ["market", "fundamental", "flow", "earnings"],
+    "discovery": ["flow", "derivatives", "news"],
+    "company": [],
+    "technical": [],
+    "quant": [],
+    "research_pack": [],
+    "risk": [],
+    "portfolio": [],
+    "trade_planning": ["market"],
 }
 
 
 def get_department_dataset_requirements(department_id: str):
-    """部門別に必要なデータ種別を返す。"""
+    """部門別に常時必須となるデータ種別を返す。"""
     return list(DEPARTMENT_DATASET_REQUIREMENTS.get(department_id, []))
+
+
+def get_department_required_dataset_groups(department_id: str):
+    """部門別に、いずれか1種類以上が必要なデータ種別グループを返す。"""
+    return [list(group) for group in DEPARTMENT_REQUIRED_DATASET_GROUPS.get(department_id, [])]
+
+
+def get_department_optional_dataset_types(department_id: str):
+    """分析で参照するが、実行の必須条件ではないデータ種別を返す。"""
+    return list(DEPARTMENT_OPTIONAL_DATASET_TYPES.get(department_id, []))
