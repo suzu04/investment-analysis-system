@@ -185,6 +185,81 @@ def test_fundamental_analysis_discloses_ratio_and_multiple_units():
 
 
 
+def test_fundamental_analysis_selects_latest_dated_record_not_last_input():
+    from investment_system.departments.fundamental import FundamentalAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="fundamental", symbol="TEST",
+        records=[
+            {"date": "2026-12-31", "period_end": "2026-09-30", "roe": 0.15, "pe": 12},
+            {"date": "2026-09-30", "period_end": "2026-06-30", "roe": 0.05, "pe": 30},
+        ],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FundamentalAnalysis().analyze(
+        AnalysisRequest(symbol="TEST", datasets={"fundamental": snapshot})
+    )
+    assert result.signal != Signal.unavailable
+    assert result.metrics["observation_date"] == "2026-12-31"
+    assert result.metrics["period_end"] == "2026-09-30"
+    assert result.metrics["roe"] == pytest.approx(0.15)
+
+
+def test_fundamental_analysis_rejects_conflicting_records_on_latest_date():
+    from investment_system.departments.fundamental import FundamentalAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="fundamental", symbol="TEST",
+        records=[
+            {"date": "2026-12-31", "period_end": "2026-09-30", "roe": 0.15},
+            {"date": "2026-12-31", "period_end": "2026-06-30", "roe": 0.08},
+            {"date": "2026-09-30", "period_end": "2026-06-30", "roe": 0.05},
+        ],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FundamentalAnalysis().analyze(
+        AnalysisRequest(symbol="TEST", datasets={"fundamental": snapshot})
+    )
+    assert result.signal == Signal.unavailable
+    assert result.confidence == 0
+    assert result.metrics["ambiguous_record_count"] == 2
+    assert "同一最新日付" in result.risks[0]
+
+
+def test_fundamental_analysis_allows_exact_duplicate_latest_records():
+    from investment_system.departments.fundamental import FundamentalAnalysis
+
+    row = {"date": "2026-12-31", "period_end": "2026-09-30", "roe": 0.15}
+    snapshot = DatasetSnapshot(
+        dataset="fundamental", symbol="TEST", records=[row, dict(row)],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FundamentalAnalysis().analyze(
+        AnalysisRequest(symbol="TEST", datasets={"fundamental": snapshot})
+    )
+    assert result.signal != Signal.unavailable
+    assert result.metrics["roe"] == pytest.approx(0.15)
+
+
+def test_fundamental_analysis_rejects_multiple_undated_records():
+    from investment_system.departments.fundamental import FundamentalAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="fundamental", symbol="TEST",
+        records=[{"roe": 0.15}, {"roe": 0.08}],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FundamentalAnalysis().analyze(
+        AnalysisRequest(symbol="TEST", datasets={"fundamental": snapshot})
+    )
+    assert result.signal == Signal.unavailable
+    assert "日付がなく" in result.summary
+
+
 def test_negative_debt_to_equity_is_not_scored_as_positive():
     from investment_system.departments.fundamental import FundamentalAnalysis
 
