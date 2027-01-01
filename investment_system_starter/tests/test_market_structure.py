@@ -130,3 +130,27 @@ def test_futures_basis_is_not_calculated_when_observation_dates_differ():
     result = MarketStructureAnalysis().analyze(request)
     assert "basis" not in result.metrics["futures_contracts"][0]
     assert "basis_pct" not in result.metrics["futures_contracts"][0]
+
+
+
+def test_market_structure_method_confidence_excludes_reliability_metadata():
+    result = MarketStructureAnalysis().analyze(AnalysisRequest(symbol="^N225", datasets={
+        "futures": _snapshot("futures", [
+            {"contract": "near", "expiry": "2027-03-12", "open_interest": 100, "volume": 20},
+        ])
+    }))
+
+    reliability_keys = {
+        "input_data_reliability",
+        "input_data_reliability_aggregation",
+        "input_data_reliability_by_dataset",
+        "input_data_reliability_input_count",
+        "input_data_freshness_included",
+        "method_confidence",
+    }
+    analytical_metric_count = len(set(result.metrics) - reliability_keys)
+    expected = min(0.8, 0.3 + 0.1 * analytical_metric_count)
+
+    assert result.metrics["method_confidence"] == pytest.approx(expected)
+    assert result.confidence == pytest.approx(expected)
+    assert result.metrics["input_data_reliability"] == 1.0
