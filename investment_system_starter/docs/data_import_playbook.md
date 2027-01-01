@@ -87,7 +87,7 @@ research_packでは、同じ dataset_type・同じ subject のデータセット
 | derivatives | 指数・市場単位 | 提供元が定義した vix, put_call_ratio, dealer_gamma, gamma_exposure 等 |
 | news | 7203.T / JP_MARKET | title, published_at, source, url, provider_sentiment |
 | sector_membership | JP_SECTORS | symbol, sector, 任意で weight, region |
-| portfolio_input | my_portfolio | symbol と market_value、quantity/price、または全銘柄の weight |
+| portfolio_input | my_portfolio | symbol と market_value、quantity/price、または全銘柄の weight（weightは小数比率）、任意でdaily_returns（小数リターン） |
 | trade_planning_input | 7203.T | side, entry_price, stop_price, target_price, capital, risk_budget_pct, max_allocation_pct, lot_size, fee_rate, slippage_rate |
 
 列名は分析部門が読む共通キーです。提供元独自の列名をそのまま入れる場合は、登録前に共通キーへ変換し、元の定義・単位・出典を warnings や別のメタデータに残してください。変換できない値を似た名前の列へ無理に割り当てないでください。
@@ -110,6 +110,8 @@ macroデータは旧 /api/v1/analysis/run-from-db の統合分析で利用する
 | flows: net_flow / institutional_net / etf_flow | `unit` に記載した通貨の実額 | 20億円は unit=JPY、値=2000000000 |
 | flows: flow_pct | パーセントポイント | 1.2% は `1.2`（0.012ではない） |
 | flows: positioning_change | 提供元が定義する数量単位 | 建玉枚数の変化なら枚数。定義を warnings に明記 |
+
+portfolio_input の weight は小数比率（20% は `0.2`）、daily_returns は小数リターン（1% は `0.01`）です。market_value / quantity×price は同一通貨に揃えてください。trade_planning_input の capital・価格は同一通貨、risk_budget_pct / max_allocation_pct / fee_rate / slippage_rate は小数率（1% は `0.01`）です。lot_size は整数の売買単位です。
 
 flow系の金額項目は同一通貨・同一倍率・同一対象期間に揃えてください。positioning_change は取引所・参加者・契約ごとに意味が異なるため、異なる定義の値を混在させないでください。fundamentalは会計期間、連結/単体、会計基準を揃えてください。
 
