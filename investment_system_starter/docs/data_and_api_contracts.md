@@ -99,7 +99,7 @@ Base path: /api/v1.
 - GET /data/datasets/{dataset_id}: retrieve one exact snapshot.
 
 ### Departments and reports
-- GET /departments: list all 13 departments, responsibilities and implementation/data coverage.
+- GET /departments: list all 14 departments, responsibilities and implementation/data coverage.
 - GET /departments/{department_id}: department contract and latest status.
 - POST /departments/{department_id}/run: create a report from explicit dataset IDs or a validated subject/period query.
 - GET /reports: filter report history.
@@ -194,7 +194,7 @@ Do not apply one universal time threshold to all datasets.
 1. Add department registry and report persistence while retaining legacy tables/routes.
 2. Add canonical snapshot IDs and provenance metadata to ingestion.
 3. Add department run interface and convert existing specialist modules to report producers.
-4. Register all 13 departments; mark unavailable capabilities honestly.
+4. Register all 14 departments; mark unavailable capabilities honestly.
 5. Add cross-report links and AI package export.
 6. Add UI overview, department pages and report history.
 7. Add new providers/imports according to actual access and licensing.
@@ -231,7 +231,7 @@ A department being registered does not mean its full institutional-grade data co
 - `GET /api/v1/datasets`：データセット検索
 - `GET /api/v1/datasets/{dataset_id}`：単一データセット取得
 - `POST /api/v1/reports`：部門レポート保存
-- `GET /api/v1/reports/summary`：13部門ごとのレポート件数、状態別件数、最新レポート、分析実行可否を一覧化
+- `GET /api/v1/reports/summary`：14部門ごとのレポート件数、状態別件数、最新レポート、分析実行可否を一覧化
 - `GET /api/v1/reports`：部門・対象別レポート検索
 - `GET /api/v1/reports/{report_id}`：単一レポート取得
 - `POST /api/v1/research-packages/build`：指定IDのデータ・レポートをAI投入用パッケージに集約
@@ -311,7 +311,7 @@ The macro dataset remains available to the legacy /api/v1/analysis/run-from-db w
 - `POST /api/v1/departments/analyze-all` runs the selected independent analyzers (all 11 by default) for one subject, saving a separate report per department. A failure in one department is reported independently and does not turn the other reports into a combined verdict.
 - Request body: `subject` is required; `dataset_ids` is optional. When omitted, the service selects the latest snapshots matching the department's declared dataset requirements, preferring a subject-specific snapshot over a global snapshot.
 - When `dataset_ids` is supplied, only those existing snapshots for the requested subject or global scope are used.
-- Implemented independent analyzers currently available through this endpoint: `market`, `market_structure`, `flows`, `sector`, `discovery`, `company` (mapped to the fundamental analyzer), `technical`, `quant`, `risk`, `portfolio`, and `trade_planning` (11 departments).
+- Implemented independent analyzers currently available through this endpoint: `market`, `macro`, `market_structure`, `flows`, `sector`, `discovery`, `company` (mapped to the fundamental analyzer), `technical`, `quant`, `risk`, `portfolio`, and `trade_planning` (12 departments).
 - `overall` and `research_pack` are separate management workflows, not independent market analyzers. Other registered departments must not be presented as runnable analyzers unless `analysis_endpoint_available` is true.
 - The stored report records the exact input dataset IDs, an input manifest (provider, subject, as-of/fetched timestamps, quality and status), missing required dataset types, input warnings, methodology, and limitations. Missing required inputs or degraded input quality/status produces a partial report.
 - The flow dataset names `flow` and `flows` are treated as aliases by department readiness, workspace lookup, execution, and freshness filtering. They both feed the same canonical flow analyzer input.
