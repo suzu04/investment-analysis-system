@@ -79,7 +79,7 @@ research_packでは、同じ dataset_type・同じ subject のデータセット
 | market | 7203.T | date, open, high, low, close, adjusted_close, volume |
 | fundamental | 7203.T | revenue_growth, earnings_growth, roe, pe, pb, debt_to_equity（成長率/ROEは小数比率、PER/PBRは倍率、D/Eは比率） |
 | earnings | 7203.T | fiscal_period, actual, consensus, surprise_pct, guidance |
-| macro | JP_MACRO 等 | date, gdp_growth, inflation, policy_rate_change, unemployment_change, fx_change_pct（旧統合API用。現行11部門の独立分析では未使用） |
+| macro | JP_MACRO 等 | date, gdp_growth, inflation, inflation_target, policy_rate_change, unemployment_change, fx_change_pct（macro部門の独立分析用。地域・通貨・観測期間を明示） |
 | flows | 7203.T（銘柄別）/ null（共通） | date, net_flow, flow_pct, institutional_net, etf_flow, positioning_change（flow_pctはパーセントポイント、金額系は通貨実額） |
 | futures | JP_INDEX_FUTURES | contract, expiry, close または price, open_interest, volume |
 | options_surface | NK225_OPTIONS | expiry, call_put, strike, delta, iv, open_interest, volume |
@@ -92,7 +92,7 @@ research_packでは、同じ dataset_type・同じ subject のデータセット
 
 列名は分析部門が読む共通キーです。提供元独自の列名をそのまま入れる場合は、登録前に共通キーへ変換し、元の定義・単位・出典を warnings や別のメタデータに残してください。変換できない値を似た名前の列へ無理に割り当てないでください。
 
-macroデータは旧 /api/v1/analysis/run-from-db の統合分析で利用する互換データです。現行の11部門独立分析では、マクロ指標を消費する専用処理はまだ実装していません。market部門の必要データにも含めていません。地域別マクロ分析は今後の拡張項目です。
+macroデータは独立した macro 部門が分析します。地域別マクロ指標を個別銘柄・市場へ自動で割り当てる処理は未実装です。対象地域・通貨・観測期間を明示し、地域との対応をシステムに推測させないでください。
 
 通常の部門分析では、対象銘柄と同じ subject のデータ、または subject=null の共通データが自動選択されます。JP_MACRO のような地域名だけの subject は、7203.T の分析時に自動で選択されません。地域別マクロや市場全体フローを銘柄分析に使う場合は、対象銘柄ごとに登録するか、共通適用してよいデータだけを subject=null で登録してください。国・地域の対応をシステムが推測することはありません。
 
@@ -140,7 +140,7 @@ flow系の金額項目は同一通貨・同一倍率・同一対象期間に揃�
 4. 新しいスナップショットを登録します。過去のスナップショットは履歴として残します。
 5. GET /api/v1/datasets/status で鮮度・品質・状態を確認します。
 6. GET /api/v1/departments/readiness?subject=対象 で必要データの不足を確認します。
-7. POST /api/v1/departments/analyze-all で11部門を独立実行します。部分レポートや失敗部門を確認します。
+7. POST /api/v1/departments/analyze-all で12部門を独立実行します。部分レポートや失敗部門を確認します。
 8. レポートを選択して research_pack を作成し、Markdownを外部AIへ渡します。
 
 ## 5. 最新データの扱い
