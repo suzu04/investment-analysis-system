@@ -386,5 +386,50 @@ def test_jpx_official_redirects_are_followed_only_within_jpx(monkeypatch):
     monkeypatch.setattr(module.requests, "get", fake_get)
     result = module.JpxFlowDataService(object()).download_latest_workbook()
     assert result["content"] == b"PK\\x03\\x04workbook"
+    import hashlib
+    assert result["sha256"] == hashlib.sha256(result["content"]).hexdigest()
     assert len(calls) == 4
     assert all(allow_redirects is False for _, allow_redirects in calls)
+
+
+
+def test_jpx_flow_service_persists_source_sha256(monkeypatch):
+    captured = {}
+
+    class FakeDataService:
+        def __init__(self, session):
+            pass
+
+        def save_dataset(self, *, dataset, record):
+            captured.update(dataset=dataset, record=record)
+            return SimpleNamespace(payload=record["payload"])
+
+    monkeypatch.setattr(module, "DataService", FakeDataService)
+    digest = "a" * 64
+    module.JpxFlowDataService(object()).save_normalized(
+        records=[{"participant": "海外投資家", "net_flow": 10}],
+        observation_date="2026-12-18",
+        market_segment="TSE_PRIME",
+        source_url="https://www.jpx.co.jp/example.xlsx",
+        source_sha256=digest.upper(),
+    )
+    assert captured["record"]["payload"]["source_sha256"] == digest
+
+
+@pytest.mark.parametrize("digest", ["", "abc", "g" * 64, 123])
+def test_jpx_flow_service_rejects_invalid_source_sha256(monkeypatch, digest):
+    class FakeDataService:
+        def __init__(self, session):
+            pass
+
+        def save_dataset(self, **kwargs):
+            raise AssertionError("invalid source digest must not be saved")
+
+    monkeypatch.setattr(module, "DataService", FakeDataService)
+    with pytest.raises(ValueError, match="SHA-256"):
+        module.JpxFlowDataService(object()).save_normalized(
+            records=[{"participant": "海外投資家", "net_flow": 10}],
+            observation_date="2026-12-18",
+            market_segment="TSE_PRIME",
+            source_sha256=digest,
+        )
