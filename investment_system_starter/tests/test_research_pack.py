@@ -467,3 +467,48 @@ def test_review_flags_missing_dataset_and_report_references():
         ("missing_dataset_reference", "missing-dataset"),
         ("missing_report_reference", "missing-report"),
     }
+
+
+def test_review_flags_different_report_periods_for_same_subject():
+    reports = [
+        {
+            "report_id": "market-q1", "department_id": "market",
+            "subject": "7203.T", "period_start": "2026-01-01",
+            "period_end": "2026-03-31", "status": "available", "body": {},
+        },
+        {
+            "report_id": "flows-q2", "department_id": "flows",
+            "subject": "7203.T", "period_start": "2026-04-01",
+            "period_end": "2026-06-30", "status": "available", "body": {},
+        },
+        {
+            "report_id": "macro-global", "department_id": "macro",
+            "subject": None, "period_start": "2026-04-01",
+            "period_end": "2026-06-30", "status": "available", "body": {},
+        },
+    ]
+    result = review_research_package({"reports": reports, "datasets": []})
+    issue = next(
+        item for item in result["issues"]
+        if item["type"] == "inconsistent_report_periods"
+    )
+    details = issue["details"][0]
+    assert details["subject"] == "7203.T"
+    assert {item["report_id"] for item in details["reports"]} == {
+        "market-q1", "flows-q2"
+    }
+    assert "単純比較しない" in issue["message"]
+
+
+def test_review_flags_invalid_report_period_order():
+    report = {
+        "report_id": "bad-period", "department_id": "market",
+        "subject": "7203.T", "period_start": "2026-07-01",
+        "period_end": "2026-06-30", "status": "available", "body": {},
+    }
+    result = review_research_package({"reports": [report], "datasets": []})
+    item = next(
+        item for item in result["unverified_items"]
+        if item["type"] == "invalid_report_period"
+    )
+    assert item["report_id"] == "bad-period"
