@@ -50,6 +50,8 @@ class DatasetSnapshot(BaseModel):
     symbol: str | None = None
     market: str = "unknown"
     timeframe: str | None = None
+    currency: str | None = None
+    timezone_name: str | None = None
 
     records: list[dict[str, Any]] = Field(default_factory=list)
 
