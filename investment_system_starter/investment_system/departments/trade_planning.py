@@ -19,6 +19,23 @@ def _num(value: Any) -> float | None:
     return result if math.isfinite(result) else None
 
 
+def _observation_date(row: dict[str, Any]) -> str | None:
+    for key in ("date", "as_of", "updated_at", "created_at"):
+        value = row.get(key)
+        if value is not None and str(value).strip():
+            return str(value).strip()
+    return None
+
+
+def _unique_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """入力順に依存しないよう、内容が完全一致する重複だけを除く。"""
+    unique = {}
+    for row in rows:
+        key = repr(sorted((str(k), repr(v)) for k, v in row.items()))
+        unique[key] = row
+    return list(unique.values())
+
+
 class TradePlanningAnalysis(AnalysisDepartment):
     """指定されたentry/stop/targetと資金制約からシナリオを数値化する。"""
 
@@ -47,7 +64,27 @@ class TradePlanningAnalysis(AnalysisDepartment):
                 ["保有明細のsymbolと分析対象を一致させてください。"],
                 snapshot,
             )
-        row = candidates[-1]
+        dated_candidates = [( _observation_date(item), item) for item in candidates]
+        dated = [(date, item) for date, item in dated_candidates if date]
+        if dated:
+            latest_date = max(date for date, _ in dated)
+            latest_rows = _unique_rows([item for date, item in dated if date == latest_date])
+        else:
+            latest_date = None
+            latest_rows = _unique_rows(candidates)
+        if len(latest_rows) != 1:
+            reason = (
+                f"最新シナリオ日付 {latest_date} に異なる複数レコードがあります。"
+                if latest_date else "シナリオに日付がなく、複数レコードの新旧を判定できません。"
+            )
+            return self._unavailable(
+                request.symbol,
+                "対象シナリオを一意に選択できないため計算を中止しました。",
+                [reason, "入力順による自動選択は行いません。"],
+                ["date / as_of / updated_at / created_at を付与し、対象シナリオを明確にしてください。"],
+                snapshot,
+            )
+        row = latest_rows[0]
         side = str(row.get("side", "long")).strip().lower()
         entry = _num(row.get("entry_price"))
         stop = _num(row.get("stop_price"))
@@ -132,15 +169,30 @@ class TradePlanningAnalysis(AnalysisDepartment):
         market_snapshot = request.datasets.get("market")
         latest_market_price = None
         market_observations = 0
+        market_observation_date = None
+        market_data_ambiguous = False
         if market_snapshot and market_snapshot.records:
-            valid = [
-                _num(item.get("close")) for item in market_snapshot.records
-                if isinstance(item, dict)
+            market_rows = [item for item in market_snapshot.records if isinstance(item, dict)]
+            matching_rows = [
+                item for item in market_rows
+                if not item.get("symbol") or str(item.get("symbol")).strip() == request.symbol
             ]
-            valid = [value for value in valid if value is not None and value > 0]
-            if valid:
-                latest_market_price = float(valid[-1])
-                market_observations = len(valid)
+            dated_market = [( _observation_date(item), item) for item in matching_rows]
+            dated_market = [(date, item) for date, item in dated_market if date]
+            if dated_market:
+                market_observation_date = max(date for date, _ in dated_market)
+                latest_market_rows = [item for date, item in dated_market if date == market_observation_date]
+            else:
+                latest_market_rows = matching_rows if len(matching_rows) == 1 else []
+            latest_closes = {
+                value for item in latest_market_rows
+                if (value := _num(item.get("close"))) is not None and value > 0
+            }
+            market_observations = len(matching_rows)
+            if len(latest_closes) == 1:
+                latest_market_price = float(next(iter(latest_closes)))
+            elif len(latest_closes) > 1:
+                market_data_ambiguous = True
 
         risks = []
         if quantity == 0:
@@ -149,6 +201,8 @@ class TradePlanningAnalysis(AnalysisDepartment):
             risks.append("目標到達時の想定利益はコスト控除後で0以下です。")
         if latest_market_price is None:
             risks.append("最新市場価格との乖離は未確認です。")
+        if market_data_ambiguous:
+            risks.append("最新市場日付に異なる終値が複数あり、入力順で価格を選択していません。")
         elif abs(latest_market_price / entry - 1) >= 0.03:
             risks.append("入力エントリー価格と最新終値に3%以上の乖離があります。")
         if allocation_pct > risk_pct:
@@ -181,6 +235,7 @@ class TradePlanningAnalysis(AnalysisDepartment):
             "risk_budget_usage_pct": estimated_stop_loss / risk_budget if risk_budget else None,
             "latest_market_close": latest_market_price,
             "market_observations": market_observations,
+            "market_observation_date": market_observation_date,
             "market_price_gap_pct": (entry / latest_market_price - 1) if latest_market_price else None,
             "round_trip_cost_rate_approx": round_trip_rate,
         }
