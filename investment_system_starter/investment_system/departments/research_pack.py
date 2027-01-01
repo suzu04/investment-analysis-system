@@ -296,14 +296,6 @@ def review_research_package(package: dict) -> dict:
             period_coverage.append(item)
             periods_by_type[dataset_type].append(item)
 
-    if missing_lineage_references and package.get("include_lineage", True):
-        unverified.extend(missing_lineage_references)
-        issues.append({
-            "type": "missing_lineage_references",
-            "details": missing_lineage_references,
-            "message": "レポートが参照する上流レポートまたは入力データセットが資料内に存在しません。参照IDと収集範囲を確認してください。",
-        })
-
     if not package.get("include_lineage", True):
         referenced_dataset_count = sum(
             len(report.get("input_dataset_ids") or []) for report in reports
@@ -454,6 +446,13 @@ def review_research_package(package: dict) -> dict:
                                "text": str(warning)})
 
     issues = []
+    if missing_lineage_references and package.get("include_lineage", True):
+        unverified.extend(missing_lineage_references)
+        issues.append({
+            "type": "missing_lineage_references",
+            "details": missing_lineage_references,
+            "message": "レポートが参照する上流レポートまたは入力データセットが資料内に存在しません。参照IDと収集範囲を確認してください。",
+        })
     if len(subject_counts) > 1:
         issues.append({"type": "mixed_subjects", "subjects": sorted(subject_counts),
                        "message": "異なる対象のレポートが同じ資料に含まれています。比較可能性を確認してください。"})
