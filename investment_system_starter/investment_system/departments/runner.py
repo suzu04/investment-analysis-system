@@ -167,7 +167,7 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
                 ]
                 matching_records = [
                     row for row in tagged_records
-                    if any(str(row.get(field)).strip() == symbol
+                    if all(str(row.get(field)).strip() == symbol
                            for field in row_symbol_keys
                            if row.get(field) is not None and str(row.get(field)).strip())
                 ]
