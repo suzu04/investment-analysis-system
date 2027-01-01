@@ -56,6 +56,8 @@ def _latest_unique_rows(records: list[dict]) -> list[dict]:
     if not records:
         return []
     dated = [(_observation_date(row), row) for row in records]
+    if all(day is None for day, _ in dated):
+        return records
     if any(day is None or day.startswith("INVALID:") for day, _ in dated):
         return []
     latest = max(day for day, _ in dated)
