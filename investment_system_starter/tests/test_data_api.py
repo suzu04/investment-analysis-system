@@ -35,6 +35,15 @@ def test_dataset_api_saves_and_searches_shared_data(client):
     assert body["count"] >= 1
     assert body["results"][0]["payload"]["records"][0]["close"] == 123.45
 
+    shared = client.get(
+        "/api/v1/datasets",
+        params={"subject": "API-TEST-DATA"},
+    )
+    assert shared.status_code == 200, shared.text
+    shared_item = shared.json()["results"][0]
+    assert shared_item["market"] == "US"
+    assert shared_item["timeframe"] == "1d"
+
 
 def test_dataset_search_prefers_latest_snapshot_when_data_as_of_matches(client):
     common = {
