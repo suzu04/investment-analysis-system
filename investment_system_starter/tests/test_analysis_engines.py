@@ -1095,3 +1095,37 @@ def test_boj_macro_combines_daily_monthly_and_quarterly_series_without_date_alig
     assert "inflation" not in result.metrics
     assert "policy_rate_change" not in result.metrics
     assert len(result.metrics["series_observation_dates"]) == 5
+
+def test_risk_engine_rejects_invalid_configuration_and_symbol():
+    with pytest.raises(ValueError):
+        RiskManagementEngine(max_single_weight=0)
+    with pytest.raises(ValueError):
+        RiskManagementEngine(max_portfolio_volatility=float("nan"))
+    result = RiskManagementEngine().assess(" ", 0.05)
+    assert not result.approved_for_review
+    assert any("symbol" in flag for flag in result.flags)
+
+
+def test_risk_engine_rejects_non_finite_risk_inputs():
+    engine = RiskManagementEngine()
+    result = engine.assess(
+        "TEST", 0.05,
+        annualized_volatility=float("inf"),
+        portfolio_weight=float("nan"),
+        liquidity_value=-1,
+    )
+    assert not result.approved_for_review
+    assert len(result.flags) == 3
+
+
+def test_allocator_normalizes_symbols_and_rejects_invalid_inputs():
+    from investment_system.portfolio.allocator import equal_weight
+
+    assert equal_weight([" a ", "A", "b"]) == {"A": 0.5, "B": 0.5}
+    assert capped_equal_weight(["A", "B"], max_weight=0.25) == {
+        "A": 0.25, "B": 0.25,
+    }
+    with pytest.raises(ValueError):
+        capped_equal_weight(["A"], max_weight=float("nan"))
+    with pytest.raises(TypeError):
+        equal_weight(["A", 1])
