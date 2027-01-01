@@ -35,9 +35,19 @@ class MacroDataService:
         latest_by_db = {}
         for item in existing:
             payload = item.payload if isinstance(item.payload, dict) else {}
-            existing_db = str(payload.get("db_name") or "").upper()
-            if existing_db and existing_db != normalized_db:
-                latest_by_db.setdefault(existing_db, (item, payload))
+            # 統合済みスナップショットはDBごとの子ペイロードから最新値を復元する。
+            nested = payload.get("db_snapshots")
+            if isinstance(nested, dict) and nested:
+                candidates = nested.items()
+            else:
+                candidates = [(payload.get("db_name"), payload)]
+            for candidate_db, candidate_payload in candidates:
+                existing_db = str(candidate_db or "").upper()
+                if (
+                    existing_db and existing_db != normalized_db
+                    and isinstance(candidate_payload, dict)
+                ):
+                    latest_by_db.setdefault(existing_db, (item, candidate_payload))
 
         db_payloads = {}
         for existing_db, (item, payload) in latest_by_db.items():
