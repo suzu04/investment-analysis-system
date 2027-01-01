@@ -100,6 +100,14 @@ class FundamentalAnalysis(AnalysisDepartment):
             "growth": [], "profitability": [], "valuation": [], "leverage": [],
         }
         evidence, metrics = [], {}
+        accounting_scope = (
+            record.get("accounting_scope") or record.get("consolidation")
+            or record.get("statement_scope") or record.get("financial_scope")
+        )
+        if accounting_scope is not None and str(accounting_scope).strip():
+            metrics["accounting_scope"] = str(accounting_scope).strip()
+        else:
+            metrics["accounting_scope"] = "unspecified"
         if latest_date:
             metrics["observation_date"] = latest_date
         if record.get("period_end") is not None:
@@ -107,6 +115,18 @@ class FundamentalAnalysis(AnalysisDepartment):
         if record.get("fiscal_period") is not None:
             metrics["fiscal_period"] = str(record.get("fiscal_period"))
         def add(key, group, transform, label):
+            units = record.get("units") if isinstance(record.get("units"), dict) else {}
+            unit = record.get(f"{key}_unit", units.get(key))
+            normalized_unit = str(unit).strip().lower() if unit is not None else None
+            ratio_units = {"ratio", "decimal_ratio", "fraction", "decimal"}
+            multiple_units = {"multiple", "x", "times"}
+            expected_units = ratio_units if key in {
+                "revenue_growth", "earnings_growth", "roe", "debt_to_equity"
+            } else multiple_units
+            if normalized_unit is not None and normalized_unit not in expected_units:
+                invalid_units[key] = normalized_unit
+                evidence.append(f"{label}: 単位={normalized_unit}のため評価対象外")
+                return
             value = record.get(key)
             try:
                 value = float(value)
@@ -117,6 +137,7 @@ class FundamentalAnalysis(AnalysisDepartment):
             metrics[key] = value
             group_components[group].append(float(np.clip(transform(value), -1, 1)))
             evidence.append(f"{label}={value:.3g}")
+        invalid_units = {}
         add("revenue_growth", "growth", lambda x: x * 3, "売上成長率")
         add("earnings_growth", "growth", lambda x: x * 2, "利益成長率")
         add("roe", "profitability", lambda x: (x - 0.08) * 5, "ROE")
@@ -134,6 +155,7 @@ class FundamentalAnalysis(AnalysisDepartment):
                 risks=["必要項目: revenue_growth, earnings_growth, roe, pe, pb, debt_to_equity"],
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
                 data_quality=snapshot.quality, data_status=snapshot.status)
+        metrics["invalid_metric_units"] = invalid_units
         metrics["available_metric_count"] = metric_count
         metrics["available_group_count"] = len(group_scores)
         metrics["metric_coverage"] = round(metric_count / 6, 4)
@@ -153,7 +175,9 @@ class FundamentalAnalysis(AnalysisDepartment):
             data_as_of=snapshot.data_as_of, source=snapshot.source,
             data_quality=snapshot.quality, data_status=snapshot.status,
             limitations=[
-                "revenue_growth / earnings_growth / roe は小数比率（例: 0.12 = 12%）を前提とします。12 のようなパーセントポイント入力は 0.12 に変換してください。",
+                "revenue_growth / earnings_growth / roe / debt_to_equity は小数比率（例: 0.12 = 12%）を前提とします。12 のようなパーセントポイント入力は 0.12 に変換してください。列単位を指定する場合は ratio / decimal_ratio / fraction / decimal を使用し、percent等の別単位は評価対象外にします。",
+            "pe / pb は倍率（multiple / x / times）を前提とします。単位が明示され、倍率以外の場合は評価対象外にします。",
+            "accounting_scope / consolidation / statement_scope / financial_scope があれば分析結果に記録します。未設定の場合は連結/単体不明として表示し、比較時に定義を確認してください。",
                 "pe / pb は倍率、debt_to_equity は負債÷自己資本の比率（例: 0.8）を前提とします。負のD/Eは自己資本が負である可能性を示すため、初期スコアでは強いリスク値（-1）として扱います。列ごとの単位・会計期間・連結/単体の定義を揃えてください.",
                 "snapshot.unit はデータセット全体の単位であり、列ごとの単位を検証しません。単位不明の値はスコアを比較可能なものとして扱わないでください。",
             ],
