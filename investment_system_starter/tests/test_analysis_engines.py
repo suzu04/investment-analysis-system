@@ -50,6 +50,47 @@ def test_flow_analysis_rejects_multiple_records_on_latest_date():
     assert "複数の資金フローレコード" in result.summary
 
 
+def test_flow_analysis_preserves_distinct_participant_flows_without_summing_them():
+    snapshot = DatasetSnapshot(
+        dataset="flows", symbol=None,
+        records=[
+            {"date": "2026-12-25", "participant": "foreign", "net_flow": 1200},
+            {"date": "2026-12-25", "participant": "individual", "net_flow": -450},
+            {"date": "2026-12-25", "participant": "trust_bank", "net_flow": -300},
+        ],
+        source="jpx:investor_type", unit="JPY_100M",
+        data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FlowAnalysis().analyze(
+        AnalysisRequest(symbol="7203.T", datasets={"flows": snapshot})
+    )
+    assert result.signal == Signal.neutral
+    assert result.score == 0
+    assert result.metrics["participant_net_flows"] == {
+        "foreign": 1200.0, "individual": -450.0, "trust_bank": -300.0
+    }
+    assert result.metrics["participant_count"] == 3
+    assert "net_flow" not in result.metrics
+
+
+def test_flow_analysis_rejects_duplicate_or_unlabeled_participant_rows():
+    snapshot = DatasetSnapshot(
+        dataset="flows", symbol=None,
+        records=[
+            {"date": "2026-12-25", "participant": "foreign", "net_flow": 1200},
+            {"date": "2026-12-25", "participant": "foreign", "net_flow": -450},
+        ],
+        source="jpx:investor_type", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FlowAnalysis().analyze(
+        AnalysisRequest(symbol="7203.T", datasets={"flows": snapshot})
+    )
+    assert result.signal == Signal.unavailable
+    assert result.confidence == 0
+
+
 def test_flow_analysis_does_not_combine_incompatible_metrics_into_a_signal():
     snapshot = DatasetSnapshot(
         dataset="flows", symbol="TEST",
