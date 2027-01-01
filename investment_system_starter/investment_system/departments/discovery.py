@@ -7,6 +7,7 @@ from statistics import pstdev
 from typing import Any
 import math
 from investment_system.common.schemas import AnalysisRequest, AnalysisResult, DataStatus, Signal
+from investment_system.common.data_reliability import input_data_reliability_for_snapshots
 from investment_system.departments.base import AnalysisDepartment
 from investment_system.departments.market_series import normalize_market_frame
 
@@ -221,6 +222,7 @@ class DiscoveryAnalysis(AnalysisDepartment):
         metrics = {
             "candidate_count": len(candidates), "coverage": coverage, "candidates": candidates,
             "market_series_diagnostics": market_diagnostics,
+            **input_data_reliability_for_snapshots({k: datasets[k] for k in ("market", "flows", "derivatives", "news") if k in datasets}),
             "rankings": {
                 "momentum_20": ranking("momentum_20"), "momentum_60": ranking("momentum_60"),
                 "volume_expansion": ranking("volume_ratio_5d_vs_prior20d"),
