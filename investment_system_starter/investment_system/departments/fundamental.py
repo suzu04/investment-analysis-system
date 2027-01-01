@@ -1,5 +1,6 @@
 """財務・バリュエーション分析。存在する財務項目だけを評価する。"""
 import json
+from datetime import date, datetime
 import numpy as np
 from investment_system.common.schemas import AnalysisRequest, AnalysisResult, Signal
 from investment_system.departments.base import AnalysisDepartment
@@ -23,11 +24,41 @@ class FundamentalAnalysis(AnalysisDepartment):
                 data_quality=snapshot.quality, data_status=snapshot.status)
         def observation_key(row):
             return str(row.get("date") or row.get("as_of") or row.get("period_end") or "").strip()
+
+        def canonical_observation_date(value):
+            """ISO日付・ISO日時を暦日に正規化し、解釈不能な日付を拒否する。"""
+            try:
+                parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError:
+                try:
+                    parsed_date = date.fromisoformat(value)
+                except ValueError:
+                    return None
+                return parsed_date.isoformat()
+            return parsed.date().isoformat()
+
         dated_records = [(observation_key(row), row) for row in records]
-        dated = [date for date, _ in dated_records if date]
+        dated = [(raw_date, canonical_observation_date(raw_date))
+                 for raw_date, _ in dated_records if raw_date]
+        invalid_dates = [raw_date for raw_date, canonical in dated if canonical is None]
+        if invalid_dates:
+            return AnalysisResult(
+                department=self.name, symbol=request.symbol, signal=Signal.unavailable,
+                score=0, confidence=0,
+                summary="財務データの日付形式を解釈できないため、新旧を安全に判定できません。",
+                evidence=[f"解釈できない日付={value}" for value in invalid_dates[:5]],
+                risks=["date / as_of / period_end は YYYY-MM-DD またはISO日時形式で登録してください。"],
+                metrics={"invalid_observation_dates": invalid_dates},
+                data_as_of=snapshot.data_as_of, source=snapshot.source,
+                data_quality=snapshot.quality, data_status=snapshot.status,
+                limitations=["日付形式が不明な財務レコードは自動変換・推測していません。"],
+            )
         if dated:
-            latest_date = max(dated)
-            latest_records = [row for date, row in dated_records if date == latest_date]
+            latest_date = max(canonical for _, canonical in dated)
+            latest_records = [
+                row for raw_date, row in dated_records
+                if raw_date and canonical_observation_date(raw_date) == latest_date
+            ]
         else:
             latest_date = None
             latest_records = records
