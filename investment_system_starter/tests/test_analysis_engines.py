@@ -225,6 +225,25 @@ def test_fundamental_analysis_compares_calendar_dates_not_lexical_strings():
     assert "日付形式を解釈できない" in result.summary
 
 
+def test_fundamental_analysis_rejects_mixed_dated_and_undated_records():
+    from investment_system.departments.fundamental import FundamentalAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="fundamental", symbol="TEST",
+        records=[
+            {"date": "2026-12-31", "roe": 0.15},
+            {"roe": 0.05},
+        ],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FundamentalAnalysis().analyze(
+        AnalysisRequest(symbol="TEST", datasets={"fundamental": snapshot})
+    )
+    assert result.signal == Signal.unavailable
+    assert result.metrics["undated_record_count"] == 1
+
+
 def test_fundamental_analysis_normalizes_iso_dates_and_timestamps():
     from investment_system.departments.fundamental import FundamentalAnalysis
 
