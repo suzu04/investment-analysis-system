@@ -59,12 +59,17 @@ DATA_COVERAGE = [
     {
         "dataset_type": "macro",
         "label": "経済指標・金利・為替",
-        "status": "unavailable",
-        "provider": None,
-        "access": "manual_import_or_future_adapter",
-        "api_key_required": None,
-        "license_note": "専用提供元未接続。",
-        "limitations": ["公表日時と対象期間を分け、改定値を履歴保存する必要がある。"],
+        "status": "partial",
+        "provider": "bank_of_japan",
+        "access": "official_public_api",
+        "api_key_required": False,
+        "license_note": "日本銀行の時系列統計API。系列コードの選定と統計ごとの利用条件・定義確認が必要。",
+        "limitations": [
+            "現在の自動取得は利用者が指定した日本銀行の系列コードに限定する。",
+            "金利・為替・物価・マネー等で系列ごとに頻度・単位・公表時点が異なる。",
+            "日本銀行以外の統計やGDP・雇用統計等は別の提供元接続が必要。",
+            "公表日時と対象期間を分け、改定値を履歴保存する必要がある。",
+        ],
     },
     {
         "dataset_type": "flow",
