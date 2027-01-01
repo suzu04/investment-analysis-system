@@ -45,6 +45,11 @@ class MixedQualityProvider:
     def fetch_prices(self, symbol, start, end, interval="1d"):
         return [
             {
+                "date": "2026-01-01", "open": 100.0, "high": 110.0,
+                "low": 95.0, "close": 105.0, "adjusted_close": 105.0,
+                "volume": 900,
+            },
+            {
                 "date": "2026-01-02", "open": 100.0, "high": 110.0,
                 "low": 95.0, "close": 105.0, "adjusted_close": 105.0,
                 "volume": 1000,
@@ -140,8 +145,9 @@ def test_market_fetch_filters_invalid_out_of_range_and_duplicate_rows(client, mo
     body = response.json()
     rows = body["dataset"]["payload"]["records"]
     assert len(rows) == 1
-    assert rows[0]["date"] == "2026-01-02"
-    assert rows[0]["close"] == 108.0
+    # 競合する重複日(1/2)は受信順で選ばず除外し、別の正常日だけを残す。
+    assert rows[0]["date"] == "2026-01-01"
+    assert rows[0]["close"] == 105.0
     assert body["dataset"]["status"] == "partial"
     assert any("除外しました" in warning for warning in body["warnings"])
     assert any("重複データ" in warning for warning in body["warnings"])
