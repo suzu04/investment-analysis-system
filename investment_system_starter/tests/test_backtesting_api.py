@@ -138,3 +138,22 @@ def test_backtesting_run_rejects_insufficient_history():
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+def test_backtesting_run_rejects_boolean_or_string_numeric_parameters():
+    with TestClient(app) as client:
+        for field, value in (
+            ("initial_capital", True),
+            ("commission_rate", "0.001"),
+            ("slippage_rate", False),
+        ):
+            response = client.post(
+                "/api/v1/backtesting/run",
+                json={
+                    "symbol": "BTTEST",
+                    "start": "2026-01-01",
+                    "end": "2026-01-31",
+                    field: value,
+                },
+            )
+            assert response.status_code == 422
