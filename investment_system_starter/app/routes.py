@@ -921,6 +921,14 @@ def run_analysis_from_database(
                 symbol=None if dataset == "macro" else request.symbol,
                 limit=1,
             )
+            # JPX投資部門別売買状況は銘柄別ではなく市場全体の統計。
+            # 銘柄別フローがない場合に限り、symbol=NULLの最新データへフォールバックする。
+            if not records and dataset in ("flow", "flows"):
+                records = service.search_dataset(
+                    dataset=dataset,
+                    symbol=None,
+                    limit=1,
+                )
         if not records:
             continue
         item = records[0]
