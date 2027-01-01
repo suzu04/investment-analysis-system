@@ -138,3 +138,21 @@ def test_fundamental_analysis_discloses_ratio_and_multiple_units():
     )
     assert any("小数比率" in item for item in result.limitations)
     assert any("倍率" in item for item in result.limitations)
+
+
+
+def test_negative_debt_to_equity_is_not_scored_as_positive():
+    from investment_system.departments.fundamental import FundamentalAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="fundamental", symbol="TEST",
+        records=[{"debt_to_equity": -0.5}],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FundamentalAnalysis().analyze(
+        AnalysisRequest(symbol="TEST", datasets={"fundamental": snapshot})
+    )
+    assert result.signal == Signal.bearish
+    assert result.score == -1.0
+    assert "debt_to_equity" in result.metrics
