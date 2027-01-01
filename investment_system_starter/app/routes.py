@@ -788,6 +788,7 @@ def import_jpx_weekly_flows(request: dict, db: Session = Depends(get_db)):
             observation_date=request.get("observation_date"),
             period_start=request.get("period_start"),
             market_segment=request.get("market_segment"),
+            source_unit=request.get("source_unit", "thousand_jpy"),
             source_url=request.get("source_url"),
             source_sha256=request.get("source_sha256"),
             warnings=request.get("warnings"),
