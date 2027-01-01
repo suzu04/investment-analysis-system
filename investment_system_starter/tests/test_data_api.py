@@ -17,6 +17,8 @@ def test_dataset_api_saves_and_searches_shared_data(client):
         "symbol": "API-TEST-DATA",
         "market": "US",
         "timeframe": "1d",
+        "unit": "shares",
+        "currency": "USD",
         "source": "ci-test",
         "quality": "high",
         "status": "available",
@@ -34,6 +36,8 @@ def test_dataset_api_saves_and_searches_shared_data(client):
     body = found.json()
     assert body["count"] >= 1
     assert body["results"][0]["payload"]["records"][0]["close"] == 123.45
+    assert body["results"][0]["unit"] == "shares"
+    assert body["results"][0]["currency"] == "USD"
 
     shared = client.get(
         "/api/v1/datasets",
