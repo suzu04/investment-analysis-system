@@ -46,13 +46,11 @@ def supported_analysis_departments():
     return sorted(DEPARTMENT_ANALYZERS)
 
 
-def apply_evidence_quality_adjustment(result):
-    """Apply a shared confidence ceiling/discount from the evidence metadata."""
+def apply_evidence_quality_adjustment(result, request=None):
+    """Conservatively reflect the weakest non-empty input dataset in confidence."""
     if result.signal.value == "unavailable":
         return result.model_copy(update={"confidence": 0.0})
 
-    factors = []
-    reasons = []
     status_factors = {
         DataStatus.available: 1.0,
         DataStatus.partial: 0.8,
@@ -65,25 +63,49 @@ def apply_evidence_quality_adjustment(result):
         DataQuality.low: 0.6,
         DataQuality.unavailable: 0.0,
     }
-    status_factor = status_factors.get(result.data_status, 0.0)
-    quality_factor = quality_factors.get(result.data_quality, 0.0)
+
+    # 複数データを使う部門で、代表スナップショット1件だけの品質が
+    # レポート全体の信頼度に反映される問題を防ぐ。
+    input_datasets = [
+        (name, snapshot)
+        for name, snapshot in (request.datasets.items() if request is not None else [])
+        if snapshot.records
+    ]
+    statuses = [result.data_status] + [snapshot.status for _, snapshot in input_datasets]
+    qualities = [result.data_quality] + [snapshot.quality for _, snapshot in input_datasets]
+    effective_status = min(statuses, key=lambda value: status_factors.get(value, 0.0))
+    effective_quality = min(qualities, key=lambda value: quality_factors.get(value, 0.0))
+
+    factors = []
+    reasons = []
+    status_factor = status_factors.get(effective_status, 0.0)
+    quality_factor = quality_factors.get(effective_quality, 0.0)
     if status_factor < 1.0:
         factors.append(status_factor)
-        reasons.append(f"データ状態={result.data_status.value}")
+        reasons.append(f"データ状態={effective_status.value}")
     if quality_factor < 1.0:
         factors.append(quality_factor)
-        reasons.append(f"データ品質={result.data_quality.value}")
-    if not factors:
-        return result
+        reasons.append(f"データ品質={effective_quality.value}")
 
     combined_factor = 1.0
     for factor in factors:
         combined_factor *= factor
     adjusted = round(result.confidence * combined_factor, 4)
-    note = "入力データの状態・品質を考慮して信頼度を調整: " + "、".join(reasons)
+
+    risks = list(result.risks)
+    if factors:
+        risks.append("入力データ全体のうち最も低い状態・品質を信頼度に反映: " + "、".join(reasons))
+    for name, snapshot in input_datasets:
+        for warning in snapshot.warnings:
+            note = f"入力データ警告（{name}）: {warning}"
+            if note not in risks:
+                risks.append(note)
+
     return result.model_copy(update={
         "confidence": adjusted,
-        "risks": list(result.risks) + [note],
+        "data_status": effective_status,
+        "data_quality": effective_quality,
+        "risks": risks,
     })
 
 
@@ -224,5 +246,5 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
     result = analyzer_class().analyze(request)
     if result.department != department_id:
         result = result.model_copy(update={"department": department_id})
-    result = apply_evidence_quality_adjustment(result)
+    result = apply_evidence_quality_adjustment(result, request)
     return result, request
