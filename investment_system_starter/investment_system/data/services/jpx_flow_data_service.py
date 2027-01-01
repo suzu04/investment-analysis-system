@@ -149,6 +149,8 @@ class JpxFlowDataService:
             if buy is not None or sell is not None:
                 if buy is None or sell is None:
                     raise ValueError("buy_valueとsell_valueは両方指定してください。")
+                if isinstance(buy, bool) or isinstance(sell, bool):
+                    raise ValueError("売買代金に真偽値は指定できません。")
                 try:
                     buy_value = float(buy)
                     sell_value = float(sell)
@@ -163,6 +165,8 @@ class JpxFlowDataService:
                 if calculated_net is None:
                     raise ValueError("net_flowまたはbuy_valueとsell_valueが必要です。")
                 raw_net = calculated_net
+            if isinstance(raw_net, bool):
+                raise ValueError("net_flowに真偽値は指定できません。")
             try:
                 net_flow = float(raw_net)
             except (TypeError, ValueError) as exc:
