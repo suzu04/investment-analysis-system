@@ -36,9 +36,9 @@ def test_options_put_call_ratios_iv_and_matched_delta_skew():
         ])
     })
     result = MarketStructureAnalysis().analyze(request)
-    assert result.metrics["options_totals"]["open_interest"]["put_call_ratio"] == 1.5
-    assert result.metrics["options_totals"]["volume"]["put_call_ratio"] == 1.5
-    assert result.metrics["options_iv"]["mean"] == pytest.approx(0.225)
+    assert result.metrics["options_totals_by_expiry"]["2027-02-12"]["open_interest"]["put_call_ratio"] == 1.5
+    assert result.metrics["options_totals_by_expiry"]["2027-02-12"]["volume"]["put_call_ratio"] == 1.5
+    assert result.metrics["options_iv_by_expiry"]["2027-02-12"]["mean"] == pytest.approx(0.225)
     assert result.metrics["options_delta_skew"][0]["put_iv_minus_call_iv"] == pytest.approx(0.05)
 
 
@@ -50,7 +50,7 @@ def test_positioning_keeps_provider_participant_labels_and_compares_periods():
         ])
     })
     result = MarketStructureAnalysis().analyze(request)
-    item = result.metrics["positioning_by_participant"]["Leveraged Funds"]
+    item = result.metrics["positioning_by_participant"]["Leveraged Funds | unspecified | manual_feed"]
     assert item["latest_net_position"] == 60
     assert item["change_net"] == 20
 
@@ -74,3 +74,47 @@ def test_no_market_structure_data_returns_unavailable():
     result = MarketStructureAnalysis().analyze(AnalysisRequest(symbol="^N225", datasets={}))
     assert result.signal == Signal.unavailable
     assert result.metrics == {}
+
+
+
+def test_futures_open_interest_and_volume_are_separated_by_expiry():
+    request = AnalysisRequest(symbol="^N225", datasets={
+        "futures": _snapshot("futures", [
+            {"contract": "near", "expiry": "2027-03-12", "open_interest": 100, "volume": 20},
+            {"contract": "far", "expiry": "2027-06-11", "open_interest": 300, "volume": 40},
+        ])
+    })
+    result = MarketStructureAnalysis().analyze(request)
+    by_expiry = result.metrics["futures_open_interest_by_expiry"]
+    assert by_expiry["2027-03-12"]["total"] == 100
+    assert by_expiry["2027-06-11"]["total"] == 300
+    assert "futures_open_interest_total" not in result.metrics
+
+
+def test_options_put_call_ratio_is_separated_by_expiry():
+    request = AnalysisRequest(symbol="^N225", datasets={
+        "options_surface": _snapshot("options_surface", [
+            {"expiry": "2027-02-12", "call_put": "call", "open_interest": 100},
+            {"expiry": "2027-02-12", "call_put": "put", "open_interest": 200},
+            {"expiry": "2027-03-12", "call_put": "call", "open_interest": 200},
+            {"expiry": "2027-03-12", "call_put": "put", "open_interest": 100},
+        ])
+    })
+    result = MarketStructureAnalysis().analyze(request)
+    ratios = result.metrics["options_totals_by_expiry"]
+    assert ratios["2027-02-12"]["open_interest"]["put_call_ratio"] == 2
+    assert ratios["2027-03-12"]["open_interest"]["put_call_ratio"] == 0.5
+
+
+def test_positioning_does_not_mix_instruments_or_sources():
+    request = AnalysisRequest(symbol="^N225", datasets={
+        "positioning": _snapshot("positioning", [
+            {"date": "2026-12-01", "participant": "Funds", "instrument": "Nikkei", "source": "A", "net_position": 10},
+            {"date": "2026-12-08", "participant": "Funds", "instrument": "Nikkei", "source": "A", "net_position": 15},
+            {"date": "2026-12-08", "participant": "Funds", "instrument": "TOPIX", "source": "B", "net_position": 900},
+        ])
+    })
+    result = MarketStructureAnalysis().analyze(request)
+    grouped = result.metrics["positioning_by_participant"]
+    assert grouped["Funds | Nikkei | A"]["change_net"] == 5
+    assert grouped["Funds | TOPIX | B"]["change_net"] is None
