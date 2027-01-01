@@ -1163,3 +1163,21 @@ def test_risk_engine_rejects_boolean_configuration(kwargs):
 def test_allocator_rejects_boolean_weight_cap():
     with pytest.raises(ValueError):
         capped_equal_weight(["AAA", "BBB"], max_weight=True)
+
+
+@pytest.mark.parametrize("values", [[True, False], ["0.1", "0.2"], [0.1, "bad"]])
+def test_backtest_metrics_reject_non_numeric_return_values(values):
+    with pytest.raises(ValueError):
+        total_return(values)
+
+
+@pytest.mark.parametrize("periods", [0, -1, float("nan"), float("inf"), True, "252"])
+def test_backtest_metrics_reject_invalid_annualization_periods(periods):
+    with pytest.raises(ValueError):
+        annualized_volatility([0.01, -0.01], periods_per_year=periods)
+
+
+@pytest.mark.parametrize("risk_free_rate", [True, float("nan"), float("inf"), -1.0, "0.02"])
+def test_sharpe_rejects_invalid_risk_free_rate(risk_free_rate):
+    with pytest.raises(ValueError):
+        sharpe_ratio([0.01, -0.01], risk_free_rate=risk_free_rate)
