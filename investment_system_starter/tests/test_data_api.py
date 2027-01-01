@@ -1242,11 +1242,11 @@ def test_market_structure_readiness_accepts_any_one_supported_input_dataset(clie
         "dataset_type": "options_surface",
         "subject": None,
         "provider": "ci-market-structure-options",
-        "data_as_of": "2026-12-31T00:00:00Z",
+        "data_as_of": "2027-01-01T00:00:00Z",
         "quality": "high",
         "status": "available",
         "coverage": {"records": 1},
-        "payload": {"records": [{"date": "2026-12-31", "iv": 0.2}]},
+        "payload": {"records": [{"date": "2027-01-01", "iv": 0.2}]},
         "warnings": [],
     })
     assert saved.status_code == 200, saved.text
