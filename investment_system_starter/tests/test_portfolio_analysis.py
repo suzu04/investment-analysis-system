@@ -48,6 +48,8 @@ def test_portfolio_runner_is_registered_and_supports_explicit_weights():
     )
     result = PortfolioAnalysis().analyze(request)
     assert result.metrics["total_market_value"] is None
+    assert "annualized_volatility" not in result.metrics
+    assert any("為替変動を含まないdaily_returns" in risk for risk in result.risks)
     assert result.metrics["top_holding_weight"] == 0.75
 
 
@@ -91,8 +93,8 @@ def test_portfolio_allows_explicit_weights_across_currencies():
         symbol="sample",
         datasets={
             "portfolio_input": _snapshot([
-                {"symbol": "7203.T", "weight": 0.6, "currency": "JPY"},
-                {"symbol": "AAPL", "weight": 0.4, "currency": "USD"},
+                {"symbol": "7203.T", "weight": 0.6, "currency": "JPY", "daily_returns": [0.01, -0.01]},
+                {"symbol": "AAPL", "weight": 0.4, "currency": "USD", "daily_returns": [0.02, -0.02]},
             ])
         },
     )
