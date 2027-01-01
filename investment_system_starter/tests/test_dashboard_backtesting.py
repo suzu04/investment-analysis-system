@@ -12,7 +12,7 @@ def test_research_dashboard_exposes_database_backtesting_workflow():
     assert 'name="risk_free_rate"' in dashboard
     assert 'risk_free_rate:Number(values.get("risk_free_rate"))' in dashboard
     assert "買い持ち比較" in dashboard
-    assert "年 "+data.strategy.periods_per_year+" 期間換算" in dashboard
+    assert '年 "+data.strategy.periods_per_year+" 期間換算' in dashboard
     assert "自動発注は行いません" in dashboard
 
 
