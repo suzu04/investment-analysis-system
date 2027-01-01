@@ -13,7 +13,8 @@ def test_risk_api_never_authorizes_execution():
     )
     assert response.status_code == 200
     body = response.json()
-    assert body["approved_for_review"] is True
+    assert body["approved_for_review"] is False
+    assert any("単一銘柄比率" in flag for flag in body["flags"])
     assert body["flags"]
     assert body["execution_authorized"] is False
 
