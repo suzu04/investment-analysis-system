@@ -220,6 +220,7 @@ class PortfolioAnalysis(AnalysisDepartment):
 
         metrics = {
             **input_data_reliability(snapshot),
+            "method_confidence": round(min(0.85, 0.35 + len(holdings) * 0.025), 4),
             "holding_count": len(holdings),
             "total_market_value": total_value,
             "weight_source": weight_source,
