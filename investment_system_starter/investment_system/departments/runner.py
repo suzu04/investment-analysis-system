@@ -31,10 +31,14 @@ DEPARTMENT_ANALYZERS = {
 
 DATASET_ALIASES = {
     "market": "market",
+    "market_ohlcv": "market",
+    "indices": "market",
     "macro": "macro",
     "flow": "flows",
     "flows": "flows",
+    "investor_flows": "flows",
     "fundamental": "fundamental",
+    "fundamentals": "fundamental",
     "earnings": "earnings",
     "sector_membership": "sector_membership",
     "derivatives": "derivatives",
