@@ -34,7 +34,7 @@ class RiskAnalysis(AnalysisDepartment):
                 methodology="日次終値リターンによる実現リスク指標",
             )
 
-        frame = _price_frame(snapshot.records)
+        frame, diagnostics = _price_frame(snapshot.records)
         if len(frame) < 21:
             return AnalysisResult(
                 department=self.name, symbol=request.symbol,
@@ -119,7 +119,7 @@ class RiskAnalysis(AnalysisDepartment):
                 "過去の価格変動に基づく記述統計であり、将来損失の上限を示しません。",
                 "VaR/CVaRは観測期間・標本数・分布変化の影響を受けます。",
                 "流動性・先物・オプション情報が未接続の場合、それらのリスクは評価していません。",
-                "無効終値・無効日付・重複日は共通正規化処理で除外します.",
+                "無効終値・無効日付・重複日は共通正規化処理で除外します。",
             ],
             methodology="日次終値リターン、年率換算252営業日、標本標準偏差、ヒストリカルVaR/CVaR(95%)、累積資産曲線からの最大ドローダウン",
         )
