@@ -37,14 +37,14 @@ def test_reliability_separates_quality_status_and_integrity():
     assert result["input_data_freshness_included"] is False
 
 
-def test_low_quality_or_stale_status_reduces_only_input_reliability():
+def test_low_quality_and_partial_status_reduce_input_reliability():
     high = input_data_reliability(_snapshot())
     low = input_data_reliability(
-        _snapshot(quality=DataQuality.low, status=DataStatus.stale)
+        _snapshot(quality=DataQuality.low, status=DataStatus.partial)
     )
 
     assert high["input_data_reliability"] == 1.0
-    assert low["input_data_reliability"] == 0.25
+    assert low["input_data_reliability"] == 0.375
 
 
 def test_missing_diagnostics_do_not_invent_excluded_records():
@@ -74,3 +74,15 @@ def test_multi_dataset_reliability_empty_inputs_is_unknown_not_zero():
 
     assert result["input_data_reliability"] is None
     assert result["input_data_reliability_input_count"] == 0
+
+
+
+def test_stale_status_is_reported_but_not_double_counted_as_reliability():
+    result = input_data_reliability(
+        _snapshot(quality=DataQuality.high, status=DataStatus.stale)
+    )
+
+    assert result["input_data_reliability"] == 1.0
+    assert result["input_data_status_score"] == 1.0
+    assert result["input_data_stale_status"] is True
+    assert result["input_data_freshness_included"] is False
