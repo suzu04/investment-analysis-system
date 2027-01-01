@@ -157,26 +157,41 @@ def request_to_dict(request):
 
 
 def serialize_dataset(item):
-    """DatasetSnapshotRecordをAPI向けにシリアライズする。"""
+    """旧来の部門別データ行と共通スナップショットの両方をAPI向けに変換する。"""
+    if hasattr(item, "dataset_type"):
+        return {
+            "id": item.id,
+            "dataset_id": item.id,
+            "dataset_type": item.dataset_type,
+            "subject": item.subject,
+            "symbol": item.subject,
+            "provider": item.provider,
+            "source": item.provider,
+            "data_as_of": item.data_as_of,
+            "fetched_at": item.fetched_at,
+            "quality": item.quality,
+            "status": item.status,
+            "unit": item.unit,
+            "currency": item.currency,
+            "timezone_name": item.timezone_name,
+            "coverage": item.coverage,
+            "payload": item.payload,
+            "warnings": item.warnings,
+            "schema_version": item.schema_version,
+        }
     return {
         "id": item.id,
-        "dataset_id": item.id,
-        "dataset_type": item.dataset_type,
-        "subject": item.subject,
-        "symbol": item.subject,
-        "provider": item.provider,
-        "source": item.provider,
+        "shared_dataset_id": item.shared_dataset_id,
+        "symbol": item.symbol,
+        "market": item.market,
+        "timeframe": item.timeframe,
         "data_as_of": item.data_as_of,
         "fetched_at": item.fetched_at,
+        "source": item.source,
         "quality": item.quality,
         "status": item.status,
-        "unit": item.unit,
-        "currency": item.currency,
-        "timezone_name": item.timezone_name,
-        "coverage": item.coverage,
         "payload": item.payload,
         "warnings": item.warnings,
-        "schema_version": item.schema_version,
     }
 
 
