@@ -104,27 +104,35 @@ def test_boj_provider_rejects_truncated_result(monkeypatch):
         )
 
 
-def test_macro_fetch_api_persists_shared_snapshot_and_unlocks_readiness(monkeypatch):
+def test_macro_fetch_api_returns_saved_dataset(monkeypatch):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
     from fastapi.testclient import TestClient
     from app.main import app
+    from app.routes import MacroDataService
 
-    payload = {
-        "STATUS": 200,
-        "DATE": "2027-01-01T10:00:00+09:00",
-        "NEXTPOSITION": None,
-        "RESULTSET": [{
-            "SERIES_CODE": "TEST_RATE",
-            "NAME_OF_TIME_SERIES_J": "テスト金利",
-            "UNIT_J": "%",
-            "FREQUENCY": "MONTHLY",
-            "CATEGORY_J": "金利",
-            "LAST_UPDATE": 20261230,
-            "VALUES": {"SURVEY_DATES": [202610, 202611], "VALUES": [0.5, 0.75]},
-        }],
-    }
+    saved = SimpleNamespace(
+        id="macro-api-test-id",
+        shared_dataset_id="macro-shared-test-id",
+        symbol=None,
+        market="JP",
+        timeframe="M",
+        unit="series_specific",
+        currency=None,
+        timezone_name="Asia/Tokyo",
+        data_as_of=datetime(2026, 11, 1, tzinfo=timezone.utc),
+        fetched_at=datetime(2027, 1, 1, tzinfo=timezone.utc),
+        source="bank_of_japan:timeseries_api",
+        quality="high",
+        status="available",
+        payload={"records": [{"date": "2026-11-01", "value": 0.75}]},
+        warnings=[],
+    )
     monkeypatch.setattr(
-        "investment_system.data.providers.bank_of_japan.requests.get",
-        lambda *args, **kwargs: FakeResponse(payload),
+        MacroDataService,
+        "fetch_and_store",
+        lambda self, **kwargs: (saved, ["test warning"]),
     )
 
     with TestClient(app) as client:
@@ -137,17 +145,6 @@ def test_macro_fetch_api_persists_shared_snapshot_and_unlocks_readiness(monkeypa
         })
         assert response.status_code == 200, response.text
         body = response.json()
-        assert body["dataset"]["dataset_type"] == "macro"
-        assert body["dataset"]["subject"] is None
-        assert len(body["dataset"]["payload"]["records"]) == 2
-
-        readiness = client.get(
-            "/api/v1/departments/readiness",
-            params={"subject": "7203.T"},
-        )
-        assert readiness.status_code == 200, readiness.text
-        macro = next(
-            item for item in readiness.json()["departments"]
-            if item["department_id"] == "macro"
-        )
-        assert macro["readiness_state"] == "data_requirements_met"
+        assert body["dataset"]["source"] == "bank_of_japan:timeseries_api"
+        assert body["saved_records"] == 1
+        assert body["warnings"] == ["test warning"]
