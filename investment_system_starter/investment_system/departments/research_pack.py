@@ -1,6 +1,6 @@
 """部門レポートを横断整理し、相違点と未確認事項を明示する。"""
 from collections import Counter, defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 import math
 
 
@@ -324,6 +324,8 @@ def review_research_package(package: dict) -> dict:
                 parsed_date = _date_value(raw_as_of)
                 if parsed_date is not None:
                     parsed_as_of = datetime.combine(parsed_date, datetime.min.time())
+        if parsed_as_of is not None and parsed_as_of.tzinfo is not None:
+            parsed_as_of = parsed_as_of.astimezone(timezone.utc)
         vintage = parsed_as_of.isoformat() if parsed_as_of is not None else str(raw_as_of).strip()
         dataset_type = {"flow": "flows", "flows": "flows"}.get(
             dataset.get("dataset_type"), dataset.get("dataset_type") or "unknown"
