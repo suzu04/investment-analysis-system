@@ -29,8 +29,10 @@ class BankOfJapanProvider:
 
     @staticmethod
     def _period_date(period: str, frequency: str) -> str:
-        if frequency in {"M", "W", "D"}:
+        if frequency == "M":
             return f"{period[:4]}-{period[4:6]}-01"
+        if frequency in {"W", "D"}:
+            return f"{period[:4]}-{period[4:6]}-{period[6:8]}"
         if frequency == "Q":
             month = (int(period[4:]) - 1) * 3 + 1
             return f"{period[:4]}-{month:02d}-01"
