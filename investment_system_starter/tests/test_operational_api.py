@@ -315,3 +315,88 @@ def test_portfolio_api_rejects_coerced_symbol_and_weight_types():
         json={"symbols": ["AAA", 123], "max_weight": True},
     )
     assert response.status_code == 422
+
+
+def test_end_to_end_data_backtest_departments_research_package_and_lineage():
+    from investment_system.departments.runner import supported_analysis_departments
+
+    subject = "E2E-WORKFLOW-TEST"
+    closes = [100, 99, 98, 99, 101, 102, 100, 103]
+    records = [
+        {
+            "date": f"2026-12-{index:02d}",
+            "open": close,
+            "high": close + 1,
+            "low": close - 1,
+            "close": close,
+            "volume": 10000,
+        }
+        for index, close in enumerate(closes, start=1)
+    ]
+    saved = client.post(
+        "/api/v1/data/market",
+        json={
+            "symbol": subject,
+            "market": "JP",
+            "timeframe": "1d",
+            "source": "e2e-test-provider",
+            "quality": "high",
+            "status": "available",
+            "data_as_of": "2026-12-08T00:00:00Z",
+            "payload": {"records": records},
+        },
+    )
+    assert saved.status_code == 200, saved.text
+
+    backtest = client.post(
+        "/api/v1/backtesting/run",
+        json={
+            "symbol": subject,
+            "start": "2026-12-01",
+            "end": "2026-12-08",
+            "short_window": 2,
+            "long_window": 3,
+            "initial_capital": 100000,
+            "commission_rate": 0.001,
+            "slippage_rate": 0.0005,
+            "lot_size": 100,
+        },
+    )
+    assert backtest.status_code == 200, backtest.text
+    backtest_body = backtest.json()
+    assert backtest_body["data"]["records"] == 8
+    assert backtest_body["automatic_order_execution"] is False
+    assert backtest_body["limitations"]
+
+    batch = client.post(
+        "/api/v1/departments/analyze-all",
+        json={"subject": subject, "department_ids": supported_analysis_departments()},
+    )
+    assert batch.status_code == 200, batch.text
+    batch_body = batch.json()
+    assert batch_body["succeeded_count"] == 12
+    assert batch_body["failed_count"] == 0
+    report_ids = [item["report"]["report_id"] for item in batch_body["results"]]
+
+    package = client.post(
+        "/api/v1/research-packages/build",
+        json={"report_ids": report_ids, "include_lineage": True},
+    )
+    assert package.status_code == 200, package.text
+    package_body = package.json()
+    assert package_body["report_count"] == 12
+    assert package_body["missing_report_ids"] == []
+    assert package_body["missing_dataset_ids"] == []
+
+    lineage = client.get(
+        "/api/v1/reports/lineage",
+        params={"subject": subject},
+    )
+    assert lineage.status_code == 200, lineage.text
+    lineage_body = lineage.json()
+    assert lineage_body["report_count"] == 12
+    assert lineage_body["missing_references"] == []
+
+    overview = client.post("/api/v1/system/overview-report")
+    assert overview.status_code == 200, overview.text
+    assert len(overview.json()["overview"]["departments"]) == 14
