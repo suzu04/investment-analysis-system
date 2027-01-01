@@ -278,7 +278,7 @@ def test_batch_all_departments_returns_partial_reports_when_inputs_are_missing(c
     body = response.json()
     assert body["succeeded_count"] == 12
     assert body["failed_count"] == 0
-    assert len(body["results"]) == 11
+    assert len(body["results"]) == 12
     assert all(item["status"] == "partial" for item in body["results"])
     assert all(item["report"]["input_dataset_ids"] == [] for item in body["results"])
     assert all(item["report"]["body"]["notice"] for item in body["results"])
@@ -452,7 +452,7 @@ def test_end_to_end_all_departments_to_ai_research_package(client):
     assert batch_body["succeeded_count"] == 12
     assert batch_body["failed_count"] == 0
     department_reports = [item["report"] for item in batch_body["results"]]
-    assert len({item["department_id"] for item in department_reports}) == 11
+    assert len({item["department_id"] for item in department_reports}) == 12
     assert all(item["subject"] == subject for item in department_reports)
 
     package_saved = client.post("/api/v1/research-packages/analyze-and-save", json={
@@ -464,7 +464,7 @@ def test_end_to_end_all_departments_to_ai_research_package(client):
     research_report = package_body["report"]
     package = package_body["package"]
     assert research_report["department_id"] == "research_pack"
-    assert len(package["reports"]) == 11
+    assert len(package["reports"]) == 12
     assert {item["department_id"] for item in package["reports"]} == {
         item["department_id"] for item in department_reports
     }
