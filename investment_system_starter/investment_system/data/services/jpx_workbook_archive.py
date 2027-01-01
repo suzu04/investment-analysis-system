@@ -8,17 +8,14 @@ import os
 from pathlib import Path
 import re
 import tempfile
+from urllib.parse import urlsplit
 
 
 _WORKBOOK_NAME = re.compile(r"^stock_1_w_(\d{8})_(\d{8})\.xlsx$")
 
 
 def archive_jpx_workbook(workbook: dict, archive_root: str | Path) -> dict:
-    """Persist an official workbook and a provenance manifest without overwriting history.
-
-    The filename is derived only from the strict JPX weekly naming convention. The
-    SHA-256 is recomputed from the bytes; a supplied digest must match.
-    """
+    """Persist an official workbook and provenance manifest without overwriting history."""
     if not isinstance(workbook, dict):
         raise TypeError("workbook は辞書で指定してください")
     filename = str(workbook.get("filename") or "")
@@ -31,7 +28,7 @@ def archive_jpx_workbook(workbook: dict, archive_root: str | Path) -> dict:
         raise ValueError("ファイル名の期間開始日が終了日より後です")
 
     content = workbook.get("content")
-    if not isinstance(content, (bytes, bytearray)) or not bytes(content).startswith(b"PK\\x03\\x04"):
+    if not isinstance(content, (bytes, bytearray)) or not bytes(content).startswith(b"PK\x03\x04"):
         raise ValueError("Excel原本のZIPヘッダーが不正です")
     content = bytes(content)
     digest = hashlib.sha256(content).hexdigest()
@@ -40,14 +37,16 @@ def archive_jpx_workbook(workbook: dict, archive_root: str | Path) -> dict:
         raise ValueError("ダウンロード時のSHA-256とファイル内容が一致しません")
 
     source_url = str(workbook.get("source_url") or "")
-    if not source_url.startswith("https://") or "jpx.co.jp" not in source_url.split("/")[2].lower():
+    parsed_url = urlsplit(source_url)
+    host = (parsed_url.hostname or "").lower()
+    if parsed_url.scheme != "https" or not (host == "jpx.co.jp" or host.endswith(".jpx.co.jp")):
         raise ValueError("JPX公式HTTPS URLが必要です")
 
     root = Path(archive_root).expanduser()
     root.mkdir(parents=True, exist_ok=True)
-    stem = filename[:-5]
-    target = root / f"{stem}_{digest[:12]}.xlsx"
+    target = root / f"{filename[:-5]}_{digest[:12]}.xlsx"
     manifest_path = target.with_suffix(".json")
+    already_archived = target.exists() and manifest_path.exists()
 
     if target.exists():
         if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
@@ -72,9 +71,17 @@ def archive_jpx_workbook(workbook: dict, archive_root: str | Path) -> dict:
             raise FileExistsError("同名マニフェストのSHA-256が一致しません")
         manifest = existing
     else:
-        _atomic_write(manifest_path, (json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n").encode("utf-8"))
+        _atomic_write(
+            manifest_path,
+            (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+        )
 
-    return {"path": str(target), "manifest_path": str(manifest_path), "sha256": digest, "duplicate": target.exists() and manifest_path.exists() and manifest.get("sha256") == digest}
+    return {
+        "path": str(target),
+        "manifest_path": str(manifest_path),
+        "sha256": digest,
+        "duplicate": already_archived,
+    }
 
 
 def _atomic_write(target: Path, content: bytes) -> None:
