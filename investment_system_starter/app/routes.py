@@ -25,6 +25,7 @@ from investment_system.data.services.data_service import DataService
 from investment_system.data.services.market_data_service import MarketDataService
 from investment_system.data.services.fundamental_data_service import FundamentalDataService
 from investment_system.data.services.macro_data_service import MacroDataService
+from investment_system.data.services.jpx_flow_data_service import JpxFlowDataService
 from investment_system.data.providers.bank_of_japan import BankOfJapanProvider
 from investment_system.data.providers.registry import list_providers, get_data_coverage
 from investment_system.departments.registry import (
@@ -775,6 +776,30 @@ def fetch_macro_data(
         raise HTTPException(status_code=400, detail=str(exc))
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
+
+
+@router.post("/data/import/jpx/weekly")
+def import_jpx_weekly_flows(request: dict, db: Session = Depends(get_db)):
+    """JPX公式週次ファイル等から正規化した参加者別売買代金を市場全体フローとして保存する。"""
+    service = JpxFlowDataService(db)
+    try:
+        item = service.save_normalized(
+            records=request.get("records"),
+            observation_date=request.get("observation_date"),
+            period_start=request.get("period_start"),
+            market_segment=request.get("market_segment"),
+            source_url=request.get("source_url"),
+            warnings=request.get("warnings"),
+        )
+        return {
+            "dataset": serialize_dataset(item),
+            "saved_records": len(item.payload.get("records", [])),
+            "scope": "market_wide",
+            "notice": "JPXの市場全体統計であり、個別銘柄の売買フローではありません。",
+            "automatic_order_execution": False,
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.post("/data/sources")
