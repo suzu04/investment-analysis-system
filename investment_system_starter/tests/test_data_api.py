@@ -1546,6 +1546,7 @@ def test_jpx_weekly_import_endpoint_saves_market_wide_flow(client):
         "observation_date": "2026-12-18",
         "period_start": "2026-12-14",
         "market_segment": "TSE_PRIME",
+        "source_unit": "million_jpy",
         "records": [
             {"participant": "海外投資家", "buy_value": 1200, "sell_value": 900},
             {"participant": "個人", "buy_value": 400, "sell_value": 550},
@@ -1558,6 +1559,9 @@ def test_jpx_weekly_import_endpoint_saves_market_wide_flow(client):
     assert body["dataset"]["symbol"] is None
     assert body["dataset"]["market"] == "JP"
     assert body["dataset"]["payload"]["records"][0]["net_flow"] == 300
+    assert body["dataset"]["unit"] == "million_jpy"
+    assert body["dataset"]["payload"]["source_unit"] == "million_jpy"
+    assert body["dataset"]["payload"]["records"][0]["unit"] == "million_jpy"
     assert body["automatic_order_execution"] is False
 
 
