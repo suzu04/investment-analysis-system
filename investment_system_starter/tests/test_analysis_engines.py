@@ -579,3 +579,59 @@ def test_risk_maximum_drawdown_includes_initial_capital_peak():
 
     assert result.signal != Signal.unavailable
     assert result.metrics["maximum_drawdown"] == pytest.approx(-0.10)
+
+
+
+def test_runner_never_uses_unscoped_global_prices_as_security_prices():
+    from types import SimpleNamespace
+    from investment_system.departments.runner import run_department_analysis
+
+    records = [
+        {"date": f"2026-01-{day:02d}", "close": 100 + day}
+        for day in range(1, 26)
+    ]
+    snapshot = SimpleNamespace(
+        dataset_type="market", payload={"records": records}, warnings=[],
+        status=DataStatus.available, quality=DataQuality.high,
+        data_as_of=datetime.now(timezone.utc), fetched_at=datetime.now(timezone.utc),
+        provider="test", unit=None, currency=None, timezone_name=None,
+        subject=None, id="global-market",
+    )
+
+    for department in ("market", "technical", "quant", "risk"):
+        result, request = run_department_analysis(department, "7203.T", [snapshot])
+        assert result.signal == Signal.unavailable
+        assert result.confidence == 0
+        assert request.datasets["market"].records == []
+        assert any("対象銘柄 7203.T" in warning
+                   for warning in request.datasets["market"].warnings)
+
+
+def test_runner_filters_global_market_rows_to_exact_symbol_and_keeps_index_symbols():
+    from types import SimpleNamespace
+    from investment_system.departments.runner import run_department_analysis
+
+    now = datetime.now(timezone.utc)
+    records = [
+        {"date": f"2026-01-{day:02d}", "close": 100 + day, "symbol": "7203.T"}
+        for day in range(1, 26)
+    ] + [
+        {"date": f"2026-01-{day:02d}", "close": 200 + day, "symbol": "^N225"}
+        for day in range(1, 26)
+    ]
+    snapshot = SimpleNamespace(
+        dataset_type="market", payload={"records": records}, warnings=[],
+        status=DataStatus.available, quality=DataQuality.high,
+        data_as_of=now, fetched_at=now, provider="test", unit=None,
+        currency=None, timezone_name=None, subject=None, id="mixed-market",
+    )
+
+    stock_result, stock_request = run_department_analysis("market", "7203.T", [snapshot])
+    index_result, index_request = run_department_analysis("market", "^N225", [snapshot])
+
+    assert stock_result.signal != Signal.unavailable
+    assert len(stock_request.datasets["market"].records) == 25
+    assert {row["symbol"] for row in stock_request.datasets["market"].records} == {"7203.T"}
+    assert index_result.signal != Signal.unavailable
+    assert len(index_request.datasets["market"].records) == 25
+    assert {row["symbol"] for row in index_request.datasets["market"].records} == {"^N225"}
