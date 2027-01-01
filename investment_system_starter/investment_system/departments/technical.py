@@ -94,8 +94,8 @@ class TechnicalAnalysis(AnalysisDepartment):
                 data_as_of=snapshot.data_as_of,
                 source=snapshot.source,
                 data_quality=snapshot.quality,
-                data_status=snapshot.status,
-                limitations=["SMA50・MACD等は追加の履歴が揃うまで算出されません。"],
+                data_status=DataStatus.partial if diagnostics["invalid_close_rows"] + diagnostics["invalid_date_rows"] + diagnostics["duplicate_date_rows"] else snapshot.status,
+                limitations=["SMA50・MACD等は追加の履歴が揃うまで算出されません。", "無効終値・無効日付・重複日を除外した後の有効観測数で判定しています。"],
             )
 
         close = frame["close"]
