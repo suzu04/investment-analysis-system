@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -7,6 +7,7 @@ from investment_system.common.schemas import (
 )
 from investment_system.departments.flows import FlowAnalysis
 from investment_system.departments.quant import QuantAnalysis
+from investment_system.departments.market import MarketAnalysis
 from investment_system.engines.integrator import IntegratedDecisionEngine
 from investment_system.engines.risk import RiskManagementEngine
 from investment_system.portfolio.allocator import capped_equal_weight
@@ -156,3 +157,30 @@ def test_negative_debt_to_equity_is_not_scored_as_positive():
     assert result.signal == Signal.bearish
     assert result.score == -1.0
     assert "debt_to_equity" in result.metrics
+
+
+def test_market_and_quant_use_normalized_price_history():
+    dates = [datetime(2026, 1, 1) + timedelta(days=i) for i in range(23)]
+    records = [
+        {"date": d.strftime("%Y-%m-%d"), "close": 100 + i, "volume": 1000 + i}
+        for i, d in enumerate(dates)
+    ]
+    records = list(reversed(records))
+    records.append({"date": dates[5].strftime("%Y-%m-%d"), "close": 150, "volume": 1500})
+    records.append({"date": "2026-02-01", "close": 0, "volume": 2000})
+    snapshot = DatasetSnapshot(
+        dataset="market", symbol="TEST", records=records, source="test",
+        data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    request = AnalysisRequest(symbol="TEST", datasets={"market": snapshot})
+
+    market = MarketAnalysis().analyze(request)
+    quant = QuantAnalysis().analyze(request)
+
+    assert market.data_status == DataStatus.partial
+    assert quant.data_status == DataStatus.partial
+    assert market.metrics["observations"] == 23
+    assert quant.metrics["observations"] == 23
+    assert market.metrics["duplicate_date_rows"] == 1
+    assert quant.metrics["invalid_close_rows"] == 1
