@@ -380,3 +380,57 @@ def test_sector_membership_rejects_mixed_dated_and_undated_rows():
     result = SectorAnalysis().analyze(request)
     assert result.metrics["ambiguous_membership_symbols"] == ["AAA"]
     assert result.metrics["constituent_count"] == 1
+
+
+def test_sector_flow_amount_medians_require_matching_currency_and_unit():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials"},
+            {"symbol": "BBB", "sector": "Industrials"},
+        ]),
+        "flows": snap("flows", [
+            {"symbol": "AAA", "date": "2026-12-20", "net_flow": 100,
+             "currency": "JPY", "net_flow_unit": "million"},
+            {"symbol": "BBB", "date": "2026-12-20", "net_flow": -20,
+             "currency": "USD", "net_flow_unit": "million"},
+        ]),
+    })
+    result = SectorAnalysis().analyze(request)
+    sector = result.metrics["sectors"]["Industrials"]
+    assert sector["flow_period_aligned"] is True
+    assert sector["flow_medians"] == {}
+    assert sector["flow_metric_alignment"]["net_flow"]["aligned"] is False
+    assert any("通貨または単位が混在" in risk for risk in result.risks)
+
+
+def test_sector_flow_dates_normalize_timestamps_before_alignment():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials"},
+            {"symbol": "BBB", "sector": "Industrials"},
+        ]),
+        "flows": snap("flows", [
+            {"symbol": "AAA", "date": "2026-12-20T09:00:00Z", "net_flow": 100},
+            {"symbol": "BBB", "date": "2026-12-20T18:00:00+09:00", "net_flow": -20},
+        ]),
+    })
+    sector = SectorAnalysis().analyze(request).metrics["sectors"]["Industrials"]
+    assert sector["flow_period_aligned"] is True
+    assert sector["flow_as_of_dates"] == ["2026-12-20"]
+    assert sector["flow_medians"]["net_flow_median"] == 40
+
+
+def test_sector_flow_amount_medians_reject_missing_currency_mixed_with_explicit():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials"},
+            {"symbol": "BBB", "sector": "Industrials"},
+        ]),
+        "flows": snap("flows", [
+            {"symbol": "AAA", "date": "2026-12-20", "net_flow": 100, "currency": "JPY"},
+            {"symbol": "BBB", "date": "2026-12-20", "net_flow": -20},
+        ]),
+    })
+    sector = SectorAnalysis().analyze(request).metrics["sectors"]["Industrials"]
+    assert sector["flow_medians"] == {}
+    assert sector["flow_metric_alignment"]["net_flow"]["aligned"] is False
