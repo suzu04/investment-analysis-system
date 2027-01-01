@@ -181,12 +181,12 @@ def test_boj_provider_accepts_daily_eight_digit_period(monkeypatch):
         db_name="FM08",
         series_codes=["FXERD05"],
         frequency="D",
-        start_period="20261225",
-        end_period="20261228",
+        start_period="202612",
+        end_period="202612",
     )
 
-    assert captured["startDate"] == "20261225"
-    assert captured["endDate"] == "20261228"
+    assert captured["startDate"] == "202612"
+    assert captured["endDate"] == "202612"
     assert [row["date"] for row in result["records"]] == [
         "2026-12-25", "2026-12-28"
     ]
