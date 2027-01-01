@@ -162,7 +162,7 @@ Phase D — coverage upgrades:
 The initial release is usable when:
 1. At least one real provider can fetch and store supported market data.
 2. A user can import additional datasets using a documented common format.
-3. Each of the 13 departments is registered, with a clear input contract and report status; implemented departments produce reports, and unavailable ones disclose missing data/features.
+3. Each of the 14 departments is registered, with a clear input contract and report status; implemented departments produce reports, and unavailable ones disclose missing data/features.
 4. Reports retain source, timestamps, quality, assumptions, and linked input IDs.
 5. Cross-department links can be followed without a central automated verdict.
 6. Reports/data can be exported as a coherent AI-ready package.
@@ -224,7 +224,7 @@ The repository currently implements the initial usable workflow in code. This is
 - Reports retain input dataset IDs and upstream report IDs; research packages can recursively include upstream evidence.
 - Dataset freshness, status, quality, warnings and provider coverage are exposed through API and dashboard.
 - Manual JSON dataset registration and batch registration are available; market-data retrieval currently uses the Yahoo Finance daily adapter.
-- A saved `overall` report inventories all 13 departments and their report/data readiness.
+- A saved `overall` report inventories all 14 departments and their report/data readiness.
 - A saved `research_pack` report preserves differences and unknowns rather than forcing a central conclusion.
 - Research-package review derives date coverage from dated input records and flags different coverage ranges for the same dataset type across reports; undated records remain unclassified rather than being assigned guessed periods.
 - Markdown export includes per-report dataset coverage, so an external AI can distinguish reports based on different observation windows. This is a consistency warning, not a claim that different periods are inherently invalid.
