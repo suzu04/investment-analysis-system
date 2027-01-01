@@ -885,3 +885,19 @@ def test_macro_analysis_rejects_conflicting_latest_rows_instead_of_taking_last()
     ))
     assert result.signal == Signal.unavailable
     assert "複数の異なるレコード" in result.summary
+
+
+
+def test_macro_method_confidence_matches_analyzer_confidence():
+    snapshot = DatasetSnapshot(
+        dataset="macro",
+        records=[{"gdp_growth": 2.0, "policy_rate_change": 0.25}],
+        source="test",
+        quality=DataQuality.high,
+        status=DataStatus.available,
+    )
+    result = MacroAnalysis().analyze(
+        AnalysisRequest(symbol="GLOBAL", datasets={"macro": snapshot})
+    )
+
+    assert result.metrics["method_confidence"] == pytest.approx(result.confidence)
