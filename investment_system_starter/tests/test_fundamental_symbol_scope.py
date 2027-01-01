@@ -58,3 +58,21 @@ def test_fundamental_analysis_excludes_untagged_rows_from_tagged_common_snapshot
     assert result.signal != Signal.unavailable
     assert result.metrics["revenue_growth"] == 0.1
     assert result.metrics["excluded_other_or_untagged_record_count"] == 1
+
+
+def test_fundamental_analysis_rejects_untagged_rows_from_another_subject():
+    result = FundamentalAnalysis().analyze(AnalysisRequest(
+        symbol="7203.T",
+        datasets={"fundamental": DatasetSnapshot(
+            dataset="fundamental",
+            symbol="JP_UNIVERSE",
+            records=[{"date": "2026-12-31", "revenue_growth": 0.9}],
+            source="test",
+            data_as_of=datetime.now(timezone.utc),
+            quality=DataQuality.high,
+            status=DataStatus.available,
+        )},
+    ))
+
+    assert result.signal == Signal.unavailable
+    assert result.metrics["symbol_scope_rejected"] is True
