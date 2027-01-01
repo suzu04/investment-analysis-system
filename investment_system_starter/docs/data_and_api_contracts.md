@@ -282,6 +282,7 @@ Readiness must only mark a dataset as required when the current analyzer actuall
 |---|---|---|
 | overall | none | System, source, dataset, freshness and report operations |
 | market | market | Price momentum, realized volatility and volume statistics |
+| macro | macro | Supplied economic growth, inflation, rate, employment and FX indicators; region-aware security routing remains planned |
 | market_structure | market, derivatives, options_surface, futures, positioning | Explicit futures/options/positioning observations; basis only when comparable market price exists |
 | flows | flow (alias: flows) | net_flow, flow_pct, positioning_change, institutional_net, etf_flow |
 | sector | sector_membership, market, fundamental, flow, earnings | Cross-sectional sector aggregates from supplied multi-symbol records |
@@ -294,7 +295,7 @@ Readiness must only mark a dataset as required when the current analyzer actuall
 | portfolio | portfolio_input | Weights, concentration, exposures and optional supplied return series |
 | trade_planning | trade_planning_input, market | User-defined scenario sizing and cost-aware outcome calculations |
 
-The macro dataset remains available to the legacy /api/v1/analysis/run-from-db workflow. A macro-specific analyzer and region-aware macro-to-security routing are not part of the current 11 independent department analyzers. Earnings and guidance are retained as available dataset types, but the current company analyzer consumes fundamental only. Corporate actions are not yet incorporated into technical indicators. Liquidity/derivatives are not yet included in the risk analyzer. These gaps must remain visible as planned work, not be represented as currently analyzed inputs.
+The macro dataset is consumed by the independent `macro` analyzer. Region-aware macro-to-security routing is not yet implemented, so a regional macro snapshot is not automatically assigned to individual securities. Earnings and guidance are retained as available dataset types, but the current company analyzer consumes fundamental only. Corporate actions are not yet incorporated into technical indicators. Liquidity/derivatives are not yet included in the risk analyzer. These gaps must remain visible as planned work, not be represented as currently analyzed inputs.
 
 ## Provider capability and data coverage catalog
 
