@@ -31,7 +31,7 @@ def test_backtesting_run_uses_saved_market_data_and_never_places_orders():
                 {
                     "date": f"2026-01-{index:02d}",
                     "open": close,
-                    "high": close + 1,
+                    "high": close - 1 if index == 4 else close + 1,
                     "low": close - 1,
                     "close": close,
                     "adjusted_close": close,
@@ -71,9 +71,10 @@ def test_backtesting_run_uses_saved_market_data_and_never_places_orders():
             assert response.status_code == 200, response.text
             body = response.json()
             assert body["symbol"] == "BTTEST"
-            assert body["data"]["records"] == 12
+            assert body["data"]["records"] == 11
             assert body["metrics"]["final_equity"] > 0
-            assert len(body["equity_curve"]) == 12
+            assert len(body["equity_curve"]) == 11
+            assert any("不正なOHLCV行1件" in warning for warning in body["data"]["warnings"])
             assert body["automatic_order_execution"] is False
             assert body["execution_authorized"] is False
     finally:
