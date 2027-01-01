@@ -2296,3 +2296,123 @@ def export_research_package_markdown(
         "missing_report_ids": package["missing_report_ids"],
     }
 
+
+
+class BacktestingRunRequest(BaseModel):
+    """保存済み日足データを使う移動平均バックテスト。"""
+    symbol: StrictStr = Field(..., min_length=1, max_length=32)
+    start: date
+    end: date
+    short_window: StrictInt = Field(default=20, gt=0)
+    long_window: StrictInt = Field(default=50, gt=1)
+    initial_capital: float = Field(default=1_000_000, gt=0)
+    commission_rate: float = Field(default=0.001, ge=0, lt=1)
+    slippage_rate: float = Field(default=0.0005, ge=0, lt=1)
+    lot_size: StrictInt = Field(default=100, gt=0)
+    periods_per_year: StrictInt = Field(default=252, gt=0)
+
+    @field_validator("symbol")
+    @classmethod
+    def normalize_backtest_symbol(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("symbolは空欄にできません。")
+        return value
+
+    @field_validator("initial_capital", "commission_rate", "slippage_rate")
+    @classmethod
+    def validate_backtest_numeric(cls, value):
+        import math
+        if isinstance(value, bool) or not math.isfinite(value):
+            raise ValueError("バックテスト数値は有限値で指定してください。")
+        return value
+
+    @model_validator(mode="after")
+    def validate_backtest_request(self):
+        if self.start > self.end:
+            raise ValueError("startはend以前の日付を指定してください。")
+        if self.short_window >= self.long_window:
+            raise ValueError("short_windowはlong_windowより小さくしてください。")
+        return self
+
+
+@router.post("/backtesting/run")
+def run_database_backtest(request: BacktestingRunRequest, db: Session = Depends(get_db)):
+    """共通DBの日足OHLCVで翌営業日始値約定のMA戦略を検証する。"""
+    from investment_system.backtesting.data_loader import BacktestDataLoader
+    from investment_system.backtesting.strategy import generate_signals
+    from investment_system.backtesting.simulator import run_backtest
+
+    try:
+        loaded = BacktestDataLoader(db).load(request.symbol, request.start, request.end)
+        if loaded.status in ("unavailable", "failed"):
+            raise HTTPException(status_code=409, detail="市場データが利用可能な状態ではありません。")
+        if len(loaded.records) <= request.long_window:
+            raise HTTPException(
+                status_code=422,
+                detail=f"価格履歴が不足しています。必要日数は{request.long_window + 1}日、取得日数は{len(loaded.records)}日です。",
+            )
+        signals = generate_signals(
+            loaded.records, short_window=request.short_window, long_window=request.long_window
+        )
+        simulation = run_backtest(
+            loaded.records, signals,
+            initial_capital=request.initial_capital,
+            commission_rate=request.commission_rate,
+            slippage_rate=request.slippage_rate,
+            lot_size=request.lot_size,
+        )
+        equity = [item["equity"] for item in simulation["curve"]]
+        period_returns = [
+            equity[index] / equity[index - 1] - 1
+            for index in range(1, len(equity)) if equity[index - 1] > 0
+        ]
+        metrics = {
+            "final_equity": simulation["final_equity"],
+            "total_return": simulation["total_return"],
+            "annualized_return": annualized_return(period_returns, request.periods_per_year),
+            "annualized_volatility": annualized_volatility(period_returns, request.periods_per_year),
+            "sharpe_ratio": sharpe_ratio(period_returns, periods_per_year=request.periods_per_year),
+            "max_drawdown": max_drawdown(period_returns),
+            "observations": len(period_returns),
+            "completed_round_trips": simulation["completed_round_trips"],
+            "open_position_shares": simulation["open_position_shares"],
+            "cash": simulation["cash"],
+        }
+        first_close = float(loaded.records[0]["close"])
+        last_close = float(loaded.records[-1]["close"])
+        buy_hold_final = request.initial_capital * last_close / first_close
+        return {
+            "symbol": request.symbol,
+            "period": {"start": loaded.records[0]["date"], "end": loaded.records[-1]["date"]},
+            "strategy": {
+                "name": "moving_average_crossover_long_only",
+                "short_window": request.short_window,
+                "long_window": request.long_window,
+                "execution": "signal_on_close_next_session_open",
+                "commission_rate": request.commission_rate,
+                "slippage_rate": request.slippage_rate,
+                "lot_size": request.lot_size,
+            },
+            "data": {
+                "records": len(loaded.records), "source": loaded.source,
+                "quality": loaded.quality, "status": loaded.status,
+                "latest_status": loaded.latest_status, "data_as_of": loaded.data_as_of,
+                "warnings": loaded.warnings,
+            },
+            "metrics": metrics,
+            "buy_and_hold": {
+                "final_equity": buy_hold_final,
+                "total_return": buy_hold_final / request.initial_capital - 1,
+            },
+            "signals": signals,
+            "trades": simulation["trades"],
+            "equity_curve": simulation["curve"],
+            "automatic_order_execution": False,
+            "execution_authorized": False,
+            "notice": "過去データによる検証結果であり、将来の収益を保証しません。実注文・自動発注は行いません。",
+        }
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
