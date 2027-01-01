@@ -1129,3 +1129,23 @@ def test_allocator_normalizes_symbols_and_rejects_invalid_inputs():
         capped_equal_weight(["A"], max_weight=float("nan"))
     with pytest.raises(TypeError):
         equal_weight(["A", 1])
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"proposed_weight": "not-a-number"},
+        {"proposed_weight": None},
+        {"proposed_weight": True},
+        {"proposed_weight": 0.05, "annualized_volatility": "invalid"},
+        {"proposed_weight": 0.05, "portfolio_weight": float("nan")},
+        {"proposed_weight": 0.05, "liquidity_value": float("inf")},
+    ],
+)
+def test_risk_engine_rejects_non_numeric_or_boolean_inputs_without_raising(kwargs):
+    proposed_weight = kwargs.pop("proposed_weight")
+    result = RiskManagementEngine().assess(
+        "7203.T", proposed_weight=proposed_weight, **kwargs
+    )
+    assert result.approved_for_review is False
+    assert result.flags
