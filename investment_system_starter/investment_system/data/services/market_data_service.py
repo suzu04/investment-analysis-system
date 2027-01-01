@@ -26,6 +26,7 @@ class MarketDataService:
         invalid_count = 0
         out_of_range_count = 0
         duplicate_count = 0
+        conflicting_duplicate_dates: set[str] = set()
 
         for row in records:
             if not isinstance(row, dict):
@@ -81,9 +82,17 @@ class MarketDataService:
                 continue
 
             key = normalized["date"]
+            if key in conflicting_duplicate_dates:
+                duplicate_count += 1
+                continue
             if key in by_date:
                 duplicate_count += 1
-            # 同一日が複数ある場合は最後に受け取った行を採用する。
+                if by_date[key] != normalized:
+                    # 同一日付で値が食い違う場合、受信順で勝者を決めず当該日を除外する。
+                    conflicting_duplicate_dates.add(key)
+                    del by_date[key]
+                # 完全一致の重複は先に受信した同一レコードへ集約する。
+                continue
             by_date[key] = normalized
 
         validated = [by_date[key] for key in sorted(by_date)]
@@ -93,7 +102,11 @@ class MarketDataService:
         if out_of_range_count:
             warnings.append(f"指定期間外のデータを{out_of_range_count}行除外しました。")
         if duplicate_count:
-            warnings.append(f"同一日付の重複データ{duplicate_count}行を統合しました。")
+            warnings.append(f"同一日付の重複データ{duplicate_count}行を検出しました。")
+        if conflicting_duplicate_dates:
+            warnings.append(
+                f"内容が競合する同一日付データ{len(conflicting_duplicate_dates)}日分を除外しました。"
+            )
         return validated, warnings
 
     def fetch_and_store(
