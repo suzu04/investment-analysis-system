@@ -59,9 +59,9 @@ class RiskManagementEngine:
             liquidity is None or liquidity < 0
         ):
             flags.append("流動性指標が不正")
-        hard_errors = any(
-            "must be" in flag or "不正" in flag for flag in flags
-        )
+        # いずれかのリスクフラグがある場合は審査可能にしない。
+        # 上限超過も入力不正と同様にハードゲートとして扱う。
+        hard_errors = bool(flags)
         metrics = {
             "symbol": symbol, "proposed_weight": proposed,
             "annualized_volatility": volatility,
