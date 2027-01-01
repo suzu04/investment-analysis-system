@@ -20,36 +20,51 @@ class RiskManagementEngine:
         self.max_single_weight = float(max_single_weight)
         self.max_portfolio_volatility = float(max_portfolio_volatility)
 
+    @staticmethod
+    def _finite_number(value):
+        if isinstance(value, bool):
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return number if math.isfinite(number) else None
+
     def assess(self, symbol: str, proposed_weight: float,
                annualized_volatility: float | None = None,
                portfolio_weight: float | None = None,
                liquidity_value: float | None = None) -> RiskAssessment:
         flags = []
+        proposed = self._finite_number(proposed_weight)
+        volatility = self._finite_number(annualized_volatility) if annualized_volatility is not None else None
+        existing_weight = self._finite_number(portfolio_weight) if portfolio_weight is not None else None
+        liquidity = self._finite_number(liquidity_value) if liquidity_value is not None else None
+
         if not isinstance(symbol, str) or not symbol.strip():
             flags.append("symbol must be a non-empty string")
-        if not math.isfinite(proposed_weight) or not 0 <= proposed_weight <= 1:
-            flags.append("proposed_weight must be between 0 and 1")
-        if math.isfinite(proposed_weight) and 0 <= proposed_weight <= 1 and proposed_weight > self.max_single_weight:
+        if proposed is None or not 0 <= proposed <= 1:
+            flags.append("proposed_weight must be a finite number between 0 and 1")
+        elif proposed > self.max_single_weight:
             flags.append(f"単一銘柄比率が上限{self.max_single_weight:.0%}を超過")
         if annualized_volatility is not None:
-            if not math.isfinite(annualized_volatility) or annualized_volatility < 0:
+            if volatility is None or volatility < 0:
                 flags.append("年率ボラティリティの値が不正")
-            elif annualized_volatility > self.max_portfolio_volatility:
+            elif volatility > self.max_portfolio_volatility:
                 flags.append("年率ボラティリティが設定上限を超過")
         if portfolio_weight is not None and (
-            not math.isfinite(portfolio_weight) or not 0 <= portfolio_weight <= 1
+            existing_weight is None or not 0 <= existing_weight <= 1
         ):
             flags.append("既存ポートフォリオ比率が不正")
         if liquidity_value is not None and (
-            not math.isfinite(liquidity_value) or liquidity_value < 0
+            liquidity is None or liquidity < 0
         ):
             flags.append("流動性指標が不正")
         hard_errors = any(
             "must be" in flag or "不正" in flag for flag in flags
         )
         metrics = {
-            "symbol": symbol, "proposed_weight": proposed_weight,
-            "annualized_volatility": annualized_volatility,
-            "portfolio_weight": portfolio_weight, "liquidity_value": liquidity_value,
+            "symbol": symbol, "proposed_weight": proposed,
+            "annualized_volatility": volatility,
+            "portfolio_weight": existing_weight, "liquidity_value": liquidity,
         }
         return RiskAssessment(approved_for_review=not hard_errors, flags=flags, metrics=metrics)
