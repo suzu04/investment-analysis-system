@@ -48,21 +48,36 @@ class JpxFlowDataService:
             seen.add(participant)
 
             raw_net = row.get("net_flow")
-            if raw_net is None:
-                buy = row.get("buy_value")
-                sell = row.get("sell_value")
+            buy = row.get("buy_value")
+            sell = row.get("sell_value")
+            calculated_net = None
+            if buy is not None or sell is not None:
                 if buy is None or sell is None:
-                    raise ValueError("net_flowまたはbuy_valueとsell_valueが必要です。")
+                    raise ValueError("buy_valueとsell_valueは両方指定してください。")
                 try:
-                    raw_net = float(buy) - float(sell)
+                    buy_value = float(buy)
+                    sell_value = float(sell)
                 except (TypeError, ValueError) as exc:
                     raise ValueError("売買代金は数値で指定してください。") from exc
+                if not math.isfinite(buy_value) or not math.isfinite(sell_value):
+                    raise ValueError("売買代金に有限値以外は指定できません。")
+                if buy_value < 0 or sell_value < 0:
+                    raise ValueError("売買代金に負数は指定できません。")
+                calculated_net = buy_value - sell_value
+            if raw_net is None:
+                if calculated_net is None:
+                    raise ValueError("net_flowまたはbuy_valueとsell_valueが必要です。")
+                raw_net = calculated_net
             try:
                 net_flow = float(raw_net)
             except (TypeError, ValueError) as exc:
                 raise ValueError("net_flowは数値で指定してください。") from exc
             if not math.isfinite(net_flow):
                 raise ValueError("net_flowに有限値以外は指定できません。")
+            if calculated_net is not None and not math.isclose(
+                net_flow, calculated_net, rel_tol=0.0, abs_tol=0.01
+            ):
+                raise ValueError("net_flowとbuy_value-sell_valueが一致しません。")
 
             normalized.append({
                 "date": observation_date.isoformat(),
@@ -94,7 +109,12 @@ class JpxFlowDataService:
             if not isinstance(period_start, date) or period_start > observed:
                 raise ValueError("period_startは観測週の終了日以前の日付にしてください。")
 
-        warning_list = list(warnings or [])
+        if warnings is None:
+            warning_list = []
+        elif isinstance(warnings, list) and all(isinstance(item, str) for item in warnings):
+            warning_list = list(warnings)
+        else:
+            raise ValueError("warningsは文字列の配列で指定してください。")
         warning_list.append(
             "JPX投資部門別統計は市場全体の集計であり、個別銘柄の売買フローではありません。"
         )
