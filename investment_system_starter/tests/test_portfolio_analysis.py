@@ -155,3 +155,46 @@ def test_portfolio_allows_explicit_weights_across_currencies():
     assert result.signal == Signal.neutral
     assert result.metrics["top_holding_weight"] == 0.6
     assert result.metrics["total_market_value"] is None
+
+
+def test_portfolio_rejects_overflowing_total_market_value():
+    request = AnalysisRequest(
+        symbol="sample",
+        datasets={
+            "portfolio_input": _snapshot([
+                {"symbol": "AAA", "market_value": 1e308, "currency": "JPY"},
+                {"symbol": "BBB", "market_value": 1e308, "currency": "JPY"},
+            ])
+        },
+    )
+
+    result = PortfolioAnalysis().analyze(request)
+
+    assert result.signal == Signal.unavailable
+    assert "数値範囲外" in result.summary
+
+
+def test_portfolio_rejects_overflowing_quantity_price_and_weight_totals():
+    valuation_request = AnalysisRequest(
+        symbol="sample",
+        datasets={
+            "portfolio_input": _snapshot([
+                {"symbol": "AAA", "quantity": 1e308, "price": 1e308, "currency": "JPY"},
+            ])
+        },
+    )
+    weight_request = AnalysisRequest(
+        symbol="sample",
+        datasets={
+            "portfolio_input": _snapshot([
+                {"symbol": "AAA", "weight": 1e308},
+                {"symbol": "BBB", "weight": 1e308},
+            ])
+        },
+    )
+
+    valuation_result = PortfolioAnalysis().analyze(valuation_request)
+    weight_result = PortfolioAnalysis().analyze(weight_request)
+
+    assert valuation_result.signal == Signal.unavailable
+    assert weight_result.signal == Signal.unavailable
