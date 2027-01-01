@@ -9,6 +9,8 @@ def test_research_dashboard_exposes_database_backtesting_workflow():
     assert 'id="backtestForm"' in dashboard
     assert 'id="backtestResult"' in dashboard
     assert 'API+"/backtesting/run"' in dashboard
+    assert 'name="risk_free_rate"' in dashboard
+    assert 'risk_free_rate:Number(values.get("risk_free_rate"))' in dashboard
     assert "買い持ち比較" in dashboard
     assert "自動発注は行いません" in dashboard
 
