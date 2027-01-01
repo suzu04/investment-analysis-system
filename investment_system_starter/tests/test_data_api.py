@@ -1510,3 +1510,32 @@ def test_market_structure_analysis_receives_all_available_required_group_dataset
         for item in response.json()["report"]["body"]["input_dataset_manifest"]
     }
     assert set(dataset_ids).issubset(manifest_ids)
+
+
+
+def test_macro_fetch_request_accepts_eight_digit_daily_periods():
+    from app.routes import MacroDataFetchRequest
+
+    request = MacroDataFetchRequest(
+        db_name="FM08",
+        series_codes=["FXERD05"],
+        frequency="D",
+        start_period="20250101",
+        end_period="20261231",
+    )
+    assert request.start_period == "20250101"
+    assert request.end_period == "20261231"
+
+
+def test_macro_fetch_request_still_accepts_six_digit_monthly_periods():
+    from app.routes import MacroDataFetchRequest
+
+    request = MacroDataFetchRequest(
+        db_name="MD02",
+        series_codes=["MAM1YAM2M2MO"],
+        frequency="M",
+        start_period="202501",
+        end_period="202612",
+    )
+    assert request.start_period == "202501"
+    assert request.end_period == "202612"
