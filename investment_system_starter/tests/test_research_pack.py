@@ -762,3 +762,43 @@ def test_research_pack_compares_observation_vintages_across_all_dataset_aliases(
     assert set(mismatches) == {"market", "fundamental"}
     assert len(mismatches["market"]) == 2
     assert len(mismatches["fundamental"]) == 2
+
+
+
+def test_review_preserves_method_confidence_and_input_reliability_separately():
+    package = {
+        "reports": [{
+            "report_id": "market-1",
+            "department_id": "market",
+            "subject": "7203.T",
+            "status": "available",
+            "body": {
+                "analysis": {
+                    "confidence": 0.55,
+                    "metrics": {
+                        "method_confidence": 0.55,
+                        "input_data_reliability": 0.6,
+                        "input_data_reliability_aggregation": "minimum",
+                        "input_data_reliability_by_dataset": {
+                            "market": {"input_data_reliability": 0.6}
+                        },
+                    },
+                }
+            },
+        }],
+        "datasets": [],
+    }
+
+    result = review_research_package(package)
+
+    assert result["department_confidence"] == [{
+        "report_id": "market-1",
+        "department_id": "market",
+        "subject": "7203.T",
+        "method_confidence": 0.55,
+        "input_data_reliability": 0.6,
+        "input_data_reliability_aggregation": "minimum",
+        "input_data_reliability_by_dataset": {
+            "market": {"input_data_reliability": 0.6}
+        },
+    }]
