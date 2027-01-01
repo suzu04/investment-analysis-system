@@ -3,16 +3,39 @@ from __future__ import annotations
 
 from io import BytesIO
 from typing import Any
+from zipfile import BadZipFile, ZipFile
 
 from openpyxl import load_workbook
+
+
+MAX_WORKBOOK_BYTES = 25 * 1024 * 1024
+MAX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
+MAX_ZIP_MEMBERS = 200
 
 
 def inspect_jpx_workbook(content: bytes, *, max_rows: int = 120, max_columns: int = 40) -> dict[str, Any]:
     """Return workbook structure and non-empty cells without guessing field positions."""
     if not isinstance(content, bytes) or not content.startswith(b"PK"):
         raise ValueError("XLSXファイルのZIPヘッダーが不正です")
+    if len(content) > MAX_WORKBOOK_BYTES:
+        raise ValueError("XLSXファイルが許容サイズを超えています")
     if max_rows < 1 or max_columns < 1:
         raise ValueError("max_rowsとmax_columnsは1以上で指定してください")
+
+    try:
+        with ZipFile(BytesIO(content)) as archive:
+            members = archive.infolist()
+            if len(members) > MAX_ZIP_MEMBERS:
+                raise ValueError("XLSXファイルのZIP内ファイル数が上限を超えています")
+            if sum(item.file_size for item in members) > MAX_UNCOMPRESSED_BYTES:
+                raise ValueError("XLSXファイルの展開後サイズが上限を超えています")
+            names = {item.filename for item in members}
+            if "[Content_Types].xml" not in names or "xl/workbook.xml" not in names:
+                raise ValueError("XLSXファイルの構造が不正です")
+            if archive.testzip() is not None:
+                raise ValueError("XLSXファイル内に破損したZIPデータがあります")
+    except BadZipFile as exc:
+        raise ValueError("XLSXファイルのZIP構造が不正です") from exc
 
     workbook = load_workbook(BytesIO(content), read_only=False, data_only=False)
     result = {"sheet_count": len(workbook.sheetnames), "sheets": []}
