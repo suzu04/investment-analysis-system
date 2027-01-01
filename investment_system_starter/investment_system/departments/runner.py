@@ -106,6 +106,9 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
             return value.timestamp()
 
         return (
+            # 銘柄固有データは市場全体データより優先する。
+            # 観測日が新しい全体データで、対象銘柄のデータを上書きしない。
+            1 if item.subject == symbol else 0,
             1 if item.data_as_of is not None else 0,
             timestamp(item.data_as_of),
             timestamp(item.fetched_at),
