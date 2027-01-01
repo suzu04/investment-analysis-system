@@ -103,6 +103,14 @@ class FundamentalDataFetchRequest(BaseModel):
     market: str = Field(..., min_length=1, max_length=32)
     provider: str = "yahoo_finance"
 
+    @field_validator("symbol", "market")
+    @classmethod
+    def normalize_required_text(cls, value):
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("symbolとmarketは空欄にできません。")
+        return normalized
+
 
 class MarketDataBatchFetchRequest(BaseModel):
     symbols: list[str] = Field(..., min_length=1, max_length=50)
