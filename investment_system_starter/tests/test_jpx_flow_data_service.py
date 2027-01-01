@@ -131,7 +131,7 @@ def test_jpx_flow_service_rejects_boolean_money_values(row):
 def test_jpx_flow_service_rejects_overflowing_numeric_values():
     with pytest.raises(ValueError, match="数値"):
         module.JpxFlowDataService.normalize_records(
-            records=[{"participant": "海外投資家", "net_flow": 10**10000}],
+            records=[{"participant": "海外投資家", "net_flow": 10**400}],
             observation_date="2026-12-18",
             market_segment="TSE_PRIME",
         )
