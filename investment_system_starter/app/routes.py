@@ -874,7 +874,10 @@ def run_analysis_from_database(
         if model is None:
             raise HTTPException(status_code=400, detail=f"Unsupported dataset: {dataset}")
         records = service.search_dataset(
-            dataset=dataset, symbol=request.symbol, limit=1
+            dataset=dataset,
+            # マクロ指標は企業銘柄に属さない共通市場データとして取得する。
+            symbol=None if dataset == "macro" else request.symbol,
+            limit=1,
         )
         if not records:
             continue
