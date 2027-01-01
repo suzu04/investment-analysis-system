@@ -102,18 +102,38 @@ class FlowAnalysis(AnalysisDepartment):
             latest_date = max(day for day, _ in dated)
             latest_rows = [row for day, row in dated if day == latest_date]
             if len(latest_rows) > 1:
-                return AnalysisResult(
-                    department=self.name, symbol=request.symbol, signal=Signal.unavailable,
-                    score=0, confidence=0,
-                    summary="最新観測日に複数の資金フローレコードがあります。対象・参加者・商品別の定義を確認できないため、単一レコードとして扱いません。",
-                    evidence=[f"最新観測日={latest_date}", f"同日レコード数={len(latest_rows)}"],
-                    risks=["同日複数レコードを単純に合算・平均せず、参加者・商品・市場などの区分を確認してください。"],
-                    metrics={**input_data_reliability(snapshot), "method_confidence": 0.0},
-                    data_as_of=snapshot.data_as_of, source=snapshot.source,
-                    data_quality=snapshot.quality, data_status=snapshot.status,
-                    limitations=["現行の簡易フロー分析は単一の最新レコードを前提とします。複数系列は区分ごとにデータセットを分けてください。"],
-                )
-            observation_date, record = latest_date, latest_rows[0]
+                # 同一観測日の参加者別純売買は、参加者ごとに保持する。
+                # 異なる参加者の金額を合算せず、参加者名の重複・欠損があれば停止する。
+                participants = [str(row.get("participant") or row.get("investor_type") or "").strip()
+                                for row in latest_rows]
+                participant_values = {}
+                valid_participant_rows = True
+                for participant, row in zip(participants, latest_rows):
+                    try:
+                        value = float(row.get("net_flow"))
+                    except (TypeError, ValueError):
+                        valid_participant_rows = False
+                        break
+                    if not participant or participant in participant_values or not math.isfinite(value):
+                        valid_participant_rows = False
+                        break
+                    participant_values[participant] = value
+                if valid_participant_rows:
+                    observation_date, record = latest_date, {"participant_net_flows": participant_values}
+                else:
+                    return AnalysisResult(
+                        department=self.name, symbol=request.symbol, signal=Signal.unavailable,
+                        score=0, confidence=0,
+                        summary="最新観測日に複数の資金フローレコードがあります。参加者別データとして一意に識別できないため、合算しません。",
+                        evidence=[f"最新観測日={latest_date}", f"同日レコード数={len(latest_rows)}"],
+                        risks=["同日複数レコードは参加者名と純売買額を確認し、異なる商品・市場・単位を混在させないでください。"],
+                        metrics={**input_data_reliability(snapshot), "method_confidence": 0.0},
+                        data_as_of=snapshot.data_as_of, source=snapshot.source,
+                        data_quality=snapshot.quality, data_status=snapshot.status,
+                        limitations=["参加者別データは participant または investor_type と net_flow を持つ一意な行に正規化してください。"],
+                    )
+            else:
+                observation_date, record = latest_date, latest_rows[0]
         elif records:
             observation_date, record = None, records[-1]
         else:
@@ -138,6 +158,15 @@ class FlowAnalysis(AnalysisDepartment):
                 continue
             metrics[key] = value
             evidence.append(f"{labels[key]}={value:.4g}")
+
+        participant_net_flows = record.get("participant_net_flows")
+        if isinstance(participant_net_flows, dict) and participant_net_flows:
+            metrics["participant_net_flows"] = participant_net_flows
+            metrics["participant_count"] = len(participant_net_flows)
+            evidence.extend(
+                f"参加者別純売買（{participant}）={value:.4g}"
+                for participant, value in sorted(participant_net_flows.items())
+            )
 
         if not metrics:
             return AnalysisResult(
