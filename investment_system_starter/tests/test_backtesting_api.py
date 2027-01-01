@@ -53,6 +53,23 @@ def test_backtesting_run_uses_saved_market_data_and_never_places_orders():
                 },
             )
             assert saved.status_code == 200, saved.text
+            weekly_saved = client.post(
+                "/api/v1/data/market",
+                json={
+                    "symbol": "BTTEST",
+                    "market": "JP",
+                    "timeframe": "1wk",
+                    "source": "weekly-test-provider",
+                    "quality": "high",
+                    "status": "available",
+                    "data_as_of": "2026-01-12T00:00:00Z",
+                    "fetched_at": "2026-01-13T00:00:00Z",
+                    "payload": {"records": [
+                        {"date": "2026-01-12", "open": 500, "high": 501, "low": 499, "close": 500}
+                    ]},
+                },
+            )
+            assert weekly_saved.status_code == 200, weekly_saved.text
 
             response = client.post(
                 "/api/v1/backtesting/run",
@@ -72,6 +89,7 @@ def test_backtesting_run_uses_saved_market_data_and_never_places_orders():
             body = response.json()
             assert body["symbol"] == "BTTEST"
             assert body["data"]["records"] == 11
+            assert body["data"]["source"] == "test-provider"
             assert body["metrics"]["final_equity"] > 0
             assert len(body["equity_curve"]) == 11
             assert any("不正なOHLCV行1件" in warning for warning in body["data"]["warnings"])
