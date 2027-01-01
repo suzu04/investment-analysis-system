@@ -111,6 +111,48 @@ def test_review_does_not_compare_metadata_across_different_subjects():
     assert not any(x["type"] == "inconsistent_data_metadata" for x in result["issues"])
 
 
+
+def test_review_flags_macro_dataset_without_declared_unit():
+    package = {
+        "reports": [],
+        "datasets": [{
+            "dataset_id": "macro-no-unit",
+            "dataset_type": "macro",
+            "subject": "GLOBAL",
+            "quality": "medium",
+            "status": "available",
+            "payload": {"records": [{"date": "2026-12-31", "inflation": 2.5}]},
+        }],
+    }
+    result = review_research_package(package)
+    item = next(
+        item for item in result["unverified_items"]
+        if item["type"] == "missing_dataset_metadata"
+    )
+    assert item["dataset_id"] == "macro-no-unit"
+    assert item["missing_fields"] == ["unit"]
+
+
+def test_review_does_not_flag_macro_dataset_with_declared_unit():
+    package = {
+        "reports": [],
+        "datasets": [{
+            "dataset_id": "macro-percent",
+            "dataset_type": "macro",
+            "subject": "GLOBAL",
+            "unit": "percentage_point",
+            "quality": "medium",
+            "status": "available",
+            "payload": {"records": [{"date": "2026-12-31", "inflation": 2.5}]},
+        }],
+    }
+    result = review_research_package(package)
+    assert not any(
+        item["type"] == "missing_dataset_metadata"
+        for item in result["unverified_items"]
+    )
+
+
 def test_review_flags_different_observation_vintages_for_same_subject_and_type():
     datasets = [
         {"dataset_id": "market-old", "dataset_type": "market", "subject": "7203.T",
