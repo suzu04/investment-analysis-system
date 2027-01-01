@@ -126,9 +126,9 @@ class BacktestDataLoader:
             for warning in snapshot.warnings or []:
                 if warning not in warnings:
                     warnings.append(warning)
-        if len(snapshots) > 1:
+        if len(contributing_snapshots) > 1:
             warnings.append(
-                f"履歴の連続性を補うため{len(snapshots)}件の市場snapshotを統合しました。"
+                f"履歴の連続性を補うため{len(contributing_snapshots)}件の市場snapshotを統合しました。"
             )
         if invalid_count:
             warnings.append(f"不正なOHLCV行{invalid_count}件を除外しました。")
