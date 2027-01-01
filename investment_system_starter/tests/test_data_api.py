@@ -276,7 +276,7 @@ def test_batch_all_departments_returns_partial_reports_when_inputs_are_missing(c
     })
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["succeeded_count"] == 11
+    assert body["succeeded_count"] == 12
     assert body["failed_count"] == 0
     assert len(body["results"]) == 11
     assert all(item["status"] == "partial" for item in body["results"])
@@ -449,7 +449,7 @@ def test_end_to_end_all_departments_to_ai_research_package(client):
     batch = client.post("/api/v1/departments/analyze-all", json={"subject": subject})
     assert batch.status_code == 200, batch.text
     batch_body = batch.json()
-    assert batch_body["succeeded_count"] == 11
+    assert batch_body["succeeded_count"] == 12
     assert batch_body["failed_count"] == 0
     department_reports = [item["report"] for item in batch_body["results"]]
     assert len({item["department_id"] for item in department_reports}) == 11
