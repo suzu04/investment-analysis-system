@@ -65,7 +65,7 @@ def test_saved_market_and_flow_data_can_be_loaded_into_analysis():
             assert response.status_code == 200, response.text
             body = response.json()
             assert body["loaded_datasets"] == ["flows", "market"]
-            assert body["saved_records"] == 7
+            assert body["saved_records"] == 8
             assert body["decision"]["symbol"] == "TEST"
             results = {item["department"]: item for item in body["decision"]["department_results"]}
             assert results["market"]["metrics"]["observations"] == 30
