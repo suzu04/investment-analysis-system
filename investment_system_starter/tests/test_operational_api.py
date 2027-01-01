@@ -190,3 +190,29 @@ def test_sector_standard_run_loads_optional_datasets_automatically():
     }
     assert expected_ids.issubset(manifest_ids)
     assert report["body"]["missing_required_dataset_types"] == []
+
+
+
+def test_all_department_dataset_requirements_have_coverage_catalog_entries():
+    from investment_system.departments.registry import (
+        list_departments,
+        get_department_dataset_requirements,
+        get_department_required_dataset_groups,
+        get_department_optional_dataset_types,
+    )
+
+    response = client.get("/api/v1/data/providers")
+    assert response.status_code == 200
+    catalog_types = {
+        item["dataset_type"] for item in response.json()["coverage"]
+    }
+
+    required_types = set()
+    for department in list_departments():
+        department_id = department["department_id"]
+        required_types.update(get_department_dataset_requirements(department_id))
+        required_types.update(get_department_optional_dataset_types(department_id))
+        for group in get_department_required_dataset_groups(department_id):
+            required_types.update(group)
+
+    assert required_types.issubset(catalog_types), sorted(required_types - catalog_types)
