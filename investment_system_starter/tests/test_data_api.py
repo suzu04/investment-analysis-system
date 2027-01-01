@@ -939,3 +939,40 @@ def test_research_package_with_unknown_report_subject_does_not_claim_known_subje
     })
     assert response.status_code == 200, response.text
     assert response.json()["report"]["subject"] is None
+
+
+def test_research_package_markdown_export_preserves_subject_mismatch_details(client):
+    upstream = client.post("/api/v1/reports", json={
+        "department_id": "market",
+        "title": "AAPL upstream report",
+        "subject": "AAPL",
+        "status": "available",
+        "input_dataset_ids": [],
+        "upstream_report_ids": [],
+        "body": {},
+        "methodology": "CI test",
+        "limitations": [],
+    })
+    assert upstream.status_code == 200, upstream.text
+    downstream = client.post("/api/v1/reports", json={
+        "department_id": "research_pack",
+        "title": "Toyota package with wrong upstream",
+        "subject": "7203.T",
+        "status": "partial",
+        "input_dataset_ids": [],
+        "upstream_report_ids": [upstream.json()["report_id"]],
+        "body": {},
+        "methodology": "CI test",
+        "limitations": [],
+    })
+    assert downstream.status_code == 200, downstream.text
+
+    exported = client.post("/api/v1/research-packages/export-markdown", json={
+        "report_ids": [downstream.json()["report_id"]],
+        "include_lineage": True,
+    })
+    assert exported.status_code == 200, exported.text
+    markdown = exported.json()["content"]
+    assert "upstream_report_subject_mismatch" in markdown
+    assert upstream.json()["report_id"] in markdown
+    assert "AAPL" in markdown and "7203.T" in markdown
