@@ -723,6 +723,8 @@ def test_report_lineage_endpoint_traverses_reports_and_dataset_snapshots(client)
     assert body["report_count"] == 2
     assert body["dataset_count"] == 2
     assert body["missing_references"] == []
+    # ルートが上限件数ちょうどでも、実際に追加ルートがなければ切り捨て扱いにしない。
+    assert body["truncated"] is False
     assert {
         (edge["source"], edge["target"], edge["relation"])
         for edge in body["edges"]
@@ -1426,3 +1428,29 @@ def test_research_package_handoff_preserves_metadata_and_ai_interpretation_rules
     assert "公表値の改定可能性あり" in markdown
     assert '"sample_size": 12' in markdown
     assert all(instruction in markdown for instruction in instructions)
+
+
+
+def test_report_write_rejects_excessive_lineage_reference_lists(client):
+    base = {
+        "department_id": "market",
+        "title": "Oversized references",
+        "subject": "REFERENCE-LIMIT-TEST",
+        "status": "available",
+        "body": {"analysis": {}},
+        "methodology": "CI",
+        "limitations": [],
+    }
+    too_many_datasets = client.post("/api/v1/reports", json={
+        **base,
+        "input_dataset_ids": [f"missing-dataset-{index}" for index in range(501)],
+        "upstream_report_ids": [],
+    })
+    assert too_many_datasets.status_code == 422
+
+    too_many_reports = client.post("/api/v1/reports", json={
+        **base,
+        "input_dataset_ids": [],
+        "upstream_report_ids": [f"missing-report-{index}" for index in range(101)],
+    })
+    assert too_many_reports.status_code == 422
