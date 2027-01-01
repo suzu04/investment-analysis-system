@@ -823,3 +823,60 @@ def test_fundamental_analysis_records_unknown_accounting_scope():
         AnalysisRequest(symbol="TEST", datasets={"fundamental": snapshot})
     )
     assert result.metrics["accounting_scope"] == "unspecified"
+
+
+def test_macro_analysis_rejects_region_metadata_missing_from_part_of_history():
+    from investment_system.departments.macro import MacroAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="macro", symbol=None,
+        records=[
+            {"date": "2026-12-30", "region": "Japan", "gdp_growth": 1.1},
+            {"date": "2026-12-31", "gdp_growth": 1.2},
+        ],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = MacroAnalysis().analyze(AnalysisRequest(
+        symbol="7203.T", datasets={"macro": snapshot}
+    ))
+    assert result.signal == Signal.unavailable
+    assert any("未設定あり" in item for item in result.evidence)
+
+
+def test_macro_analysis_rejects_mixed_dated_and_undated_history():
+    from investment_system.departments.macro import MacroAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="macro", symbol=None,
+        records=[
+            {"date": "2026-12-31", "gdp_growth": 1.2},
+            {"gdp_growth": 2.0},
+        ],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = MacroAnalysis().analyze(AnalysisRequest(
+        symbol="7203.T", datasets={"macro": snapshot}
+    ))
+    assert result.signal == Signal.unavailable
+    assert "日付付き・日付なしが混在" in result.summary
+
+
+def test_macro_analysis_rejects_conflicting_latest_rows_instead_of_taking_last():
+    from investment_system.departments.macro import MacroAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="macro", symbol=None,
+        records=[
+            {"date": "2026-12-31T09:00:00Z", "region": "Japan", "gdp_growth": 1.2},
+            {"date": "2026-12-31T18:00:00+09:00", "region": "Japan", "gdp_growth": 2.2},
+        ],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = MacroAnalysis().analyze(AnalysisRequest(
+        symbol="7203.T", datasets={"macro": snapshot}
+    ))
+    assert result.signal == Signal.unavailable
+    assert "複数の異なるレコード" in result.summary
