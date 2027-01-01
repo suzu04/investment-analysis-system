@@ -176,3 +176,22 @@ def test_jpx_flow_service_rejects_non_official_source_url(monkeypatch, source_ur
             market_segment="TSE_PRIME",
             source_url=source_url,
         )
+
+
+
+def test_jpx_flow_service_rejects_malformed_source_url(monkeypatch):
+    class FakeDataService:
+        def __init__(self, session):
+            pass
+
+        def save_dataset(self, *, dataset, record):
+            return SimpleNamespace(payload=record["payload"])
+
+    monkeypatch.setattr(module, "DataService", FakeDataService)
+    with pytest.raises(ValueError, match="有効なHTTPS"):
+        module.JpxFlowDataService(object()).save_normalized(
+            records=[{"participant": "海外投資家", "net_flow": 10}],
+            observation_date="2026-12-18",
+            market_segment="TSE_PRIME",
+            source_url="https://[invalid-host/example.xlsx",
+        )
