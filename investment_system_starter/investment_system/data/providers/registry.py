@@ -8,7 +8,11 @@ PROVIDERS = {
     "yahoo_finance": YahooFinanceProvider,
 }
 
-MACRO_PROVIDERS = {\n    "bank_of_japan": BankOfJapanProvider,\n}\n\nFUNDAMENTAL_PROVIDERS = {
+MACRO_PROVIDERS = {
+    "bank_of_japan": BankOfJapanProvider,
+}
+
+FUNDAMENTAL_PROVIDERS = {
     "yahoo_finance": YahooFinanceFundamentalProvider,
 }
 
@@ -38,7 +42,8 @@ def list_providers():
             "requires_api_key": False,
             "supported_dataset_types": sorted(
                 (["market"] if name in PROVIDERS else [])
-                + (["fundamental"] if name in FUNDAMENTAL_PROVIDERS else [])\n                + (["macro"] if name in MACRO_PROVIDERS else [])
+                + (["fundamental"] if name in FUNDAMENTAL_PROVIDERS else [])
+                + (["macro"] if name in MACRO_PROVIDERS else [])
             ),
             "limitations": [
                 "非公式の公開APIを利用" if name == "yahoo_finance" else "日本銀行が提供する公式時系列統計API",
