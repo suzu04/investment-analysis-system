@@ -156,7 +156,7 @@ class DiscoveryAnalysis(AnalysisDepartment):
         }
         return AnalysisResult(
             department=self.name, symbol=request.symbol, signal=Signal.neutral, score=0.0,
-            confidence=min(0.85, 0.25 + 0.1 * sum(bool(x) for x in coverage.values())),
+            confidence=0.25,
             summary=f"{len(candidates)}銘柄について相対強度・出来高・変動率と補助データの有無を整理しました。買い推奨は行いません。",
             evidence=[f"価格データ対象銘柄数={len(candidates)}",
                       f"20営業日モメンタム算出銘柄数={sum(v['momentum_20'] is not None for v in candidates.values())}",
