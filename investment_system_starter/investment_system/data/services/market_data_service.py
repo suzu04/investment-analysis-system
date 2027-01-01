@@ -39,6 +39,8 @@ class MarketDataService:
                     out_of_range_count += 1
                     continue
 
+                if any(isinstance(row.get(key), bool) for key in ("open", "high", "low", "close")):
+                    raise ValueError("OHLC values cannot be boolean")
                 prices = {
                     key: float(row[key])
                     for key in ("open", "high", "low", "close")
@@ -57,15 +59,21 @@ class MarketDataService:
 
                 adjusted_close = row.get("adjusted_close")
                 if adjusted_close is not None:
+                    if isinstance(adjusted_close, bool):
+                        raise ValueError("adjusted_close cannot be boolean")
                     adjusted_close = float(adjusted_close)
                     if not math.isfinite(adjusted_close) or adjusted_close <= 0:
                         raise ValueError("adjusted_close must be positive when provided")
 
                 volume = row.get("volume")
                 if volume is not None:
+                    if isinstance(volume, bool):
+                        raise ValueError("volume cannot be boolean")
                     volume_number = float(volume)
                     if not math.isfinite(volume_number) or volume_number < 0:
                         raise ValueError("volume must be a non-negative number")
+                    if not volume_number.is_integer():
+                        raise ValueError("volume must be a whole number")
                     volume = int(volume_number)
 
                 normalized = {
