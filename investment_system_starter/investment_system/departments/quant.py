@@ -2,6 +2,7 @@
 import numpy as np
 import pandas as pd
 from investment_system.common.schemas import AnalysisRequest, AnalysisResult, DataStatus, Signal
+from investment_system.common.data_reliability import input_data_reliability
 from investment_system.departments.base import AnalysisDepartment
 from investment_system.departments.market_series import normalize_market_frame
 
@@ -51,7 +52,7 @@ class QuantAnalysis(AnalysisDepartment):
             evidence=[f"20観測モメンタム={momentum:.2%}", f"年率換算ボラティリティ={annualized_vol:.2%}"],
             metrics={"mean_daily_return_20": mean_daily, "volatility_daily_20": vol_daily,
                      "annualized_volatility_20": float(annualized_vol), "momentum_20": momentum,
-                     "return_zscore_20": zscore, **diagnostics},
+                     "return_zscore_20": zscore, **diagnostics, **input_data_reliability(snapshot, diagnostics), "method_confidence": .45},
             risks=["統計的な過去特性であり、将来リターンの予測・保証ではありません。"] + (["不正な終値・日付または重複日を除外して計算しました。"] if diagnostics["invalid_close_rows"] + diagnostics["invalid_date_rows"] + diagnostics["duplicate_date_rows"] else []),
             data_as_of=snapshot.data_as_of, source=snapshot.source,
             data_quality=snapshot.quality,
