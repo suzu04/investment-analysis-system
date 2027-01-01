@@ -18,7 +18,7 @@ class BankOfJapanProvider:
     @staticmethod
     def _validate_period(value: str, frequency: str, field: str) -> str:
         patterns = {
-            "M": r"^\d{6}$", "W": r"^\d{6}$", "D": r"^\d{8}$",
+            "M": r"^\d{6}$", "W": r"^\d{6}$", "D": r"^\d{6}$",
             "Q": r"^\d{4}0[1-4]$",
             "CY": r"^\d{4}$", "FY": r"^\d{4}$",
             "CH": r"^\d{4}0[1-2]$", "FH": r"^\d{4}0[1-2]$",
