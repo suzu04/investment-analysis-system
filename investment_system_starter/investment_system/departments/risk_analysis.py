@@ -10,19 +10,11 @@ from investment_system.common.schemas import (
     AnalysisRequest, AnalysisResult, DataQuality, DataStatus, Signal,
 )
 from investment_system.departments.base import AnalysisDepartment
+from investment_system.departments.market_series import normalize_market_frame
 
 
-def _price_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
-    frame = pd.DataFrame(records)
-    if "close" not in frame.columns:
-        return pd.DataFrame()
-    frame["close"] = pd.to_numeric(frame["close"], errors="coerce")
-    frame = frame.dropna(subset=["close"])
-    frame = frame[frame["close"] > 0]
-    if "date" in frame.columns:
-        frame["date"] = pd.to_datetime(frame["date"], errors="coerce", utc=True)
-        frame = frame.dropna(subset=["date"]).sort_values("date")
-    return frame.reset_index(drop=True)
+def _price_frame(records: list[dict[str, Any]]) -> tuple[pd.DataFrame, dict[str, int]]:
+    return normalize_market_frame(records)
 
 
 class RiskAnalysis(AnalysisDepartment):
@@ -48,11 +40,12 @@ class RiskAnalysis(AnalysisDepartment):
                 department=self.name, symbol=request.symbol,
                 signal=Signal.unavailable, score=0.0, confidence=0.0,
                 summary="リスク分析に必要な価格履歴が不足しています（最低21終値）。",
-                metrics={"price_observations": int(len(frame))},
+                metrics={"price_observations": int(len(frame)), **diagnostics},
                 risks=["価格履歴不足"],
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
-                data_quality=snapshot.quality, data_status=snapshot.status,
-                limitations=["短い履歴では年率換算やテールリスクの推定が不安定です。"],
+                data_quality=snapshot.quality,
+                data_status=DataStatus.partial if diagnostics["invalid_close_rows"] + diagnostics["invalid_date_rows"] + diagnostics["duplicate_date_rows"] else snapshot.status,
+                limitations=["短い履歴では年率換算やテールリスクの推定が不安定です。", "無効終値・無効日付・重複日を除外した後の有効観測数で判定しています。"],
                 methodology="日次終値リターンによる実現リスク指標",
             )
 
@@ -91,6 +84,7 @@ class RiskAnalysis(AnalysisDepartment):
             "best_daily_return": float(returns.max()),
             "period_start": str(frame.iloc[0].get("date", "")),
             "period_end": str(frame.iloc[-1].get("date", "")),
+            **diagnostics,
         }
         risks = []
         if annual_vol > 0.30:
@@ -99,6 +93,9 @@ class RiskAnalysis(AnalysisDepartment):
             risks.append("観測期間内の最大ドローダウンが20%を超えています。")
         if var_95 <= -0.03:
             risks.append("日次ヒストリカルVaR(95%)が-3%以下です。")
+        data_issues = diagnostics["invalid_close_rows"] + diagnostics["invalid_date_rows"] + diagnostics["duplicate_date_rows"]
+        if data_issues:
+            risks.append("不正な終値・日付または重複日を除外して計算しました。")
         if snapshot.status != DataStatus.available:
             risks.append(f"入力データ状態: {snapshot.status.value}")
         if snapshot.quality in (DataQuality.low, DataQuality.unavailable):
@@ -116,11 +113,13 @@ class RiskAnalysis(AnalysisDepartment):
             ],
             risks=risks, metrics=metrics,
             data_as_of=snapshot.data_as_of, source=snapshot.source,
-            data_quality=snapshot.quality, data_status=snapshot.status,
+            data_quality=snapshot.quality,
+            data_status=DataStatus.partial if data_issues and snapshot.status == DataStatus.available else snapshot.status,
             limitations=[
                 "過去の価格変動に基づく記述統計であり、将来損失の上限を示しません。",
                 "VaR/CVaRは観測期間・標本数・分布変化の影響を受けます。",
                 "流動性・先物・オプション情報が未接続の場合、それらのリスクは評価していません。",
+                "無効終値・無効日付・重複日は共通正規化処理で除外します.",
             ],
             methodology="日次終値リターン、年率換算252営業日、標本標準偏差、ヒストリカルVaR/CVaR(95%)、累積資産曲線からの最大ドローダウン",
         )
