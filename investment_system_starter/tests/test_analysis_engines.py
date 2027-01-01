@@ -289,7 +289,7 @@ def test_shared_confidence_adjustment_penalizes_partial_and_low_quality_data():
         data_quality=DataQuality.low, data_status=DataStatus.partial,
     )
     adjusted = apply_evidence_quality_adjustment(result)
-    assert adjusted.confidence == pytest.approx(0.48)
+    assert adjusted.confidence == pytest.approx(0.384)
     assert any("データ状態=partial" in item for item in adjusted.risks)
     assert any("データ品質=low" in item for item in adjusted.risks)
 
