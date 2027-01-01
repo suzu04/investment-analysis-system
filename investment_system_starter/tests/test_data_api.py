@@ -1100,13 +1100,14 @@ def test_analysis_report_manifest_preserves_currency_and_timezone(client):
         "unit": "shares",
         "currency": "JPY",
         "timezone_name": "Asia/Tokyo",
-        "coverage": {"records": 6},
+        "coverage": {"records": 6, "start": "2026-12-20", "end": "2026-12-25"},
+        "schema_version": "2.1",
         "payload": {"records": [
             {"date": f"2026-12-{day:02d}", "open": 100 + day, "high": 102 + day,
              "low": 99 + day, "close": 101 + day, "volume": 1000 + day * 10}
             for day in range(20, 26)
         ]},
-        "warnings": [],
+        "warnings": ["調整前価格を含む可能性"],
     })
     assert saved.status_code == 200, saved.text
     response = client.post("/api/v1/departments/market/analyze", json={
@@ -1118,6 +1119,9 @@ def test_analysis_report_manifest_preserves_currency_and_timezone(client):
     assert manifest["currency"] == "JPY"
     assert manifest["timezone"] == "Asia/Tokyo"
     assert manifest["unit"] == "shares"
+    assert manifest["coverage"] == {"records": 6, "start": "2026-12-20", "end": "2026-12-25"}
+    assert manifest["schema_version"] == "2.1"
+    assert manifest["warnings"] == ["調整前価格を含む可能性"]
 
 
 
