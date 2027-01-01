@@ -202,6 +202,26 @@ def get_department_registry():
 
 
 @router.get("/departments/readiness")
+def _global_market_snapshot_matches_subject(snapshot, subject: str) -> bool:
+    """全体marketスナップショットに対象銘柄の行が含まれるかを保守的に判定する。"""
+    payload = snapshot.payload if isinstance(snapshot.payload, dict) else {}
+    records = payload.get("records", payload.get("holdings", []))
+    if not isinstance(records, list):
+        return False
+    symbol_keys = ("symbol", "ticker", "instrument", "instrument_id", "code")
+    for row in records:
+        if not isinstance(row, dict):
+            continue
+        identifiers = [
+            str(row.get(key)).strip()
+            for key in symbol_keys
+            if row.get(key) is not None and str(row.get(key)).strip()
+        ]
+        if identifiers and all(value == subject for value in identifiers):
+            return True
+    return False
+
+
 def get_departments_readiness(
     subject: str | None = None,
     db: Session = Depends(get_db),
@@ -231,12 +251,20 @@ def get_departments_readiness(
                     DatasetSnapshotRecord.fetched_at.desc(),
                 ).first()
                 if item is None:
-                    item = query.filter(
+                    global_query = query.filter(
                         DatasetSnapshotRecord.subject.is_(None)
                     ).order_by(
-                    DatasetSnapshotRecord.data_as_of.desc().nullslast(),
-                    DatasetSnapshotRecord.fetched_at.desc(),
-                ).first()
+                        DatasetSnapshotRecord.data_as_of.desc().nullslast(),
+                        DatasetSnapshotRecord.fetched_at.desc(),
+                    )
+                    if _canonical_dataset_type(dataset_type) == "market":
+                        item = next(
+                            (candidate for candidate in global_query.all()
+                             if _global_market_snapshot_matches_subject(candidate, subject)),
+                            None,
+                        )
+                    else:
+                        item = global_query.first()
             else:
                 item = query.order_by(
                     DatasetSnapshotRecord.data_as_of.desc().nullslast(),
