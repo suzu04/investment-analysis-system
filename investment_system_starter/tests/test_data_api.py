@@ -491,6 +491,29 @@ def test_rerun_after_new_dataset_keeps_previous_report_and_uses_new_snapshot(cli
     listed_ids = [item["report_id"] for item in listed.json()["results"]]
     assert listed_ids.index(second_report["report_id"]) < listed_ids.index(first_report["report_id"])
 
+    # 古い版と新しい版を同じResearch Packに含めても、どちらも保持し、
+    # 同一部門の複数版があることを明示する。
+    package_response = client.post("/api/v1/research-packages/build", json={
+        "report_ids": [first_report["report_id"], second_report["report_id"]],
+        "include_lineage": True,
+    })
+    assert package_response.status_code == 200, package_response.text
+    package = package_response.json()
+    packaged_ids = {item["report_id"] for item in package["reports"]}
+    assert {first_report["report_id"], second_report["report_id"]}.issubset(packaged_ids)
+    duplicate_issue = next(
+        issue for issue in package["review"]["issues"]
+        if issue["type"] == "multiple_reports_same_department"
+    )
+    market_versions = next(
+        item for item in duplicate_issue["details"]
+        if item["department_id"] == "market"
+    )["reports"]
+    assert {item["report_id"] for item in market_versions} >= {
+        first_report["report_id"], second_report["report_id"],
+    }
+    assert package["missing_dataset_ids"] == []
+
 def test_end_to_end_all_departments_to_ai_research_package(client):
     subject = "END-TO-END-RESEARCH-TEST"
     dataset_ids = []
