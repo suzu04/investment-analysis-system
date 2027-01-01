@@ -1,5 +1,6 @@
 from investment_system.data.providers.yahoo_finance import YahooFinanceProvider
 from investment_system.data.providers.yahoo_fundamentals import YahooFinanceFundamentalProvider
+from investment_system.data.providers.bank_of_japan import BankOfJapanProvider
 from investment_system.data.providers.coverage import list_data_coverage
 
 
@@ -7,7 +8,7 @@ PROVIDERS = {
     "yahoo_finance": YahooFinanceProvider,
 }
 
-FUNDAMENTAL_PROVIDERS = {
+MACRO_PROVIDERS = {\n    "bank_of_japan": BankOfJapanProvider,\n}\n\nFUNDAMENTAL_PROVIDERS = {
     "yahoo_finance": YahooFinanceFundamentalProvider,
 }
 
@@ -29,18 +30,18 @@ def get_fundamental_provider(name: str):
 
 
 def list_providers():
-    names = sorted(set(PROVIDERS) | set(FUNDAMENTAL_PROVIDERS))
+    names = sorted(set(PROVIDERS) | set(FUNDAMENTAL_PROVIDERS) | set(MACRO_PROVIDERS))
     return [
         {
             "name": name,
-            "description": "Yahoo Financeの日足株価・財務/バリュエーションデータ（yfinance経由）",
+            "description": ("日本銀行の時系列統計API" if name == "bank_of_japan" else "Yahoo Financeの日足株価・財務/バリュエーションデータ（yfinance経由）"),
             "requires_api_key": False,
             "supported_dataset_types": sorted(
                 (["market"] if name in PROVIDERS else [])
-                + (["fundamental"] if name in FUNDAMENTAL_PROVIDERS else [])
+                + (["fundamental"] if name in FUNDAMENTAL_PROVIDERS else [])\n                + (["macro"] if name in MACRO_PROVIDERS else [])
             ),
             "limitations": [
-                "非公式の公開APIを利用",
+                "非公式の公開APIを利用" if name == "yahoo_finance" else "日本銀行が提供する公式時系列統計API",
                 "財務項目は銘柄により欠損し、更新時点・定義が異なる場合がある",
                 "データの完全性・継続性・遅延を保証しない",
             ],
