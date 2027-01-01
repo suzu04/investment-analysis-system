@@ -82,3 +82,49 @@ def test_jpx_flow_service_requires_net_or_buy_and_sell_values():
             observation_date="2026-12-18",
             market_segment="TSE_PRIME",
         )
+
+
+def test_jpx_flow_service_rejects_inconsistent_net_and_buy_sell_values():
+    with pytest.raises(ValueError, match="一致しません"):
+        module.JpxFlowDataService.normalize_records(
+            records=[{
+                "participant": "海外投資家",
+                "net_flow": 301,
+                "buy_value": 1200,
+                "sell_value": 900,
+            }],
+            observation_date="2026-12-18",
+            market_segment="TSE_PRIME",
+        )
+
+
+@pytest.mark.parametrize("row", [
+    {"participant": "海外投資家", "buy_value": -1, "sell_value": 0},
+    {"participant": "海外投資家", "buy_value": 1, "sell_value": float("inf")},
+    {"participant": "海外投資家", "buy_value": 1},
+])
+def test_jpx_flow_service_rejects_invalid_buy_sell_values(row):
+    with pytest.raises(ValueError):
+        module.JpxFlowDataService.normalize_records(
+            records=[row],
+            observation_date="2026-12-18",
+            market_segment="TSE_PRIME",
+        )
+
+
+def test_jpx_flow_service_rejects_non_string_warning_payload(monkeypatch):
+    class FakeDataService:
+        def __init__(self, session):
+            pass
+
+        def save_dataset(self, *, dataset, record):
+            return SimpleNamespace(payload=record["payload"])
+
+    monkeypatch.setattr(module, "DataService", FakeDataService)
+    with pytest.raises(ValueError, match="warnings"):
+        module.JpxFlowDataService(object()).save_normalized(
+            records=[{"participant": "海外投資家", "net_flow": 10}],
+            observation_date="2026-12-18",
+            market_segment="TSE_PRIME",
+            warnings="bad warning",
+        )
