@@ -8,6 +8,7 @@ from investment_system.common.schemas import (
 from investment_system.departments.flows import FlowAnalysis
 from investment_system.departments.quant import QuantAnalysis
 from investment_system.departments.market import MarketAnalysis
+from investment_system.departments.risk_analysis import RiskAnalysis
 from investment_system.engines.integrator import IntegratedDecisionEngine
 from investment_system.engines.risk import RiskManagementEngine
 from investment_system.portfolio.allocator import capped_equal_weight
@@ -184,3 +185,25 @@ def test_market_and_quant_use_normalized_price_history():
     assert quant.metrics["observations"] == 23
     assert market.metrics["duplicate_date_rows"] == 1
     assert quant.metrics["invalid_close_rows"] == 1
+
+
+def test_risk_analysis_uses_normalized_price_history():
+    dates = [datetime(2026, 1, 1) + timedelta(days=i) for i in range(25)]
+    records = [
+        {"date": d.strftime("%Y-%m-%d"), "close": 100 + i}
+        for i, d in enumerate(dates)
+    ]
+    records.append({"date": dates[10].strftime("%Y-%m-%d"), "close": 500})
+    records.append({"date": "2026-02-01", "close": -10})
+    snapshot = DatasetSnapshot(
+        dataset="market", symbol="TEST", records=records, source="test",
+        data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = RiskAnalysis().analyze(
+        AnalysisRequest(symbol="TEST", datasets={"market": snapshot})
+    )
+    assert result.data_status == DataStatus.partial
+    assert result.metrics["duplicate_date_rows"] == 1
+    assert result.metrics["invalid_close_rows"] == 1
+    assert result.metrics["price_observations"] == 25
