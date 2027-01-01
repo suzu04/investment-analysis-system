@@ -71,6 +71,8 @@ def test_flow_analysis_preserves_distinct_participant_flows_without_summing_them
         "foreign": 1200.0, "individual": -450.0, "trust_bank": -300.0
     }
     assert result.metrics["participant_count"] == 3
+    assert result.metrics["scope"] == "market_wide_or_unspecified"
+    assert "市場全体の参考情報" in result.limitations[0]
     assert "net_flow" not in result.metrics
 
 
