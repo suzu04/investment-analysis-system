@@ -165,6 +165,42 @@ def test_integrator_returns_unavailable_when_no_department_has_data():
     assert len(result.department_results) == 7
 
 
+
+def test_integrator_marks_all_available_scoring_departments_as_available():
+    from investment_system.engines import integrator as module
+
+    class FixedDepartment:
+        def __init__(self, department, signal=Signal.neutral):
+            self.department = department
+            self.signal = signal
+
+        def analyze(self, request):
+            return AnalysisResult(
+                department=self.department,
+                symbol=request.symbol,
+                signal=self.signal,
+                score=0.0,
+                confidence=0.8,
+                summary="test",
+                data_quality=DataQuality.high,
+                data_status=DataStatus.available,
+            )
+
+    engine = IntegratedDecisionEngine()
+    engine.departments = [
+        FixedDepartment("market"),
+        FixedDepartment("macro"),
+        FixedDepartment("flows"),
+        FixedDepartment("technical"),
+        FixedDepartment("fundamental"),
+        FixedDepartment("quant"),
+        FixedDepartment("market_structure"),
+    ]
+    result = engine.analyze(AnalysisRequest(symbol="7203.T"))
+    assert result.data_status == DataStatus.available
+    assert result.confidence == pytest.approx(0.8)
+
+
 def test_integrated_decision_carries_market_structure_without_scoring_it_directionally():
     request = AnalysisRequest(
         symbol="7203.T",
