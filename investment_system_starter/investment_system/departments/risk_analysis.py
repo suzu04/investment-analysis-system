@@ -67,7 +67,11 @@ class RiskAnalysis(AnalysisDepartment):
         annual_vol = float(returns.std(ddof=1) * np.sqrt(252))
         downside = returns[returns < 0]
         downside_vol = float(downside.std(ddof=1) * np.sqrt(252)) if len(downside) > 1 else None
-        wealth = (1.0 + returns).cumprod()
+        # 初期資産=1.0をピーク系列に含め、観測期間の最初の下落もDDに反映する。
+        wealth = pd.concat(
+            [pd.Series([1.0]), (1.0 + returns).reset_index(drop=True).cumprod()],
+            ignore_index=True,
+        )
         drawdown = wealth / wealth.cummax() - 1.0
         max_drawdown = float(drawdown.min())
         var_95 = float(np.quantile(returns, 0.05))
