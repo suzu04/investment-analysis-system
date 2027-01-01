@@ -4,8 +4,9 @@ from collections import defaultdict
 from statistics import pstdev
 from typing import Any
 import math
-from investment_system.common.schemas import AnalysisRequest, AnalysisResult, Signal
+from investment_system.common.schemas import AnalysisRequest, AnalysisResult, DataStatus, Signal
 from investment_system.departments.base import AnalysisDepartment
+from investment_system.departments.market_series import normalize_market_frame
 
 
 def _num(value: Any) -> float | None:
@@ -52,14 +53,27 @@ class DiscoveryAnalysis(AnalysisDepartment):
         for row in market.records:
             if not isinstance(row, dict):
                 continue
-            symbol, close = _symbol(row), _num(row.get("close"))
-            if symbol and close is not None and close > 0:
-                grouped[symbol].append({"date": str(row.get("date") or ""), "close": close,
-                                        "volume": _num(row.get("volume"))})
+            symbol = _symbol(row)
+            if symbol:
+                grouped[symbol].append({
+                    "date": str(row.get("date") or ""),
+                    "close": _num(row.get("close")),
+                    "volume": _num(row.get("volume")),
+                })
         candidates = {}
+        market_diagnostics = {
+            "raw_records": 0, "invalid_close_rows": 0,
+            "invalid_date_rows": 0, "duplicate_date_rows": 0,
+            "observations": 0,
+        }
         for symbol, rows in grouped.items():
-            rows.sort(key=lambda x: x["date"])
-            closes, volumes = [x["close"] for x in rows], [x["volume"] for x in rows]
+            frame, diagnostics = normalize_market_frame(rows)
+            for key in market_diagnostics:
+                market_diagnostics[key] += diagnostics[key]
+            if frame.empty:
+                continue
+            closes = frame["close"].tolist()
+            volumes = frame["volume"].tolist() if "volume" in frame else [None] * len(frame)
             returns = [closes[i] / closes[i-1] - 1 for i in range(1, len(closes)) if closes[i-1] > 0]
             m20 = closes[-1] / closes[-21] - 1 if len(closes) >= 21 else None
             m60 = closes[-1] / closes[-61] - 1 if len(closes) >= 61 else None
@@ -71,8 +85,9 @@ class DiscoveryAnalysis(AnalysisDepartment):
                 avg_base = sum(base) / len(base)
                 volume_ratio = (sum(recent) / len(recent)) / avg_base if avg_base > 0 else None
             vol20 = pstdev(returns[-20:]) * math.sqrt(252) if len(returns) >= 20 else None
+            last_date = str(frame.iloc[-1].get("date", "")) if "date" in frame else ""
             candidates[symbol] = {
-                "latest_close": closes[-1], "data_as_of": rows[-1]["date"] or None,
+                "latest_close": closes[-1], "data_as_of": last_date or None,
                 "observations": len(closes), "momentum_20": m20, "momentum_60": m60,
                 "breakout_20d": breakout, "volume_ratio_5d_vs_prior20d": volume_ratio,
                 "realized_volatility_20d_annualized": vol20,
@@ -127,9 +142,12 @@ class DiscoveryAnalysis(AnalysisDepartment):
             risks.append("20営業日モメンタムは21本未満の銘柄では未算出です。")
         if any(v["momentum_60"] is None for v in candidates.values()):
             risks.append("60営業日モメンタムは61本未満の銘柄では未算出です。")
+        if market_diagnostics["invalid_close_rows"] + market_diagnostics["invalid_date_rows"] + market_diagnostics["duplicate_date_rows"]:
+            risks.append("市場データの不正終値・不正日付・重複日を除外して集計しました。")
         snapshots = list(datasets.values())
         metrics = {
             "candidate_count": len(candidates), "coverage": coverage, "candidates": candidates,
+            "market_series_diagnostics": market_diagnostics,
             "rankings": {
                 "momentum_20": ranking("momentum_20"), "momentum_60": ranking("momentum_60"),
                 "volume_expansion": ranking("volume_ratio_5d_vs_prior20d"),
@@ -146,7 +164,8 @@ class DiscoveryAnalysis(AnalysisDepartment):
             risks=risks, metrics=metrics,
             data_as_of=max((s.data_as_of for s in snapshots if s.data_as_of), default=None),
             source=", ".join(sorted({s.source for s in snapshots})),
-            data_quality=market.quality, data_status=market.status,
+            data_quality=market.quality,
+            data_status=DataStatus.partial if market_diagnostics["invalid_close_rows"] + market_diagnostics["invalid_date_rows"] + market_diagnostics["duplicate_date_rows"] else market.status,
             limitations=[
                 "各ランキングは指標別の並び替えであり、総合買い順位・投資推奨ではありません。",
                 "価格指標は登録された銘柄集合に限定され、上場廃止銘柄や過去の構成変更を自動補正しません。",
