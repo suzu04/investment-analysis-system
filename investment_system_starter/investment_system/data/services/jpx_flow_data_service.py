@@ -318,7 +318,7 @@ class JpxFlowDataService:
                 "source": JPX_SOURCE,
                 "quality": "medium",
                 "status": "available",
-                "unit": "thousand_jpy",
+                "unit": source_unit,
                 "currency": "JPY",
                 "timezone_name": "Asia/Tokyo",
                 "payload": payload,
