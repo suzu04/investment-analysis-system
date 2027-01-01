@@ -148,3 +148,45 @@ def test_macro_fetch_api_returns_saved_dataset(monkeypatch):
         assert body["dataset"]["source"] == "bank_of_japan:timeseries_api"
         assert body["saved_records"] == 1
         assert body["warnings"] == ["test warning"]
+
+
+def test_boj_provider_accepts_daily_eight_digit_period(monkeypatch):
+    payload = {
+        "STATUS": 200,
+        "DATE": "2027-01-01T10:00:00+09:00",
+        "NEXTPOSITION": None,
+        "RESULTSET": [{
+            "SERIES_CODE": "FXERD05",
+            "NAME_OF_TIME_SERIES_J": "東京市場 ドル・円 スポット 中心相場",
+            "UNIT_J": "￥／＄",
+            "FREQUENCY": "DAILY",
+            "CATEGORY_J": "為替",
+            "LAST_UPDATE": 20261228,
+            "VALUES": {
+                "SURVEY_DATES": [20261225, 20261228],
+                "VALUES": [156.2, 156.8],
+            },
+        }],
+    }
+    captured = {}
+
+    def fake_get(url, params, timeout, headers):
+        captured.update(params)
+        return FakeResponse(payload)
+
+    monkeypatch.setattr(
+        "investment_system.data.providers.bank_of_japan.requests.get", fake_get
+    )
+    result = BankOfJapanProvider().fetch_series(
+        db_name="FM08",
+        series_codes=["FXERD05"],
+        frequency="D",
+        start_period="20261225",
+        end_period="20261228",
+    )
+
+    assert captured["startDate"] == "20261225"
+    assert captured["endDate"] == "20261228"
+    assert [row["date"] for row in result["records"]] == [
+        "2026-12-25", "2026-12-28"
+    ]
