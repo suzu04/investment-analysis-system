@@ -73,7 +73,7 @@ class PortfolioAnalysis(AnalysisDepartment):
             if item.get("currency") is None or not str(item.get("currency")).strip()
         ]
         # 金額ベースの構成比は同一通貨であることが前提。為替換算機能がないため混在を拒否する。
-        if len(currencies) > 1 and all(_holding_value(item) is not None for item in holdings):
+        if (len(currencies) > 1 or (currencies and currency_missing)) and all(_holding_value(item) is not None for item in holdings):
             return AnalysisResult(
                 department=self.name, symbol=request.symbol,
                 signal=Signal.unavailable, score=0.0, confidence=0.0,
