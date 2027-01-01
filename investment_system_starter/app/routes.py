@@ -1997,6 +1997,7 @@ def export_research_package_markdown(
             f"- Fetched at: {dataset.get('fetched_at') or 'N/A'}",
             f"- Quality / status: {dataset['quality']} / {dataset['status']}",
             f"- Unit / currency / timezone: {dataset.get('unit') or 'N/A'} / {dataset.get('currency') or 'N/A'} / {dataset.get('timezone') or 'N/A'}",
+            f"- Market / timeframe: {dataset.get('market') or 'N/A'} / {dataset.get('timeframe') or 'N/A'}",
             f"- Coverage: {json.dumps(dataset.get('coverage') or {}, ensure_ascii=False, default=str)}",
             f"- Schema version: {dataset.get('schema_version') or 'N/A'}",
             f"- Warnings: {', '.join(dataset.get('warnings') or []) or 'None'}",
