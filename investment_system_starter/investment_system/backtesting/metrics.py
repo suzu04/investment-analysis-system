@@ -4,12 +4,13 @@ import numpy as np
 
 def _returns(values):
     try:
-        raw = np.asarray(values)
-        if raw.ndim != 1 or raw.dtype.kind == "b":
+        raw = np.asarray(values, dtype=object)
+        if raw.ndim != 1 or any(
+            isinstance(value, (bool, np.bool_))
+            or not isinstance(value, (int, float, np.integer, np.floating))
+            for value in raw.tolist()
+        ):
             raise ValueError
-        if raw.dtype.kind not in "iuf":
-            if any(isinstance(value, (bool, np.bool_)) for value in raw.tolist()):
-                raise ValueError
         arr = np.asarray(values, dtype=float)
     except (TypeError, ValueError, OverflowError):
         raise ValueError("returns must be a numeric one-dimensional series") from None
