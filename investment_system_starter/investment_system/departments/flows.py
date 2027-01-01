@@ -53,5 +53,10 @@ class FlowAnalysis(AnalysisDepartment):
             risks=["資金フローの符号・単位・対象期間はデータ提供元の定義に依存します。"],
             data_as_of=snapshot.data_as_of, source=snapshot.source,
             data_quality=snapshot.quality, data_status=snapshot.status,
-            methodology="純資金フロー・フロー比率・建玉変化の正規化スコア",
+            limitations=[
+                "スコア計算の単位前提: net_flow / institutional_net / etf_flow は unit に記載した通貨の実額、flow_pct はパーセントポイント（例: 1.2 = 1.2%）、positioning_change は提供元の数量単位です。",
+                "通貨・倍率（円/百万円/億円）・フロー対象期間・建玉の定義が異なる値を混在させるとスコアは比較不能です。事前に統一してください。",
+                "各項目を同じ重みで平均する初期ルールであり、資金規模・市場・公表頻度による補正は行いません。",
+            ],
+            methodology="純資金フロー・フロー比率・建玉変化の正規化スコア（単位前提はlimitations参照）",
         )
