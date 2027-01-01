@@ -25,9 +25,31 @@ def test_flow_analysis_uses_flow_dataset():
         quality=DataQuality.high, status=DataStatus.available,
     )
     result = FlowAnalysis().analyze(AnalysisRequest(symbol="TEST", datasets={"flows": snapshot}))
-    assert result.signal == Signal.bullish
-    assert result.confidence > 0
+    assert result.signal == Signal.neutral
+    assert result.confidence == pytest.approx(0.25)
     assert "net_flow" in result.metrics
+
+
+
+def test_flow_analysis_does_not_combine_incompatible_metrics_into_a_signal():
+    snapshot = DatasetSnapshot(
+        dataset="flows", symbol="TEST",
+        records=[
+            {"date": "2026-12-20", "net_flow": 2_000_000_000,
+             "flow_pct": -1.2, "positioning_change": 3},
+            {"date": "2026-12-19", "net_flow": -9_000_000_000,
+             "flow_pct": 4.0, "positioning_change": -100},
+        ],
+        source="test", unit="JPY", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FlowAnalysis().analyze(AnalysisRequest(symbol="TEST", datasets={"flows": snapshot}))
+    assert result.signal == Signal.neutral
+    assert result.score == 0
+    assert result.metrics["observation_date"] == "2026-12-20"
+    assert result.metrics["net_flow"] == 2_000_000_000
+    assert result.metrics["positioning_change"] == 3
+    assert "合成スコア" in result.limitations[-2]
 
 
 def test_quant_analysis_requires_real_history():
