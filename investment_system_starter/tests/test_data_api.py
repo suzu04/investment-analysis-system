@@ -913,3 +913,29 @@ def test_mixed_subject_research_package_does_not_claim_requested_single_subject(
         item["type"] == "mixed_subjects"
         for item in body["package"]["review"]["issues"]
     )
+
+
+def test_research_package_with_unknown_report_subject_does_not_claim_known_subject(client):
+    report_ids = []
+    for department_id, subject in (("market", "7203.T"), ("company", None)):
+        saved = client.post("/api/v1/reports", json={
+            "department_id": department_id,
+            "title": f"Unknown subject {department_id}",
+            "subject": subject,
+            "status": "available",
+            "input_dataset_ids": [],
+            "upstream_report_ids": [],
+            "body": {"analysis": {}},
+            "methodology": "CI test",
+            "limitations": [],
+        })
+        assert saved.status_code == 200, saved.text
+        report_ids.append(saved.json()["report_id"])
+
+    response = client.post("/api/v1/research-packages/analyze-and-save", json={
+        "report_ids": report_ids,
+        "subject": "7203.T",
+        "include_lineage": True,
+    })
+    assert response.status_code == 200, response.text
+    assert response.json()["report"]["subject"] is None
