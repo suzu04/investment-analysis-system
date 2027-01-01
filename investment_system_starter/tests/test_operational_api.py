@@ -216,3 +216,35 @@ def test_all_department_dataset_requirements_have_coverage_catalog_entries():
             required_types.update(group)
 
     assert required_types.issubset(catalog_types), sorted(required_types - catalog_types)
+
+
+
+def test_department_api_selects_registry_alias_dataset_types():
+    subject = "API-DATASET-ALIASES"
+    dataset_id = _create_department_input(
+        "fundamentals",
+        subject,
+        payload={
+            "records": [{
+                "date": "2026-09-30",
+                "period_end": "2026-09-30",
+                "revenue_growth": 0.08,
+                "roe": 0.12,
+                "pe": 14.0,
+                "pb": 1.4,
+                "debt_to_equity": 0.5,
+                "unit": "ratio",
+            }]
+        },
+    )
+
+    response = client.post(
+        "/api/v1/departments/company/analyze",
+        json={"subject": subject},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert dataset_id in body["used_dataset_ids"]
+    assert "fundamentals" in body["loaded_dataset_types"]
+    assert body["report"]["body"]["missing_required_dataset_types"] == []
