@@ -125,7 +125,7 @@ class FlowAnalysis(AnalysisDepartment):
             "institutional_net": "機関投資家純売買",
             "etf_flow": "ETF資金流入",
         }
-        metrics = {}
+        metrics = input_data_reliability(snapshot)
         evidence = []
         for key in keys:
             try:
