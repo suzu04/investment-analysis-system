@@ -2032,6 +2032,20 @@ def export_research_package_markdown(
         lines.append(f"- {signal}: {count}")
     if not review.get("signal_distribution"):
         lines.append("- シグナル情報を抽出できるレポートはありません。")
+    lines.extend(["", "### Method confidence and input data reliability", ""])
+    for item in review.get("department_confidence") or []:
+        method = item.get("method_confidence")
+        reliability = item.get("input_data_reliability")
+        lines.append(
+            f"- {item.get('department_id')} / {item.get('subject') or 'N/A'} "
+            f"(report {item.get('report_id')}): method confidence={method if method is not None else 'unknown'}; "
+            f"input data reliability={reliability if reliability is not None else 'unknown'}"
+        )
+        by_dataset = item.get("input_data_reliability_by_dataset") or {}
+        if by_dataset:
+            lines.append("  - Per-dataset reliability: " + json.dumps(by_dataset, ensure_ascii=False, default=str))
+    if not review.get("department_confidence"):
+        lines.append("- 部門別の信頼性メタデータを持つレポートはありません。")
     lines.extend(["", "### Data period coverage", ""])
     for item in review.get("period_coverage") or []:
         lines.append(
