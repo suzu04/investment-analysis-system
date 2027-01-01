@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from investment_system.common.schemas import AnalysisRequest, DatasetSnapshot, DataQuality, DataStatus, Signal
 from investment_system.departments.discovery import DiscoveryAnalysis
@@ -14,7 +14,8 @@ def test_discovery_calculates_separate_price_rankings_and_breakout():
     records = []
     for symbol, multiplier in (("AAA", 1.02), ("BBB", 1.005)):
         for i in range(1, 70):
-            records.append({"symbol": symbol, "date": f"2026-{i:03d}",
+            day = datetime(2026, 1, 1) + timedelta(days=i - 1)
+            records.append({"symbol": symbol, "date": day.strftime("%Y-%m-%d"),
                             "close": 100 * multiplier ** i, "volume": 1000})
     result = DiscoveryAnalysis().analyze(AnalysisRequest(symbol="JP_UNIVERSE", datasets={
         "market": snap("market", records)}))
@@ -27,11 +28,11 @@ def test_discovery_calculates_separate_price_rankings_and_breakout():
 
 def test_discovery_attaches_explicit_flows_derivatives_and_news_by_symbol():
     result = DiscoveryAnalysis().analyze(AnalysisRequest(symbol="JP_UNIVERSE", datasets={
-        "market": snap("market", [{"symbol": "AAA", "date": f"2026-{i:03d}",
+        "market": snap("market", [{"symbol": "AAA", "date": (datetime(2026, 1, 1) + timedelta(days=i - 1)).strftime("%Y-%m-%d"),
                                   "close": 100+i, "volume": 1000+i} for i in range(1, 35)]),
-        "flows": snap("flows", [{"symbol": "AAA", "date": "2026-040", "net_flow": 123}]),
-        "derivatives": snap("derivatives", [{"symbol": "AAA", "date": "2026-040", "put_call_ratio": 1.2}]),
-        "news": snap("news", [{"symbol": "AAA", "published_at": "2026-040",
+        "flows": snap("flows", [{"symbol": "AAA", "date": "2026-02-10", "net_flow": 123}]),
+        "derivatives": snap("derivatives", [{"symbol": "AAA", "date": "2026-02-10", "put_call_ratio": 1.2}]),
+        "news": snap("news", [{"symbol": "AAA", "published_at": "2026-02-10",
                                "headline": "Company event", "publisher": "Source", "sentiment": "positive"}]),
     }))
     item = result.metrics["candidates"]["AAA"]
