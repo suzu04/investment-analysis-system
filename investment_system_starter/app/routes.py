@@ -983,7 +983,7 @@ class DepartmentAnalysisRunRequest(BaseModel):
 
 class DepartmentAnalysisBatchRequest(BaseModel):
     subject: str = Field(..., min_length=1, max_length=128)
-    department_ids: list[str] | None = Field(default=None, min_length=1, max_length=11)
+    department_ids: list[str] | None = Field(default=None, min_length=1, max_length=12)
 
     @field_validator("department_ids")
     @classmethod
