@@ -985,9 +985,14 @@ def test_analysis_marks_unknown_freshness_as_partial_and_discloses_it(client):
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["status"] == "partial"
-    assert body["report"]["body"]["input_dataset_manifest"][0]["freshness"]["state"] == "unknown"
-    assert body["report"]["body"]["input_dataset_manifest"][0]["freshness"]["reference_field"] == "fetched_at_only"
-    assert any("鮮度を確認できません" in item for item in body["report"]["limitations"])
+    # 未定義のデータ種別は市場分析へ渡さず、入力マニフェストにも含めない。
+    assert body["report"]["body"]["input_dataset_manifest"] == []
+    excluded = {
+        item["dataset_id"]: item["reasons"]
+        for item in body["excluded_dataset_details"]
+    }
+    assert excluded[saved.json()["dataset_id"]] == ["not_declared_for_department"]
+    assert any("必須データが不足しています" in item for item in body["report"]["limitations"])
     status = client.get("/api/v1/datasets/status", params={
         "dataset_type": "custom_metric",
         "subject": subject,
