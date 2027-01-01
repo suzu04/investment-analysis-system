@@ -78,3 +78,19 @@ def test_flow_analysis_rejects_untagged_records_from_another_snapshot_symbol():
     ))
     assert result.signal == Signal.unavailable
     assert result.metrics["symbol_scope_rejected"] is True
+
+
+
+def test_flow_metrics_count_untagged_rows_excluded_from_mixed_symbol_snapshot():
+    result = FlowAnalysis().analyze(AnalysisRequest(
+        symbol="7203.T",
+        datasets={"flows": snapshot([
+            {"symbol": "7203.T", "date": "2026-12-31", "net_flow": 100},
+            {"symbol": "6758.T", "date": "2026-12-31", "net_flow": 999},
+            {"date": "2026-12-31", "net_flow": 500},
+        ])},
+    ))
+
+    assert result.signal == Signal.neutral
+    assert result.metrics["net_flow"] == 100
+    assert result.metrics["excluded_untagged_or_other_symbol_records"] == 2
