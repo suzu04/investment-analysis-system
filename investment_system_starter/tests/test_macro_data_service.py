@@ -7,14 +7,23 @@ from investment_system.data.services import macro_data_service as module
 def test_macro_service_merges_latest_snapshots_across_boj_databases(monkeypatch):
     old = SimpleNamespace(
         payload={
-            "db_name": "FM01",
-            "frequency": "D",
-            "api_date": "2027-01-01",
+            "db_names": ["FM01"],
+            "db_snapshots": {
+                "FM01": {
+                    "frequency": "D",
+                    "api_date": "2027-01-01",
+                    "records": [{
+                        "date": "2026-12-28", "period": "20261228",
+                        "value": 1.477, "series_code": "STRDCLUCON",
+                    }],
+                    "series": [{"series_code": "STRDCLUCON", "name": "call rate"}],
+                }
+            },
             "records": [{
                 "date": "2026-12-28", "period": "20261228",
-                "value": 1.477, "series_code": "STRDCLUCON",
+                "value": 1.477, "series_code": "STRDCLUCON", "db_name": "FM01",
             }],
-            "series": [{"series_code": "STRDCLUCON", "name": "call rate"}],
+            "series": [{"series_code": "STRDCLUCON", "name": "call rate", "db_name": "FM01"}],
         },
         fetched_at=datetime(2027, 1, 1, tzinfo=timezone.utc),
     )
