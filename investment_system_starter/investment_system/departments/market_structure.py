@@ -273,7 +273,9 @@ class MarketStructureAnalysis(AnalysisDepartment):
                 participant = str(row.get("participant", row.get("category", "unspecified")))
                 instrument = str(row.get("instrument", row.get("contract", row.get("symbol", "unspecified"))))
                 source = str(row.get("source") or "unspecified")
-                group_key = (participant, instrument, source)
+                currency = str(row.get("currency") or positioning.currency or "unspecified").upper()
+                unit = str(row.get("unit") or positioning.unit or "unspecified").lower()
+                group_key = (participant, instrument, source, currency, unit)
                 net = _num(row.get("net_position"))
                 if net is None:
                     long_pos, short_pos = _num(row.get("long")), _num(row.get("short"))
@@ -287,7 +289,7 @@ class MarketStructureAnalysis(AnalysisDepartment):
                         "source": row.get("source"),
                     })
             summary = {}
-            for (participant, instrument, source), observations in grouped.items():
+            for (participant, instrument, source, currency, unit), observations in grouped.items():
                 dated = [x for x in observations if x["date"]]
                 if dated and len(dated) != len(observations):
                     limitations.append("ポジショニングの日時付き・日時なしレコードが混在する区分は除外しました。")
@@ -313,9 +315,10 @@ class MarketStructureAnalysis(AnalysisDepartment):
                 change = latest["change_net"]
                 if change is None and prior is not None:
                     change = latest["net_position"] - prior["net_position"]
-                label = " | ".join((participant, instrument, source))
+                label = " | ".join((participant, instrument, source, currency, unit))
                 summary[label] = {
                     "participant": participant, "instrument": instrument, "source": source,
+                    "currency": currency, "unit": unit,
                     "latest_net_position": latest["net_position"],
                     "change_net": change,
                     "observation_count": len(observations),
@@ -387,7 +390,8 @@ class MarketStructureAnalysis(AnalysisDepartment):
             "本部門は市場構造の観測値を整理するもので、方向性の売買シグナルを生成しません。",
             "ディーラーガンマ、顧客属性、機関投資家の意図は、明示的な提供元データがない限り推定しません。",
             "オプションIVの単位（例: 0.25または25）と年率化方式は提供元定義を維持してください。",
-            "先物ベーシスは先物と現物の観測日が一致する場合のみ算出します。対象・通貨・契約倍率の一致は入力側で確認してください。",
+            "先物ベーシスは先物と現物の観測日・通貨・データセット単位が一致する場合のみ算出します。契約倍率・原資産の一致も入力側で確認してください。",
+            "ポジショニングの前期比は参加者・商品・出典・通貨・数量単位ごとに分離します。",
         ])
         primary = next(iter(used.values()))
         as_of_values = [s.data_as_of for s in source_snapshots if s.data_as_of]
