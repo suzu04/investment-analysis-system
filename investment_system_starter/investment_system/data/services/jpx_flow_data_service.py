@@ -1,5 +1,6 @@
 from datetime import date, datetime, time, timezone
 import math
+from urllib.parse import urlsplit
 
 from investment_system.data.services.data_service import DataService
 
@@ -116,6 +117,19 @@ class JpxFlowDataService:
                     raise ValueError("period_startはYYYY-MM-DDで指定してください。") from exc
             if not isinstance(period_start, date) or period_start > observed:
                 raise ValueError("period_startは観測週の終了日以前の日付にしてください。")
+
+        if source_url is not None:
+            if not isinstance(source_url, str) or not source_url.strip():
+                raise ValueError("source_urlは空でないJPX公式URLを指定してください。")
+            parsed_url = urlsplit(source_url.strip())
+            hostname = (parsed_url.hostname or "").lower()
+            if (
+                parsed_url.scheme != "https"
+                or not (hostname == "jpx.co.jp" or hostname.endswith(".jpx.co.jp"))
+                or parsed_url.username is not None
+                or parsed_url.password is not None
+            ):
+                raise ValueError("source_urlはHTTPSのJPX公式ドメインを指定してください。")
 
         if warnings is None:
             warning_list = []
