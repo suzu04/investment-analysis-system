@@ -444,6 +444,55 @@ def test_department_analysis_prefers_newer_data_as_of_over_later_import_time(cli
     assert [item["dataset_id"] for item in manifest] == [newer_id]
     assert older_id not in [item["dataset_id"] for item in manifest]
 
+
+def test_rerun_after_new_dataset_keeps_previous_report_and_uses_new_snapshot(client):
+    subject = "REPORT-VINTAGE-IMMUTABILITY-TEST"
+
+    def save_market_snapshot(data_as_of, close):
+        response = client.post("/api/v1/datasets", json={
+            "dataset_type": "market",
+            "subject": subject,
+            "provider": "ci-vintage-immutability",
+            "data_as_of": data_as_of,
+            "quality": "high",
+            "status": "available",
+            "coverage": {"records": 2},
+            "payload": {"records": [
+                {"date": data_as_of[:10], "open": close - 1, "high": close + 1,
+                 "low": close - 2, "close": close, "volume": 1000},
+                {"date": data_as_of[:10], "open": close - 1, "high": close + 2,
+                 "low": close - 2, "close": close + 1, "volume": 1200},
+            ]},
+            "warnings": [],
+        })
+        assert response.status_code == 200, response.text
+        return response.json()["dataset_id"]
+
+    first_dataset_id = save_market_snapshot("2026-12-30T00:00:00Z", 100)
+    first_run = client.post("/api/v1/departments/market/analyze", json={"subject": subject})
+    assert first_run.status_code == 200, first_run.text
+    first_report = first_run.json()["report"]
+    assert first_report["input_dataset_ids"] == [first_dataset_id]
+
+    second_dataset_id = save_market_snapshot("2026-12-31T00:00:00Z", 110)
+    second_run = client.post("/api/v1/departments/market/analyze", json={"subject": subject})
+    assert second_run.status_code == 200, second_run.text
+    second_report = second_run.json()["report"]
+    assert second_report["input_dataset_ids"] == [second_dataset_id]
+    assert second_report["report_id"] != first_report["report_id"]
+
+    # 追加入力後も過去レポートの根拠参照は書き換えず、履歴として残す。
+    reloaded_first = client.get(f"/api/v1/reports/{first_report['report_id']}")
+    assert reloaded_first.status_code == 200, reloaded_first.text
+    assert reloaded_first.json()["input_dataset_ids"] == [first_dataset_id]
+
+    listed = client.get("/api/v1/reports", params={
+        "department_id": "market", "subject": subject,
+    })
+    assert listed.status_code == 200, listed.text
+    listed_ids = [item["report_id"] for item in listed.json()["results"]]
+    assert listed_ids.index(second_report["report_id"]) < listed_ids.index(first_report["report_id"])
+
 def test_end_to_end_all_departments_to_ai_research_package(client):
     subject = "END-TO-END-RESEARCH-TEST"
     dataset_ids = []
