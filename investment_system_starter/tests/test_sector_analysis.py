@@ -54,6 +54,28 @@ def test_sector_analysis_keeps_same_sector_names_separate_by_region():
     assert sectors["US / Technology"]["momentum_20_median"] < 0
 
 
+def test_sector_market_medians_require_same_final_observation_date():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials"},
+            {"symbol": "BBB", "sector": "Industrials"},
+        ]),
+        "market": snap("market", [
+            *[{"symbol": "AAA", "date": f"2026-01-{i:02d}", "close": 100 + i} for i in range(1, 23)],
+            *[{"symbol": "BBB", "date": f"2026-01-{i:02d}", "close": 100 - i}
+              for i in range(1, 22)],
+        ]),
+    })
+
+    result = SectorAnalysis().analyze(request)
+    sector = result.metrics["sectors"]["Industrials"]
+    assert sector["market_period_aligned"] is False
+    assert sector["market_as_of_dates"] == ["2026-01-21", "2026-01-22"]
+    assert sector["momentum_20_median"] is None
+    assert sector["daily_return_median"] is None
+    assert any("最終観測日が揃わない" in risk for risk in result.risks)
+
+
 def test_sector_analysis_aggregates_flow_fundamental_and_earnings_by_symbol():
     request = AnalysisRequest(symbol="JP_SECTORS", datasets={
         "sector_membership": snap("sector_membership", [
