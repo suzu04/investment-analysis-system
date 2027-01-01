@@ -1,6 +1,6 @@
 """共通DB基盤からバックテスト用の日足OHLCVを読み込む。"""
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 import math
 from typing import Any
 
@@ -36,6 +36,12 @@ class BacktestDataLoader:
         )
         if not snapshots:
             raise LookupError(f"market data not found: {symbol}")
+        snapshots = [
+            snapshot for snapshot in snapshots
+            if snapshot.timeframe == "1d"
+        ]
+        if not snapshots:
+            raise LookupError(f"daily market data not found: {symbol}")
 
         # Repositoryは最新snapshot順で返す。各日付は最初に見つかった
         # （取得日時が最も新しい）行を採用し、古いsnapshotから履歴を補完。
@@ -54,7 +60,20 @@ class BacktestDataLoader:
                     invalid_count += 1
                     continue
                 try:
-                    day = date.fromisoformat(str(row["date"])[:10])
+                    raw_date = row["date"]
+                    if isinstance(raw_date, datetime):
+                        day = raw_date.date()
+                    elif isinstance(raw_date, date):
+                        day = raw_date
+                    elif isinstance(raw_date, str):
+                        try:
+                            day = date.fromisoformat(raw_date)
+                        except ValueError:
+                            day = datetime.fromisoformat(
+                                raw_date.replace("Z", "+00:00")
+                            ).date()
+                    else:
+                        raise ValueError("date must be an ISO date or datetime")
                     if not start <= day <= end:
                         continue
                     if snapshot.data_as_of and day > snapshot.data_as_of.date():
