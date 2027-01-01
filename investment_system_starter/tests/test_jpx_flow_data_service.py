@@ -1,0 +1,84 @@
+from datetime import date
+from types import SimpleNamespace
+
+import pytest
+
+from investment_system.data.services import jpx_flow_data_service as module
+
+
+def test_jpx_flow_service_saves_market_wide_records_with_explicit_scope(monkeypatch):
+    captured = {}
+
+    class FakeDataService:
+        def __init__(self, session):
+            pass
+
+        def save_dataset(self, *, dataset, record):
+            captured.update(dataset=dataset, record=record)
+            return SimpleNamespace(payload=record["payload"])
+
+    monkeypatch.setattr(module, "DataService", FakeDataService)
+    saved = module.JpxFlowDataService(object()).save_normalized(
+        records=[
+            {"participant": "海外投資家", "buy_value": 1200, "sell_value": 900},
+            {"participant": "個人", "net_flow": -150},
+        ],
+        observation_date="2026-12-18",
+        period_start="2026-12-14",
+        market_segment="TSE_PRIME",
+        source_url="https://www.jpx.co.jp/example.xlsx",
+    )
+
+    record = captured["record"]
+    assert captured["dataset"] == "flows"
+    assert record["symbol"] is None
+    assert record["market"] == "JP"
+    assert record["timeframe"] == "1w"
+    assert record["unit"] == "thousand_jpy"
+    assert record["currency"] == "JPY"
+    assert record["payload"]["scope"] == "market_wide"
+    assert record["payload"]["market_segment"] == "TSE_PRIME"
+    assert record["payload"]["records"][0]["net_flow"] == 300
+    assert record["payload"]["records"][0]["date"] == "2026-12-18"
+    assert any("個別銘柄" in warning for warning in record["warnings"])
+    assert saved.payload is record["payload"]
+
+
+@pytest.mark.parametrize("segment", [None, "ALL_MARKETS", "TSE_PRIME;TSE_GROWTH"])
+def test_jpx_flow_service_rejects_missing_or_mixed_market_segment(segment):
+    with pytest.raises(ValueError, match="市場区分"):
+        module.JpxFlowDataService.normalize_records(
+            records=[{"participant": "海外投資家", "net_flow": 10}],
+            observation_date=date(2026, 12, 18),
+            market_segment=segment,
+        )
+
+
+def test_jpx_flow_service_rejects_duplicate_participants():
+    with pytest.raises(ValueError, match="重複"):
+        module.JpxFlowDataService.normalize_records(
+            records=[
+                {"participant": "海外投資家", "net_flow": 10},
+                {"participant": "海外投資家", "net_flow": 20},
+            ],
+            observation_date="2026-12-18",
+            market_segment="TSE_PRIME",
+        )
+
+
+def test_jpx_flow_service_rejects_non_finite_net_flow():
+    with pytest.raises(ValueError, match="有限値"):
+        module.JpxFlowDataService.normalize_records(
+            records=[{"participant": "海外投資家", "net_flow": float("nan")}],
+            observation_date="2026-12-18",
+            market_segment="TSE_PRIME",
+        )
+
+
+def test_jpx_flow_service_requires_net_or_buy_and_sell_values():
+    with pytest.raises(ValueError, match="buy_value"):
+        module.JpxFlowDataService.normalize_records(
+            records=[{"participant": "海外投資家", "buy_value": 100}],
+            observation_date="2026-12-18",
+            market_segment="TSE_PRIME",
+        )
