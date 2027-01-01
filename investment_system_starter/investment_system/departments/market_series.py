@@ -18,6 +18,7 @@ def normalize_market_frame(records: list[dict[str, Any]]) -> tuple[pd.DataFrame,
         "invalid_close_rows": 0,
         "invalid_date_rows": 0,
         "duplicate_date_rows": 0,
+        "conflicting_duplicate_date_rows": 0,
         "observations": 0,
     }
     if "close" not in frame.columns:
@@ -46,7 +47,9 @@ def normalize_market_frame(records: list[dict[str, Any]]) -> tuple[pd.DataFrame,
                 conflicting_dates.add(observation_date)
         diagnostics["conflicting_duplicate_date_groups"] = len(conflicting_dates)
         if conflicting_dates:
-            frame = frame.loc[~frame["date"].isin(conflicting_dates)].copy()
+            conflicting_mask = frame["date"].isin(conflicting_dates)
+            diagnostics["conflicting_duplicate_date_rows"] = int(conflicting_mask.sum())
+            frame = frame.loc[~conflicting_mask].copy()
         frame = frame.drop_duplicates(subset=["date"], keep="first")
 
     if "volume" in frame.columns:
