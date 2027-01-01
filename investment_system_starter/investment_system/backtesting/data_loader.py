@@ -42,6 +42,7 @@ class BacktestDataLoader:
         by_date: dict[date, dict[str, Any]] = {}
         invalid_count = 0
         duplicate_count = 0
+        contributing_snapshot_ids = set()
         for snapshot in snapshots:
             payload = snapshot.payload if isinstance(snapshot.payload, dict) else {}
             source_rows = payload.get("records", [])
@@ -100,6 +101,7 @@ class BacktestDataLoader:
                     duplicate_count += 1
                     continue
                 by_date[day] = normalized
+                contributing_snapshot_ids.add(snapshot.id)
 
         selected = [by_date[day] for day in sorted(by_date)]
         if not selected:
@@ -107,16 +109,20 @@ class BacktestDataLoader:
 
         quality_rank = {"high": 0, "medium": 1, "low": 2, "unavailable": 3}
         status_rank = {"available": 0, "partial": 1, "stale": 2, "unavailable": 3}
+        contributing_snapshots = [
+            snapshot for snapshot in snapshots
+            if snapshot.id in contributing_snapshot_ids
+        ]
         quality = max(
-            (snapshot.quality for snapshot in snapshots),
+            (snapshot.quality for snapshot in contributing_snapshots),
             key=lambda value: quality_rank.get(value, 3),
         )
         status = max(
-            (snapshot.status for snapshot in snapshots),
+            (snapshot.status for snapshot in contributing_snapshots),
             key=lambda value: status_rank.get(value, 3),
         )
         warnings = []
-        for snapshot in snapshots:
+        for snapshot in contributing_snapshots:
             for warning in snapshot.warnings or []:
                 if warning not in warnings:
                     warnings.append(warning)
@@ -141,7 +147,7 @@ class BacktestDataLoader:
                 f"{selected[-1]['date']}までを検証します。"
             )
 
-        latest_snapshot = snapshots[0]
+        latest_snapshot = contributing_snapshots[0]
         return BacktestPriceData(
             symbol=symbol.strip(), records=selected, source=latest_snapshot.source,
             quality=quality, status=status,
