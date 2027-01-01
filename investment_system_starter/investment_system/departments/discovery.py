@@ -1,6 +1,7 @@
 """複数銘柄の観測指標を横断整理するスクリーニング部門。"""
 from __future__ import annotations
 from collections import defaultdict
+import json
 from datetime import date, datetime, timezone
 from statistics import pstdev
 from typing import Any
@@ -24,9 +25,16 @@ def _symbol(row: dict) -> str:
 
 def _row_date(row: dict) -> str | None:
     value = row.get("date") or row.get("as_of") or row.get("observed_at")
-    if value is None:
+    if value is None or not str(value).strip():
         return None
-    return str(value)[:10]
+    raw = str(value).strip()
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")).date().isoformat()
+    except ValueError:
+        try:
+            return date.fromisoformat(raw).isoformat()
+        except ValueError:
+            return "INVALID:" + raw
 
 
 def _age_days(value: Any) -> int | None:
@@ -40,19 +48,29 @@ def _age_days(value: Any) -> int | None:
 
 
 def _latest_rows(records: list[dict]) -> dict[str, dict]:
+    """各銘柄の最新行を返す。同日競合や日付不明の混在は推測せず除外する。"""
     grouped = defaultdict(list)
     for row in records:
         if isinstance(row, dict) and _symbol(row):
             grouped[_symbol(row)].append(row)
     result = {}
     for symbol, rows in grouped.items():
-        dated = [row for row in rows if _row_date(row)]
-        if dated:
-            latest_date = max(_row_date(row) for row in dated)
-            result[symbol] = next(row for row in reversed(dated)
-                                  if _row_date(row) == latest_date)
+        dated = [( _row_date(row), row) for row in rows]
+        dated_rows = [(day, row) for day, row in dated if day is not None]
+        undated_count = sum(day is None for day, _ in dated)
+        if dated_rows and undated_count:
+            continue
+        if any(day.startswith("INVALID:") for day, _ in dated_rows):
+            continue
+        if dated_rows:
+            latest_date = max(day for day, _ in dated_rows)
+            latest_rows = [row for day, row in dated_rows if day == latest_date]
         else:
-            result[symbol] = rows[-1]
+            latest_rows = rows
+        distinct = {json.dumps(row, sort_keys=True, ensure_ascii=False, default=str)
+                    for row in latest_rows}
+        if len(distinct) == 1:
+            result[symbol] = latest_rows[0]
     return result
 
 
