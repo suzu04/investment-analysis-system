@@ -470,7 +470,10 @@ class SectorAnalysis(AnalysisDepartment):
         sources = sorted({s.source for s in all_snapshots})
         primary = membership
         metrics = {
-            **input_data_reliability_for_snapshots({key: snap for key, snap in datasets.items()}),
+            **input_data_reliability_for_snapshots({
+                key: datasets[key] for key in ("sector_membership", "market", "fundamental", "flows", "earnings")
+                if key in datasets
+            }),
             "sector_count": len(sector_results),
             "constituent_count": len(members),
             "ambiguous_membership_symbols": sorted(ambiguous_membership_symbols),
