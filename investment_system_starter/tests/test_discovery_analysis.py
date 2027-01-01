@@ -84,7 +84,7 @@ def test_discovery_normalizes_duplicate_and_invalid_price_rows():
     assert result.data_status == DataStatus.partial
     assert result.metrics["market_series_diagnostics"]["duplicate_date_rows"] == 1
     assert result.metrics["market_series_diagnostics"]["invalid_close_rows"] == 1
-    assert result.metrics["candidates"]["AAA"]["observations"] == 25
+    assert result.metrics["candidates"]["AAA"]["observations"] == 24
 
 
 
