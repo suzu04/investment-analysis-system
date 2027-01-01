@@ -214,6 +214,7 @@ class TradePlanningAnalysis(AnalysisDepartment):
             reliability_inputs["market"] = market_snapshot
         metrics = {
             **input_data_reliability_for_snapshots(reliability_inputs),
+            "method_confidence": 0.65 if latest_market_price is not None else 0.45,
             "side": side,
             "entry_price": entry,
             "stop_price": stop,
