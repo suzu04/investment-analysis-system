@@ -35,7 +35,7 @@ class FundamentalAnalysis(AnalysisDepartment):
             json.dumps(row, sort_keys=True, ensure_ascii=False, default=str)
             for row in latest_records
         }
-        if len(unique_records) > 1:
+        if dated and len(unique_records) > 1:
             return AnalysisResult(department=self.name, symbol=request.symbol, signal=Signal.unavailable,
                 score=0, confidence=0,
                 summary="最新の財務日付に異なる複数レコードがあり、対象期間・会計定義を特定できません。",
@@ -45,7 +45,7 @@ class FundamentalAnalysis(AnalysisDepartment):
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
                 data_quality=snapshot.quality, data_status=snapshot.status,
                 limitations=["同一日付の複数レコードは自動統合せず、データの対象期間と会計定義を確認する必要があります。"])
-        if not dated and len(latest_records) > 1:
+        if not dated and len(unique_records) > 1:
             return AnalysisResult(department=self.name, symbol=request.symbol, signal=Signal.unavailable,
                 score=0, confidence=0,
                 summary="財務レコードに日付がなく、複数レコードの新旧を判定できません。",
