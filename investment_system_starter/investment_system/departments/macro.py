@@ -21,21 +21,33 @@ class MacroAnalysis(AnalysisDepartment):
         if dated_records:
             observation_date = max(item[0] for item in dated_records)
             latest_rows = [item[2] for item in dated_records if item[0] == observation_date]
+            # 最新日だけでなく、時系列全体の地域・通貨を検査する。
+            # 古い期間に別地域の値が混在している場合も、単一系列として評価しない。
             regions = {
-                str(row.get("region") or row.get("country") or row.get("geography")).strip()
-                for row in latest_rows
-                if row.get("region") or row.get("country") or row.get("geography")
+                str(item[2].get("region") or item[2].get("country") or item[2].get("geography")).strip()
+                for item in dated_records
+                if item[2].get("region") or item[2].get("country") or item[2].get("geography")
             }
-            if len(regions) > 1:
+            currencies = {
+                str(item[2].get("currency")).strip().upper()
+                for item in dated_records
+                if item[2].get("currency")
+            }
+            if len(regions) > 1 or len(currencies) > 1:
+                reasons = []
+                if len(regions) > 1:
+                    reasons.append("地域=" + ", ".join(sorted(regions)))
+                if len(currencies) > 1:
+                    reasons.append("通貨=" + ", ".join(sorted(currencies)))
                 return AnalysisResult(
                     department=self.name, symbol=request.symbol, signal=Signal.unavailable,
                     score=0, confidence=0,
-                    summary="同じ最新観測日に複数の国・地域のマクロ指標が含まれているため、対象地域を特定できません。",
-                    evidence=[f"最新観測日={observation_date}", "地域=" + ", ".join(sorted(regions))],
-                    risks=["異なる国・地域のマクロ指標を混在させず、対象地域ごとにデータセットを分けてください。"],
+                    summary="マクロ時系列に複数の国・地域または通貨が混在しているため、単一系列として評価できません。",
+                    evidence=[f"最新観測日={observation_date}", *reasons],
+                    risks=["異なる国・地域・通貨のマクロ指標を混在させず、対象ごとにデータセットを分けてください。"],
                     data_as_of=snapshot.data_as_of, source=snapshot.source,
                     data_quality=snapshot.quality, data_status=snapshot.status,
-                    limitations=["対象地域を指定する設定がないため、複数地域のレコードから自動選択しません。"],
+                    limitations=["時系列全体の地域・通貨の一貫性を確認できないため、自動選択や換算は行いません。"],
                 )
             record = max(dated_records, key=lambda item: item[1])[2]
         else:
