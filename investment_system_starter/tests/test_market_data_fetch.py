@@ -283,3 +283,37 @@ def test_market_validation_collapses_exact_duplicate_observations():
     assert records == [row]
     assert any("重複データ" in warning for warning in warnings)
     assert not any("競合" in warning for warning in warnings)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("open", True),
+        ("high", False),
+        ("low", True),
+        ("close", False),
+        ("adjusted_close", True),
+        ("volume", True),
+        ("volume", 1000.5),
+    ],
+)
+def test_market_validation_rejects_boolean_and_fractional_ohlcv(field, value):
+    row = {
+        "date": "2026-01-02",
+        "open": 100.0,
+        "high": 110.0,
+        "low": 95.0,
+        "close": 105.0,
+        "adjusted_close": 105.0,
+        "volume": 1000,
+    }
+    row[field] = value
+
+    records, warnings = market_data_service.MarketDataService._validate_records(
+        [row],
+        date(2026, 1, 1),
+        date(2026, 1, 4),
+    )
+
+    assert records == []
+    assert any("除外しました" in warning for warning in warnings)
