@@ -1344,6 +1344,14 @@ def analyze_department_from_shared_data(
     required_types = get_department_dataset_requirements(department_id)
     required_groups = get_department_required_dataset_groups(department_id)
     optional_types = get_department_optional_dataset_types(department_id)
+    allowed_dataset_types = {
+        _canonical_dataset_type(dataset_type)
+        for dataset_type in (
+            required_types
+            + optional_types
+            + [item for group in required_groups for item in group]
+        )
+    }
     selected = []
     excluded_unusable_dataset_ids = []
     excluded_dataset_details = []
@@ -1363,16 +1371,23 @@ def analyze_department_from_shared_data(
                 reasons.append("unusable_status")
             if item.subject not in (None, request.subject):
                 reasons.append("subject_mismatch")
+            if _canonical_dataset_type(item.dataset_type) not in allowed_dataset_types:
+                reasons.append("not_declared_for_department")
             if reasons:
                 excluded_dataset_details.append({
                     "dataset_id": item.id,
+                    "dataset_type": item.dataset_type,
                     "subject": item.subject,
                     "status": item.status,
                     "reasons": reasons,
                 })
         selected = [
             item for item in requested_items
-            if item.status in usable_statuses and item.subject in (None, request.subject)
+            if (
+                item.status in usable_statuses
+                and item.subject in (None, request.subject)
+                and _canonical_dataset_type(item.dataset_type) in allowed_dataset_types
+            )
         ]
     else:
         # 通常実行では必須データに加え、分析部門が参照する任意データも自動選択する。
