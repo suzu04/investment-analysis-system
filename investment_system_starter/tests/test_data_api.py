@@ -881,3 +881,35 @@ def test_analysis_uses_latest_import_when_observation_vintages_are_equal(client)
     assert response.json()["used_dataset_ids"] == [new_id]
     assert response.json()["report"]["input_dataset_ids"] == [new_id]
 
+
+
+def test_mixed_subject_research_package_does_not_claim_requested_single_subject(client):
+    report_ids = []
+    for department_id, subject in (("market", "7203.T"), ("flows", "AAPL")):
+        saved = client.post("/api/v1/reports", json={
+            "department_id": department_id,
+            "title": f"Mixed subject {department_id}",
+            "subject": subject,
+            "status": "available",
+            "input_dataset_ids": [],
+            "upstream_report_ids": [],
+            "body": {"analysis": {}},
+            "methodology": "CI test",
+            "limitations": [],
+        })
+        assert saved.status_code == 200, saved.text
+        report_ids.append(saved.json()["report_id"])
+
+    response = client.post("/api/v1/research-packages/analyze-and-save", json={
+        "report_ids": report_ids,
+        "subject": "7203.T",
+        "include_lineage": True,
+    })
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["report"]["subject"] is None
+    assert body["report"]["status"] == "partial"
+    assert any(
+        item["type"] == "mixed_subjects"
+        for item in body["package"]["review"]["issues"]
+    )
