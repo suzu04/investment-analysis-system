@@ -195,6 +195,12 @@ class MacroAnalysis(AnalysisDepartment):
                 lambda x: -x * 2,
                 "無担保コール翌日物金利の約3か月変化（短期金融市場の代理指標）",
             ),
+            "tankan_large_manufacturing_di": (
+                lambda x: x / 50, "短観・大企業製造業の業況判断DI",
+            ),
+            "tankan_large_nonmanufacturing_di": (
+                lambda x: x / 50, "短観・大企業非製造業の業況判断DI",
+            ),
         }
         scores, evidence, metrics = [], [], {}
         if "money_market_rate_level_pct" in record:
@@ -210,7 +216,22 @@ class MacroAnalysis(AnalysisDepartment):
             metrics["overnight_call_rate_low_pct"] = float(record["overnight_call_rate_low_pct"])
         if "overnight_call_volume_oku_yen" in record:
             metrics["overnight_call_volume_oku_yen"] = float(record["overnight_call_volume_oku_yen"])
-        reference_metrics = (\n            "usd_jpy_spot", "usd_jpy_change_3m_pct",\n            "money_supply_m2_yoy_pct", "corporate_goods_price_yoy_pct",\n            "boj_discount_rate_pct", "money_market_rate_comparison_observations",\n            "usd_jpy_comparison_observations",\n        )\n        for key in reference_metrics:\n            try:\n                value = float(record[key])\n                if np.isfinite(value):\n                    metrics[key] = value\n            except (KeyError, TypeError, ValueError):\n                pass\n        if isinstance(record.get("series_observation_dates"), dict):\n            metrics["series_observation_dates"] = record["series_observation_dates"]\n        for key, (fn, label) in rules.items():
+        reference_metrics = (
+            "usd_jpy_spot", "usd_jpy_change_3m_pct",
+            "money_supply_m2_yoy_pct", "corporate_goods_price_yoy_pct",
+            "boj_discount_rate_pct", "money_market_rate_comparison_observations",
+            "usd_jpy_comparison_observations",
+        )
+        for key in reference_metrics:
+            try:
+                value = float(record[key])
+                if np.isfinite(value):
+                    metrics[key] = value
+            except (KeyError, TypeError, ValueError):
+                pass
+        if isinstance(record.get("series_observation_dates"), dict):
+            metrics["series_observation_dates"] = record["series_observation_dates"]
+        for key, (fn, label) in rules.items():
             try:
                 value = float(record[key])
                 if not np.isfinite(value): continue
@@ -270,7 +291,12 @@ class MacroAnalysis(AnalysisDepartment):
                 "為替変化率は参考観測値として保持しますが、通貨ペア・輸出入構造・投資対象によって影響方向が異なるため総合スコアには含めません。",
                 "インフレ率は inflation_target が入力されている場合のみ目標との差をスコア化します。目標値は同じ地域・期間・単位で揃えてください。",
                 "国・地域・観測頻度・季節調整・改定値の区別は入力側で揃えてください。異なる地域の値を同じレコードに混在させないでください。",
-                "BOJ無担保コール翌日物金利は政策金利そのものではなく短期金融市場の代理指標です。約3か月の変化幅は64観測点で算出し、政策決定そのものと同一視しません。",\n                "企業物価指数は消費者物価指数ではありません。企業段階の価格動向として別指標で保持し、CPIや物価目標と直接比較しません。",\n                "マネーストックM2前年比は流動性の参考指標として保持し、単独では景気・株価の方向スコアに使用しません。",\n                "ドル円の変化率は円高・円安の方向を示す参考値です。輸出入構造・外貨建て資産負債により影響が異なるため総合スコアには含めません。",\n                "短観DIは企業の判断に関するサーベイであり、実際の生産・売上高ではありません。大企業の製造業・非製造業を別々に保持します。",\n                "基準割引率および基準貸付利率は政策金利と同義ではないため、政策金利変化として扱いません。",
+                "BOJ無担保コール翌日物金利は政策金利そのものではなく短期金融市場の代理指標です。約3か月の変化幅は64観測点で算出し、政策決定そのものと同一視しません。",
+                "企業物価指数は消費者物価指数ではありません。企業段階の価格動向として別指標で保持し、CPIや物価目標と直接比較しません。",
+                "マネーストックM2前年比は流動性の参考指標として保持し、単独では景気・株価の方向スコアに使用しません。",
+                "ドル円の変化率は円高・円安の方向を示す参考値です。輸出入構造・外貨建て資産負債により影響が異なるため総合スコアには含めません。",
+                "短観DIは企業の判断に関するサーベイであり、実際の生産・売上高ではありません。大企業の製造業・非製造業を別々に保持します。",
+                "基準割引率および基準貸付利率は政策金利と同義ではないため、政策金利変化として扱いません。",
                 "指標ごとの簡易ルールを等ウェイト平均した参考値であり、景気局面判定や将来予測として検証されたモデルではありません。",
             ],
             methodology="最新観測レコードから景気・物価・金融政策・雇用・為替の指標を抽出し、各ルールスコアを等ウェイト平均。BOJ無担保コール翌日物金利は短期金融市場の代理指標として約3か月変化を評価。")
