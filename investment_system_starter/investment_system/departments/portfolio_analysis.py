@@ -80,6 +80,7 @@ class PortfolioAnalysis(AnalysisDepartment):
                 signal=Signal.unavailable, score=0.0, confidence=0.0,
                 summary="異なる通貨の評価額が混在しているため、正しいポートフォリオ構成比を算出できません。",
                 metrics={
+                    **input_data_reliability(snapshot),
                     "holding_count": len(holdings),
                     "currencies": sorted(currencies),
                     "currency_missing_symbols": currency_missing,
@@ -115,7 +116,7 @@ class PortfolioAnalysis(AnalysisDepartment):
                 department=self.name, symbol=request.symbol,
                 signal=Signal.unavailable, score=0.0, confidence=0.0,
                 summary="評価額または全銘柄分の構成比が揃っていないため、配分を算出できません。",
-                metrics={"holding_count": len(holdings), "missing_valuation_symbols": missing_symbols},
+                metrics={**input_data_reliability(snapshot), "holding_count": len(holdings), "missing_valuation_symbols": missing_symbols},
                 risks=["保有明細の評価額・構成比不足"],
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
                 data_quality=snapshot.quality, data_status=snapshot.status,
