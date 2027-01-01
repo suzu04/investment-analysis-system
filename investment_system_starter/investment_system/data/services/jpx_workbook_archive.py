@@ -39,7 +39,7 @@ def archive_jpx_workbook(workbook: dict, archive_root: str | Path) -> dict:
     source_url = str(workbook.get("source_url") or "")
     parsed_url = urlsplit(source_url)
     host = (parsed_url.hostname or "").lower()
-    if parsed_url.scheme != "https" or not (host == "jpx.co.jp" or host.endswith(".jpx.co.jp")):
+    if (parsed_url.scheme != "https" or not (host == "jpx.co.jp" or host.endswith(".jpx.co.jp"))\n            or parsed_url.username is not None or parsed_url.password is not None):
         raise ValueError("JPX公式HTTPS URLが必要です")
 
     root = Path(archive_root).expanduser()
