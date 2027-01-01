@@ -53,8 +53,18 @@ def calculate_indicators(close: pd.Series) -> dict[str, float | None]:
         delta = close.diff()
         gain = delta.clip(lower=0).ewm(alpha=1/14, adjust=False, min_periods=14).mean()
         loss = (-delta.clip(upper=0)).ewm(alpha=1/14, adjust=False, min_periods=14).mean()
-        rs = gain.iloc[-1] / loss.iloc[-1] if loss.iloc[-1] else np.inf
-        result["rsi14"] = float(100 - 100 / (1 + rs))
+        latest_gain = float(gain.iloc[-1])
+        latest_loss = float(loss.iloc[-1])
+        if latest_gain == 0 and latest_loss == 0:
+            rsi_value = 50.0
+        elif latest_loss == 0:
+            rsi_value = 100.0
+        elif latest_gain == 0:
+            rsi_value = 0.0
+        else:
+            rs = latest_gain / latest_loss
+            rsi_value = float(100 - 100 / (1 + rs))
+        result["rsi14"] = rsi_value
     if len(close) >= 35:
         ema12 = close.ewm(span=12, adjust=False).mean()
         ema26 = close.ewm(span=26, adjust=False).mean()
