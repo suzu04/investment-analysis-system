@@ -2319,13 +2319,15 @@ class BacktestingRunRequest(BaseModel):
             raise ValueError("symbolは空欄にできません。")
         return value
 
-    @field_validator("initial_capital", "commission_rate", "slippage_rate")
+    @field_validator("initial_capital", "commission_rate", "slippage_rate", mode="before")
     @classmethod
     def validate_backtest_numeric(cls, value):
         import math
-        if isinstance(value, bool) or not math.isfinite(value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("バックテスト数値は数値で指定してください。")
+        if not math.isfinite(value):
             raise ValueError("バックテスト数値は有限値で指定してください。")
-        return value
+        return float(value)
 
     @model_validator(mode="after")
     def validate_backtest_request(self):
