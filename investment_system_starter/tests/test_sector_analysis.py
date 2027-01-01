@@ -33,6 +33,27 @@ def test_sector_analysis_compares_momentum_and_constituent_breadth():
     assert result.metrics["relative_strength_ranking"][0]["sector"] == "Technology"
 
 
+def test_sector_analysis_keeps_same_sector_names_separate_by_region():
+    request = AnalysisRequest(symbol="GLOBAL_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "JPA", "sector": "Technology", "region": "JP"},
+            {"symbol": "USA", "sector": "Technology", "region": "US"},
+        ]),
+        "market": snap("market", [
+            *[{"symbol": "JPA", "date": f"2026-01-{i:02d}", "close": 100 + i} for i in range(1, 23)],
+            *[{"symbol": "USA", "date": f"2026-01-{i:02d}", "close": 100 - i} for i in range(1, 23)],
+        ]),
+    })
+
+    result = SectorAnalysis().analyze(request)
+    sectors = result.metrics["sectors"]
+    assert set(sectors) == {"JP / Technology", "US / Technology"}
+    assert sectors["JP / Technology"]["constituent_count"] == 1
+    assert sectors["US / Technology"]["constituent_count"] == 1
+    assert sectors["JP / Technology"]["momentum_20_median"] > 0
+    assert sectors["US / Technology"]["momentum_20_median"] < 0
+
+
 def test_sector_analysis_aggregates_flow_fundamental_and_earnings_by_symbol():
     request = AnalysisRequest(symbol="JP_SECTORS", datasets={
         "sector_membership": snap("sector_membership", [
