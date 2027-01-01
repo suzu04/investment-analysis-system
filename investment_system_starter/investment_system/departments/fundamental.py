@@ -1,4 +1,5 @@
 """財務・バリュエーション分析。存在する財務項目だけを評価する。"""
+import json
 import numpy as np
 from investment_system.common.schemas import AnalysisRequest, AnalysisResult, Signal
 from investment_system.departments.base import AnalysisDepartment
@@ -13,8 +14,53 @@ class FundamentalAnalysis(AnalysisDepartment):
             return AnalysisResult(department=self.name, symbol=request.symbol, signal=Signal.unavailable,
                 score=0, confidence=0, summary="財務データが未登録です。",
                 risks=["財務諸表・バリュエーションデータ未接続"])
-        record = snapshot.records[-1]
+        records = [row for row in snapshot.records if isinstance(row, dict)]
+        if not records:
+            return AnalysisResult(department=self.name, symbol=request.symbol, signal=Signal.unavailable,
+                score=0, confidence=0, summary="財務データに有効なレコードがありません。",
+                risks=["財務レコードが空、またはオブジェクト形式ではありません。"],
+                data_as_of=snapshot.data_as_of, source=snapshot.source,
+                data_quality=snapshot.quality, data_status=snapshot.status)
+        def observation_key(row):
+            return str(row.get("date") or row.get("as_of") or row.get("period_end") or "").strip()
+        dated_records = [(observation_key(row), row) for row in records]
+        dated = [date for date, _ in dated_records if date]
+        if dated:
+            latest_date = max(dated)
+            latest_records = [row for date, row in dated_records if date == latest_date]
+        else:
+            latest_date = None
+            latest_records = records
+        unique_records = {
+            json.dumps(row, sort_keys=True, ensure_ascii=False, default=str)
+            for row in latest_records
+        }
+        if len(unique_records) > 1:
+            return AnalysisResult(department=self.name, symbol=request.symbol, signal=Signal.unavailable,
+                score=0, confidence=0,
+                summary="最新の財務日付に異なる複数レコードがあり、対象期間・会計定義を特定できません。",
+                evidence=[f"最新日付={latest_date or '不明'}", f"同日レコード数={len(latest_records)}"],
+                risks=["同一最新日付の財務レコードを入力順で選択していません。期間・連結/単体・指標定義を分けて登録してください。"],
+                metrics={"observation_date": latest_date, "ambiguous_record_count": len(latest_records)},
+                data_as_of=snapshot.data_as_of, source=snapshot.source,
+                data_quality=snapshot.quality, data_status=snapshot.status,
+                limitations=["同一日付の複数レコードは自動統合せず、データの対象期間と会計定義を確認する必要があります。"])
+        if not dated and len(latest_records) > 1:
+            return AnalysisResult(department=self.name, symbol=request.symbol, signal=Signal.unavailable,
+                score=0, confidence=0,
+                summary="財務レコードに日付がなく、複数レコードの新旧を判定できません。",
+                risks=["date / as_of / period_end のいずれかを付与してください。"],
+                metrics={"ambiguous_record_count": len(latest_records)},
+                data_as_of=snapshot.data_as_of, source=snapshot.source,
+                data_quality=snapshot.quality, data_status=snapshot.status)
+        record = latest_records[0]
         components, evidence, metrics = [], [], {}
+        if latest_date:
+            metrics["observation_date"] = latest_date
+        if record.get("period_end") is not None:
+            metrics["period_end"] = str(record.get("period_end"))
+        if record.get("fiscal_period") is not None:
+            metrics["fiscal_period"] = str(record.get("fiscal_period"))
         def add(key, transform, label):
             value = record.get(key)
             try:
