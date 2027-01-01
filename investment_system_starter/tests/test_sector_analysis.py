@@ -239,3 +239,31 @@ def test_sector_membership_excludes_conflicting_latest_rows():
     assert result.metrics["ambiguous_membership_symbols"] == ["AAA"]
     assert result.metrics["sectors"]["JP / Industrials"]["symbols"] == ["BBB"]
     assert any("所属データ" in risk for risk in result.risks)
+
+
+
+def test_sector_fundamental_latest_record_uses_same_observation_date_priority_as_company():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials"},
+            {"symbol": "BBB", "sector": "Industrials"},
+        ]),
+        "fundamental": snap("fundamental", [
+            {
+                "symbol": "AAA", "as_of": "2026-12-01", "period_end": "2026-09-30",
+                "revenue_growth": 0.1,
+            },
+            {
+                "symbol": "AAA", "as_of": "2026-11-01", "period_end": "2026-12-31",
+                "revenue_growth": 0.9,
+            },
+            {
+                "symbol": "BBB", "as_of": "2026-11-30", "period_end": "2026-09-30",
+                "revenue_growth": 0.2,
+            },
+        ]),
+    })
+    sector = SectorAnalysis().analyze(request).metrics["sectors"]["Industrials"]
+    assert sector["fundamental_period_aligned"] is True
+    assert sector["fundamental_periods"] == ["2026-09-30"]
+    assert sector["revenue_growth_median"] == pytest.approx(0.15)
