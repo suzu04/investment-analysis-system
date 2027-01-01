@@ -133,9 +133,8 @@ def _create_department_input(dataset_type, subject, *, payload=None):
 
 
 def test_market_structure_standard_run_loads_required_dataset_group():
-    subject = "AUTO-MARKET-STRUCTURE-GROUP"
+    subject = "AUTO-MKTSTRUCT-GROUP"
     futures_id = _create_department_input("futures", subject)
-    _create_department_input("options_surface", subject)
 
     response = client.post(
         "/api/v1/departments/market_structure/analyze",
@@ -156,7 +155,7 @@ def test_market_structure_standard_run_loads_required_dataset_group():
 
 
 def test_market_structure_report_marks_missing_required_dataset_group():
-    subject = "AUTO-MARKET-STRUCTURE-MISSING-GROUP"
+    subject = "AUTO-MKTSTRUCT-MISSING"
 
     response = client.post(
         "/api/v1/departments/market_structure/analyze",
