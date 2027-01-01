@@ -345,3 +345,12 @@ The macro dataset is consumed by the independent `macro` analyzer. Region-aware 
 - The document includes report content, methodology, limitations, dataset payloads, source/provider, as-of and fetched timestamps, quality/status, units, warnings, and unresolved references.
 - The export preserves missing-reference warnings and explicitly instructs downstream AI not to infer missing data or convert unavailable values to zero.
 - The endpoint returns content rather than writing a local file; clients can save the returned content as a Markdown file or paste it into an AI conversation.
+
+
+## JPX weekly investor-type flow import
+
+- POST /api/v1/data/import/jpx/weekly stores already-normalized participant buy/sell values as a **market-wide** weekly flow dataset (symbol: null). It is not a per-stock flow feed.
+- Required fields: records, observation_date, and market_segment. Each record must provide either net_flow or both buy_value and sell_value; if both forms are supplied, the values must reconcile.
+- source_unit explicitly records the monetary scale: jpy, million_jpy, thousand_jpy, or hundred_million_jpy. The compatibility default is thousand_jpy; callers must set the field to match the original workbook's displayed unit. The service preserves the selected unit in dataset metadata and each normalized record; it does not scale or convert numeric values.
+- Optional provenance: period_start, source_url, source_sha256, and warnings. The source URL must use HTTPS on the official jpx.co.jp domain.
+- The workbook download/inspection/archive functions preserve the original XLSX and its hash. They intentionally do not infer column mappings or units. Inspect the actual official workbook before normalizing and importing it.
