@@ -2407,6 +2407,7 @@ def run_database_backtest(request: BacktestingRunRequest, db: Session = Depends(
                 "commission_rate": request.commission_rate,
                 "slippage_rate": request.slippage_rate,
                 "risk_free_rate": request.risk_free_rate,
+                "periods_per_year": request.periods_per_year,
                 "lot_size": request.lot_size,
             },
             "data": {
