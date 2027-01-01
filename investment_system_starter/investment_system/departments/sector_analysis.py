@@ -273,6 +273,8 @@ class SectorAnalysis(AnalysisDepartment):
             "earnings": len(earnings_rows),
         }
         risks = []
+        if ambiguous_membership_symbols:
+            risks.append("所属データの同一最新日付に異なる複数レコードがある銘柄を集計から除外: " + ", ".join(sorted(ambiguous_membership_symbols)))
         missing_types = [key for key in ("market", "fundamental", "flows", "earnings")
                          if key not in datasets or not datasets[key].records]
         if missing_types:
@@ -320,6 +322,7 @@ class SectorAnalysis(AnalysisDepartment):
         metrics = {
             "sector_count": len(sector_results),
             "constituent_count": len(members),
+            "ambiguous_membership_symbols": sorted(ambiguous_membership_symbols),
             "coverage_counts": coverage_counts,
             "ambiguous_latest_record_symbols": {
                 "fundamental": sorted(ambiguous_fundamental_symbols),
