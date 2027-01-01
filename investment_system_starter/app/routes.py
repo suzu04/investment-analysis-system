@@ -2381,9 +2381,20 @@ def run_database_backtest(request: BacktestingRunRequest, db: Session = Depends(
             "open_position_shares": simulation["open_position_shares"],
             "cash": simulation["cash"],
         }
-        first_close = float(loaded.records[0]["close"])
+        first_open = float(loaded.records[0]["open"])
         last_close = float(loaded.records[-1]["close"])
-        buy_hold_final = request.initial_capital * last_close / first_close
+        buy_hold_entry = first_open * (1 + request.slippage_rate)
+        buy_hold_shares = int(
+            request.initial_capital
+            // (buy_hold_entry * (1 + request.commission_rate) * request.lot_size)
+        ) * request.lot_size
+        buy_hold_entry_fee = buy_hold_entry * buy_hold_shares * request.commission_rate
+        buy_hold_cash = (
+            request.initial_capital
+            - buy_hold_entry * buy_hold_shares
+            - buy_hold_entry_fee
+        )
+        buy_hold_final = buy_hold_cash + buy_hold_shares * last_close
         return {
             "symbol": request.symbol,
             "period": {"start": loaded.records[0]["date"], "end": loaded.records[-1]["date"]},
@@ -2406,6 +2417,11 @@ def run_database_backtest(request: BacktestingRunRequest, db: Session = Depends(
             "buy_and_hold": {
                 "final_equity": buy_hold_final,
                 "total_return": buy_hold_final / request.initial_capital - 1,
+                "shares": buy_hold_shares,
+                "cash": buy_hold_cash,
+                "entry_price": buy_hold_entry,
+                "entry_fee": buy_hold_entry_fee,
+                "assumptions": "初日始値で全額買付（売買単位・買付手数料・スリッページを反映）、最終日終値で評価。最終日の売却手数料は含まない。",
             },
             "signals": signals,
             "trades": simulation["trades"],
