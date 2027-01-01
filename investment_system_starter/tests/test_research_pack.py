@@ -100,6 +100,18 @@ def test_review_flags_metadata_conflicts_for_same_subject_and_dataset_type():
     assert {item["field"] for item in issue["details"]} == {"unit", "currency", "timezone"}
 
 
+def test_review_flags_market_and_timeframe_comparison_mismatches():
+    datasets = [
+        {"dataset_id": "daily", "dataset_type": "market", "subject": "7203.T",
+         "market": "JP", "timeframe": "1d", "unit": "JPY/share"},
+        {"dataset_id": "hourly", "dataset_type": "market_ohlcv", "subject": "7203.T",
+         "market": "US", "timeframe": "1h", "unit": "JPY/share"},
+    ]
+    result = review_research_package({"reports": [], "datasets": datasets})
+    issue = next(x for x in result["issues"] if x["type"] == "inconsistent_data_metadata")
+    assert {item["field"] for item in issue["details"]} == {"market", "timeframe"}
+
+
 def test_review_flags_missing_metadata_when_comparable_dataset_has_value():
     datasets = [
         {"dataset_id": "market-with-currency", "dataset_type": "market", "subject": "7203.T",
