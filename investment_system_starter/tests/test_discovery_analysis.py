@@ -32,14 +32,24 @@ def test_discovery_attaches_explicit_flows_derivatives_and_news_by_symbol():
                                   "close": 100+i, "volume": 1000+i} for i in range(1, 35)]),
         "flows": snap("flows", [{"symbol": "AAA", "date": "2026-02-10", "net_flow": 123}]),
         "derivatives": snap("derivatives", [{"symbol": "AAA", "date": "2026-02-10", "put_call_ratio": 1.2}]),
-        "news": snap("news", [{"symbol": "AAA", "published_at": "2026-02-10",
-                               "headline": "Company event", "publisher": "Source", "sentiment": "positive"}]),
+        "news": snap("news", [
+            {"symbol": "AAA", "published_at": "2026-02-10", "url": "https://example.com/a",
+             "headline": "Company event", "publisher": "Source", "sentiment": "positive"},
+            {"symbol": "AAA", "published_at": "2026-02-10", "url": "https://example.com/a",
+             "headline": "Company event duplicate", "publisher": "Source"},
+        ]),
     }))
     item = result.metrics["candidates"]["AAA"]
     assert item["reported_flows"]["net_flow"] == 123
     assert item["reported_derivatives"]["put_call_ratio"] == 1.2
     assert item["news"][0]["title"] == "Company event"
     assert item["news"][0]["provider_sentiment"] == "positive"
+    assert item["news"][0]["freshness"] == "stale"
+    assert item["news_count"] == 1
+    assert item["news_duplicate_count"] == 1
+    assert item["news_stale_count"] == 1
+    assert item["flows_as_of"] == "2026-02-10"
+    assert item["flows_freshness"] == "stale"
 
 
 def test_discovery_runner_registered_and_missing_optional_data_is_reported():
@@ -75,3 +85,17 @@ def test_discovery_normalizes_duplicate_and_invalid_price_rows():
     assert result.metrics["market_series_diagnostics"]["duplicate_date_rows"] == 1
     assert result.metrics["market_series_diagnostics"]["invalid_close_rows"] == 1
     assert result.metrics["candidates"]["AAA"]["observations"] == 25
+
+
+
+def test_discovery_marks_news_without_publication_date_as_unknown():
+    result = DiscoveryAnalysis().analyze(AnalysisRequest(symbol="JP_UNIVERSE", datasets={
+        "market": snap("market", [
+            {"symbol": "AAA", "date": (datetime(2026, 1, 1) + timedelta(days=i)).strftime("%Y-%m-%d"),
+             "close": 100+i, "volume": 1000} for i in range(25)
+        ]),
+        "news": snap("news", [{"symbol": "AAA", "headline": "Undated item", "publisher": "Source"}]),
+    }))
+    article = result.metrics["candidates"]["AAA"]["news"][0]
+    assert article["freshness"] == "unknown"
+    assert article["age_days"] is None
