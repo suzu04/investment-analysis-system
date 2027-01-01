@@ -121,8 +121,11 @@ class JpxFlowDataService:
         if source_url is not None:
             if not isinstance(source_url, str) or not source_url.strip():
                 raise ValueError("source_urlは空でないJPX公式URLを指定してください。")
-            parsed_url = urlsplit(source_url.strip())
-            hostname = (parsed_url.hostname or "").lower()
+            try:
+                parsed_url = urlsplit(source_url.strip())
+                hostname = (parsed_url.hostname or "").lower()
+            except ValueError as exc:
+                raise ValueError("source_urlは有効なHTTPSのJPX公式URLを指定してください。") from exc
             if (
                 parsed_url.scheme != "https"
                 or not (hostname == "jpx.co.jp" or hostname.endswith(".jpx.co.jp"))
