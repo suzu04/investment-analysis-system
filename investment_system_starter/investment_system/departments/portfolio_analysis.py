@@ -158,25 +158,43 @@ class PortfolioAnalysis(AnalysisDepartment):
         if any("未分類" in group for group in exposures.values()):
             risks.append("資産クラス・業種・地域・通貨の一部が未分類です。")
 
-        # 各明細に同じ期間・順序のdaily_returnsが揃う場合だけ、参考値を算出する。
+        # リターン系列は日付が明示され、全銘柄で同一順序の場合だけ集計する。
         return_arrays = []
-        # リターン系列も通貨が全件明示され、単一通貨と確認できる場合だけ合算する。
+        return_date_sequences = []
         returns_currency_compatible = len(currencies) == 1 and not currency_missing
+        duplicate_symbols = len(set(symbols)) != len(symbols)
         if not returns_currency_compatible:
             risks.append("複数通貨または通貨不明の保有があるため、為替変動を含まないdaily_returnsからポートフォリオ変動率を算出していません。")
-        return_items = holdings if returns_currency_compatible else []
-        for item in return_items:
-            raw = item.get("daily_returns")
-            if not isinstance(raw, list) or len(raw) < 2:
-                return_arrays = []
-                break
-            array = np.asarray([_number(value) for value in raw], dtype=float)
-            if not np.isfinite(array).all():
-                return_arrays = []
-                break
-            return_arrays.append(array)
+        elif duplicate_symbols:
+            risks.append("同一symbolの保有明細が複数あるため、相関行列の銘柄キーが一意にならず、daily_returnsの集計を省略しました。")
+        else:
+            for item in holdings:
+                raw = item.get("daily_returns")
+                raw_dates = item.get("return_dates")
+                if (
+                    not isinstance(raw, list) or len(raw) < 2
+                    or not isinstance(raw_dates, list)
+                    or len(raw_dates) != len(raw)
+                    or not all(isinstance(value, str) and value.strip() for value in raw_dates)
+                    or len(set(raw_dates)) != len(raw_dates)
+                ):
+                    return_arrays = []
+                    return_date_sequences = []
+                    break
+                array = np.asarray([_number(value) for value in raw], dtype=float)
+                if not np.isfinite(array).all():
+                    return_arrays = []
+                    return_date_sequences = []
+                    break
+                return_arrays.append(array)
+                return_date_sequences.append(tuple(raw_dates))
+
         return_metrics = {}
-        if return_arrays and len({len(array) for array in return_arrays}) == 1:
+        dates_aligned = (
+            bool(return_date_sequences)
+            and len(set(return_date_sequences)) == 1
+        )
+        if return_arrays and dates_aligned and len({len(array) for array in return_arrays}) == 1:
             matrix = np.vstack(return_arrays)
             portfolio_returns = np.dot(weights, matrix)
             if len(portfolio_returns) >= 2:
@@ -185,6 +203,7 @@ class PortfolioAnalysis(AnalysisDepartment):
                     "worst_daily_return": float(np.min(portfolio_returns)),
                     "best_daily_return": float(np.max(portfolio_returns)),
                     "return_observations": int(len(portfolio_returns)),
+                    "return_dates": list(return_date_sequences[0]),
                     "correlation_matrix": {
                         symbols[i]: {
                             symbols[j]: float(np.corrcoef(matrix[i], matrix[j])[0, 1])
@@ -195,7 +214,7 @@ class PortfolioAnalysis(AnalysisDepartment):
                     },
                 }
         else:
-            risks.append("保有銘柄ごとの同一期間daily_returnsがないため、相関・ポートフォリオ変動率は未算出です。")
+            risks.append("保有銘柄ごとのdaily_returnsに同一順序のreturn_datesが揃っていないため、相関・ポートフォリオ変動率は未算出です。")
 
         metrics = {
             "holding_count": len(holdings),
@@ -224,10 +243,10 @@ class PortfolioAnalysis(AnalysisDepartment):
             data_quality=snapshot.quality, data_status=snapshot.status,
             limitations=[
                 "評価額・構成比は入力された保有明細の時点値であり、リアルタイム残高ではありません。",
-                "daily_returnsを使う相関・変動率は、全銘柄で同じ期間・同じ頻度・同じ通貨に揃っている場合に限り有効です。",
+                "daily_returnsを使う相関・変動率は、全銘柄で同じreturn_dates・順序・頻度・通貨に揃っている場合に限り有効です。",
                 "異なる通貨の評価額は換算できないため、混在する入力は分析を停止します。",
                 "税金、売買コスト、流動性、未接続の資産・負債は評価していません。",
                 "本分析は構成把握であり、最適配分や売買推奨を生成しません。",
             ],
-            methodology="market_valueまたはquantity×priceから構成比を算出。HHI=構成比平方和、実効保有銘柄数=1/HHI。全明細に同一長のdaily_returnsがある場合のみ加重リターンと相関を算出。",
+            methodology="market_valueまたはquantity×priceから構成比を算出。HHI=構成比平方和、実効保有銘柄数=1/HHI。全明細に同一のreturn_dates順序でdaily_returnsがある場合のみ加重リターンと相関を算出。",
         )
