@@ -876,3 +876,19 @@ def test_review_flags_missing_explicitly_requested_package_ids():
         "missing_upstream_report", "missing_input_dataset"
     }
     assert len(issue["details"]) == 2
+
+
+def test_review_still_flags_missing_explicit_ids_when_lineage_is_disabled():
+    result = review_research_package({
+        "include_lineage": False,
+        "reports": [],
+        "datasets": [],
+        "missing_report_ids": ["selected-report-not-found"],
+        "missing_dataset_ids": ["selected-dataset-not-found"],
+    })
+
+    issue = next(
+        item for item in result["issues"]
+        if item["type"] == "missing_lineage_references"
+    )
+    assert len(issue["details"]) == 2
