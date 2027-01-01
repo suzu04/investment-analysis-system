@@ -243,6 +243,18 @@ class SectorAnalysis(AnalysisDepartment):
             risks.append("資金フローデータの同一最新日付に異なる複数レコードがある銘柄を集計から除外: " + ", ".join(sorted(ambiguous_flow_symbols)))
         if ambiguous_earnings_symbols:
             risks.append("決算データの同一最新日付に異なる複数レコードがある銘柄を集計から除外: " + ", ".join(sorted(ambiguous_earnings_symbols)))
+        unaligned_fundamental = [name for name, values in sector_results.items()
+                                 if values["fundamental_coverage_count"] and not values["fundamental_period_aligned"]]
+        unaligned_earnings = [name for name, values in sector_results.items()
+                              if values["earnings_coverage_count"] and not values["earnings_period_aligned"]]
+        unaligned_flows = [name for name, values in sector_results.items()
+                           if values["flow_coverage_count"] and not values["flow_period_aligned"]]
+        if unaligned_fundamental:
+            risks.append("財務の会計期間が揃わないため中央値を算出していない業種: " + ", ".join(unaligned_fundamental))
+        if unaligned_earnings:
+            risks.append("決算の比較期間が揃わないためサプライズ中央値を算出していない業種: " + ", ".join(unaligned_earnings))
+        if unaligned_flows:
+            risks.append("資金フローの観測日が揃わないため中央値を算出していない業種: " + ", ".join(unaligned_flows))
         if market_diagnostics["invalid_close_rows"] + market_diagnostics["invalid_date_rows"] + market_diagnostics["duplicate_date_rows"]:
             risks.append("市場データの不正終値・不正日付・重複日を除外して集計しました。")
         limitations = [
