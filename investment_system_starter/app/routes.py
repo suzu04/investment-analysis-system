@@ -299,6 +299,7 @@ def get_departments_readiness(
                     "freshness_reference_field": freshness_info["reference_field"],
                     "observation_date_verified": freshness_info["observation_date_verified"],
                 })
+        partial_count = sum(item["status"] == "partial" for item in available)
         fresh_count = sum(item["freshness"] == "fresh" for item in available)
         stale_count = sum(item["freshness"] == "stale" for item in available)
         unknown_freshness_count = sum(item["freshness"] == "unknown" for item in available)
@@ -315,6 +316,7 @@ def get_departments_readiness(
             "required_count": len(required_types),
             "available_count": len(available),
             "missing_count": len(missing),
+            "partial_count": partial_count,
             "fresh_count": fresh_count,
             "stale_count": stale_count,
             "unknown_freshness_count": unknown_freshness_count,
@@ -322,6 +324,7 @@ def get_departments_readiness(
             "coverage": round(len(available) / len(required_types), 4) if required_types else None,
             "readiness_state": (
                 "data_requirements_missing" if required_types and missing
+                else "partial_data_present" if required_types and partial_count
                 else "stale_data_present" if required_types and stale_count
                 else "freshness_unknown" if required_types and unknown_freshness_count
                 else "data_requirements_met" if required_types
@@ -335,10 +338,14 @@ def get_departments_readiness(
     return {
         "subject": subject,
         "department_count": len(results),
-        "departments_with_complete_data": sum(x["required_count"] > 0 and x["missing_count"] == 0 for x in results),
+        "departments_with_complete_data": sum(
+            x["required_count"] > 0 and x["missing_count"] == 0 and x["partial_count"] == 0
+            for x in results
+        ),
         "departments_with_fresh_data": sum(
             x["required_count"] > 0
             and x["missing_count"] == 0
+            and x["partial_count"] == 0
             and x["stale_count"] == 0
             and x["unknown_freshness_count"] == 0
             and x["unavailable_freshness_count"] == 0
