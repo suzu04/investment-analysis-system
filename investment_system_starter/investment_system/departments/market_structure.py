@@ -80,7 +80,7 @@ class MarketStructureAnalysis(AnalysisDepartment):
     def analyze(self, request: AnalysisRequest) -> AnalysisResult:
         datasets = request.datasets
         used = {key: snap for key, snap in datasets.items()
-                if key in {"derivatives", "options_surface", "futures", "positioning", "flows"}}
+                if key in {"derivatives", "options_surface", "futures", "positioning"}}
         if not used or not any(s.records for s in used.values()):
             return AnalysisResult(
                 department=self.name, symbol=request.symbol,
