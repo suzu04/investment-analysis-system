@@ -268,3 +268,80 @@ def test_download_latest_jpx_workbook_rejects_non_xlsx_payload(monkeypatch):
     monkeypatch.setattr(module.requests, "get", lambda *args, **kwargs: FakeResponse())
     with pytest.raises(ValueError, match="XLSX ZIPヘッダー"):
         module.JpxFlowDataService(object()).download_latest_workbook()
+
+
+
+def test_jpx_flow_service_skips_identical_reimport(monkeypatch):
+    existing_payload = {
+        "records": [{
+            "date": "2026-12-18",
+            "participant": "海外投資家",
+            "net_flow": 300.0,
+            "market_segment": "TSE_PRIME",
+            "unit": "thousand_jpy",
+            "currency": "JPY",
+            "scope": "market_wide",
+            "buy_value": 1200.0,
+            "sell_value": 900.0,
+        }],
+        "provider": "jpx",
+        "dataset": "weekly_investor_type",
+        "scope": "market_wide",
+        "market_segment": "TSE_PRIME",
+        "period_start": "2026-12-14",
+        "period_end": "2026-12-18",
+        "source_url": "https://www.jpx.co.jp/old.xlsx",
+        "source_unit": "thousand_jpy",
+        "source_currency": "JPY",
+        "source_definition": "buy_value_minus_sell_value",
+    }
+    existing = SimpleNamespace(
+        data_as_of=__import__("datetime").datetime(2026, 12, 18),
+        payload=existing_payload,
+        id=123,
+    )
+
+    class FakeSession:
+        def scalars(self, statement):
+            return SimpleNamespace(all=lambda: [existing])
+
+    class UnexpectedDataService:
+        def __init__(self, session):
+            pass
+
+        def save_dataset(self, **kwargs):
+            raise AssertionError("identical JPX data must not be inserted twice")
+
+    monkeypatch.setattr(module, "DataService", UnexpectedDataService)
+    saved = module.JpxFlowDataService(FakeSession()).save_normalized(
+        records=[{
+            "participant": "海外投資家",
+            "buy_value": 1200,
+            "sell_value": 900,
+        }],
+        observation_date="2026-12-18",
+        period_start="2026-12-14",
+        market_segment="TSE_PRIME",
+        source_url="https://www.jpx.co.jp/new.xlsx",
+    )
+    assert saved is existing
+
+
+def test_download_latest_jpx_workbook_rejects_external_redirect(monkeypatch):
+    class FakeResponse:
+        text = '<a href="/attach/stock_1_w_20261214_20261218.xlsx">xlsx</a>'
+        content = b"PK\\x03\\x04workbook"
+        url = "https://example.com/redirected.xlsx"
+        headers = {}
+
+        def raise_for_status(self):
+            pass
+
+    responses = [
+        SimpleNamespace(text=FakeResponse.text, url=module.JPX_WEEKLY_PAGE,
+                        raise_for_status=lambda: None),
+        FakeResponse(),
+    ]
+    monkeypatch.setattr(module.requests, "get", lambda *args, **kwargs: responses.pop(0))
+    with pytest.raises(ValueError, match="JPX公式ドメイン"):
+        module.JpxFlowDataService(object()).download_latest_workbook()
