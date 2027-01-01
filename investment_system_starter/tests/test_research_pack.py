@@ -609,3 +609,74 @@ def test_review_flags_invalid_report_period_order():
         if item["type"] == "invalid_report_period"
     )
     assert item["report_id"] == "bad-period"
+
+
+
+def test_research_pack_normalizes_department_dataset_aliases():
+    now = datetime(2027, 1, 1, tzinfo=timezone.utc)
+    cases = [
+        ("market_ohlcv", 3),
+        ("indices", 3),
+        ("investor_flows", 10),
+        ("fundamentals", 120),
+    ]
+    for dataset_type, expected_days in cases:
+        result = dataset_freshness({
+            "dataset_type": dataset_type,
+            "data_as_of": "2026-12-31T00:00:00Z",
+            "status": "available",
+        }, now=now)
+        assert result["threshold_days"] == expected_days
+        assert result["state"] == "fresh"
+
+
+def test_research_pack_applies_market_integrity_checks_to_market_aliases():
+    dataset = {
+        "dataset_id": "market-alias",
+        "dataset_type": "market_ohlcv",
+        "quality": "medium",
+        "status": "partial",
+        "payload": {"records": [
+            {"date": "2026-01-05", "open": 100, "high": 105, "low": 98, "close": 103},
+            {"date": "2026-01-05", "open": 100, "high": 106, "low": 98, "close": 104},
+        ]},
+    }
+    result = review_research_package({"reports": [], "datasets": [dataset]})
+    assert result["dataset_integrity_issues"]
+    assert result["dataset_integrity_issues"][0]["dataset_id"] == "market-alias"
+
+
+def test_research_pack_groups_aliases_as_same_dataset_type_for_period_comparison():
+    datasets = [
+        {"dataset_id": "m1", "dataset_type": "market", "quality": "high", "status": "available",
+         "payload": {"records": [{"date": "2026-01-01"}, {"date": "2026-01-31"}]}},
+        {"dataset_id": "m2", "dataset_type": "market_ohlcv", "quality": "high", "status": "available",
+         "payload": {"records": [{"date": "2026-02-01"}, {"date": "2026-02-28"}]}},
+    ]
+    reports = [
+        {"report_id": "r1", "department_id": "market", "status": "available",
+         "input_dataset_ids": ["m1"], "body": {}},
+        {"report_id": "r2", "department_id": "technical", "status": "available",
+         "input_dataset_ids": ["m2"], "body": {}},
+    ]
+    result = review_research_package({"reports": reports, "datasets": datasets})
+    issue = next(x for x in result["issues"] if x["type"] == "inconsistent_data_periods")
+    assert issue["details"][0]["dataset_type"] == "market"
+
+
+def test_review_marks_intentionally_omitted_lineage_as_unverified():
+    package = {
+        "include_lineage": False,
+        "reports": [{
+            "report_id": "r1", "department_id": "market", "status": "available",
+            "input_dataset_ids": ["d1"], "upstream_report_ids": ["r0"], "body": {},
+        }],
+        "datasets": [],
+    }
+    result = review_research_package(package)
+    item = next(
+        item for item in result["unverified_items"]
+        if item["type"] == "lineage_intentionally_omitted"
+    )
+    assert item["dataset_reference_count"] == 1
+    assert item["report_reference_count"] == 1
