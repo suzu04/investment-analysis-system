@@ -169,14 +169,17 @@ DATA_COVERAGE = [
         "limitations": ["OHLCVのみから板の厚さや実際のスリッページを断定しない。"],
     },
     {
-        "dataset_type": "risk_inputs",
-        "label": "ポートフォリオリスク入力",
+        "dataset_type": "portfolio_input",
+        "label": "ポートフォリオ保有明細・評価額入力",
         "status": "unavailable",
         "provider": None,
         "access": "user_input_or_derived_dataset",
         "api_key_required": False,
-        "license_note": "ユーザー保有情報または明示的な計算結果を使用。",
-        "limitations": ["保有数量・評価時点・通貨・現金を明示する。"],
+        "license_note": "利用者の保有情報を明示的に登録する入力データ。外部提供元から自動取得するデータではない。",
+        "limitations": [
+            "保有銘柄・数量・評価額または構成比を登録する。",
+            "評価時点・通貨・現金・評価額の算出方法を明示する。",
+        ],
     },
     {
         "dataset_type": "trade_planning_input",
