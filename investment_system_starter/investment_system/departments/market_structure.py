@@ -382,6 +382,7 @@ class MarketStructureAnalysis(AnalysisDepartment):
                 signal=Signal.unavailable, score=0.0, confidence=0.0,
                 summary="登録データはありますが、利用可能な市場構造指標を算出できませんでした。",
                 risks=risks or ["分析可能な数値項目がありません"],
+                metrics=input_data_reliability_for_snapshots(used),
                 data_as_of=max((s.data_as_of for s in source_snapshots if s.data_as_of), default=None),
                 source=", ".join(sorted({s.source for s in source_snapshots})),
                 data_quality=source_snapshots[0].quality,
