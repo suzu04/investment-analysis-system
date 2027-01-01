@@ -101,7 +101,7 @@ class TechnicalAnalysis(AnalysisDepartment):
                 signal=Signal.unavailable, score=0.0, confidence=0.0,
                 summary="テクニカル分析に必要な価格履歴が不足しています（最低15本）。",
                 risks=["価格履歴不足"],
-                metrics={"observations": int(len(frame)), **diagnostics, **input_data_reliability(snapshot, diagnostics), "method_confidence": round(confidence, 4)},
+                metrics={"observations": int(len(frame)), **diagnostics, **input_data_reliability(snapshot, diagnostics), "method_confidence": 0.0},
                 data_as_of=snapshot.data_as_of,
                 source=snapshot.source,
                 data_quality=snapshot.quality,
