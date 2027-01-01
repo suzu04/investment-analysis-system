@@ -49,10 +49,19 @@ class MarketStructureAnalysis(AnalysisDepartment):
         risks: list[str] = []
         limitations: list[str] = []
         spot = None
+        spot_as_of = None
         market = datasets.get("market")
         if market and market.records:
-            spot = next((_num(r.get("close")) for r in reversed(market.records)
-                         if _num(r.get("close")) is not None), None)
+            market_rows = [r for r in market.records if isinstance(r, dict)
+                           and _num(r.get("close")) is not None]
+            dated_market = [r for r in market_rows if r.get("date") or r.get("as_of")]
+            if dated_market:
+                latest_market = max(dated_market,
+                    key=lambda r: str(r.get("date") or r.get("as_of")))
+                spot = _num(latest_market.get("close"))
+                spot_as_of = str(latest_market.get("date") or latest_market.get("as_of"))
+            elif market_rows:
+                spot = _num(market_rows[-1].get("close"))
 
         # Futures: retain expiry granularity; basis only when a comparable spot is supplied.
         futures = datasets.get("futures")
@@ -68,7 +77,10 @@ class MarketStructureAnalysis(AnalysisDepartment):
                     "expiry": row.get("expiry"),
                     "price": price, "open_interest": oi, "volume": volume,
                 }
-                if price is not None and spot is not None and spot > 0:
+                futures_as_of = row.get("date") or row.get("as_of") or row.get("observed_at")
+                if (price is not None and spot is not None and spot > 0
+                        and futures_as_of and spot_as_of
+                        and str(futures_as_of)[:10] == spot_as_of[:10]):
                     item["basis"] = price - spot
                     item["basis_pct"] = price / spot - 1
                 contracts.append(item)
@@ -79,7 +91,7 @@ class MarketStructureAnalysis(AnalysisDepartment):
                 if spot is not None and spot > 0:
                     evidence.append("先物ベーシスを入力先物価格とmarket終値の組合せで算出")
                 else:
-                    limitations.append("現物・指数の比較価格がないためベーシスは未算出です。")
+                    limitations.append("現物・指数の同日比較価格がないためベーシスは未算出です。")
             expiries = sorted({_expiry_key(x["expiry"]) for x in contracts if x["expiry"]})
             by_expiry = defaultdict(lambda: {"open_interest": 0.0, "volume": 0.0,
                                              "open_interest_count": 0, "volume_count": 0})
@@ -277,7 +289,7 @@ class MarketStructureAnalysis(AnalysisDepartment):
             "本部門は市場構造の観測値を整理するもので、方向性の売買シグナルを生成しません。",
             "ディーラーガンマ、顧客属性、機関投資家の意図は、明示的な提供元データがない限り推定しません。",
             "オプションIVの単位（例: 0.25または25）と年率化方式は提供元定義を維持してください。",
-            "先物価格と現物価格は同一対象・同一時点・通貨で比較してください。",
+            "先物ベーシスは先物と現物の観測日が一致する場合のみ算出します。対象・通貨・契約倍率の一致は入力側で確認してください。",
         ])
         primary = next(iter(used.values()))
         as_of_values = [s.data_as_of for s in source_snapshots if s.data_as_of]
