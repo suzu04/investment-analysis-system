@@ -250,7 +250,7 @@ def test_department_dataset_requirements_match_actual_analyzer_inputs():
     expected_inputs = {
         "market": {"market"},
         "macro": {"macro"},
-        "market_structure": {"market", "derivatives", "options_surface", "futures", "positioning"},
+        "market_structure": {"market", "derivatives", "options_surface", "futures", "positioning", "flows"},
         "flows": {"flows"},
         "sector": {"sector_membership", "market", "fundamental", "flows", "earnings"},
         "discovery": {"market", "flows", "derivatives", "news"},
