@@ -1822,6 +1822,8 @@ def export_research_package_markdown(
     lines.extend(["", "### Differences and consistency checks", ""])
     for issue in review.get("issues") or []:
         lines.append(f"- [{issue.get('type')}] {issue.get('message')}")
+        if issue.get("details"):
+            lines.append("  - Details: " + json.dumps(issue["details"], ensure_ascii=False, default=str))
     if not review.get("issues"):
         lines.append("- 明示的な相違点は検出されませんでした（矛盾がないことの保証ではありません）。")
     lines.extend(["", "### Unverified items", ""])
