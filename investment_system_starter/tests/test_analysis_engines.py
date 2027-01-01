@@ -631,14 +631,14 @@ def test_macro_analysis_rejects_mixed_currencies_across_observation_history():
 
 
 def test_shared_input_quality_metadata_does_not_change_method_confidence():
-    from investment_system.departments.runner import apply_evidence_quality_adjustment
+    from investment_system.departments.runner import apply_input_evidence_metadata
 
     result = AnalysisResult(
         department="market", symbol="TEST", signal=Signal.bullish,
         score=0.5, confidence=0.8, summary="test",
         data_quality=DataQuality.low, data_status=DataStatus.partial,
     )
-    adjusted = apply_evidence_quality_adjustment(result)
+    adjusted = apply_input_evidence_metadata(result)
     assert adjusted.confidence == pytest.approx(0.8)
     assert adjusted.metrics["method_confidence"] == pytest.approx(0.8)
     assert adjusted.data_status == DataStatus.partial
@@ -647,7 +647,7 @@ def test_shared_input_quality_metadata_does_not_change_method_confidence():
 
 
 def test_shared_input_metadata_uses_weakest_dataset_without_changing_confidence():
-    from investment_system.departments.runner import apply_evidence_quality_adjustment
+    from investment_system.departments.runner import apply_input_evidence_metadata
 
     request = AnalysisRequest(
         symbol="TEST",
@@ -669,7 +669,7 @@ def test_shared_input_metadata_uses_weakest_dataset_without_changing_confidence(
         data_quality=DataQuality.high, data_status=DataStatus.available,
     )
 
-    adjusted = apply_evidence_quality_adjustment(result, request)
+    adjusted = apply_input_evidence_metadata(result, request)
 
     assert adjusted.confidence == pytest.approx(0.8)
     assert adjusted.metrics["method_confidence"] == pytest.approx(0.8)
@@ -679,27 +679,27 @@ def test_shared_input_metadata_uses_weakest_dataset_without_changing_confidence(
 
 
 def test_shared_input_metadata_preserves_high_quality_available_confidence():
-    from investment_system.departments.runner import apply_evidence_quality_adjustment
+    from investment_system.departments.runner import apply_input_evidence_metadata
 
     result = AnalysisResult(
         department="market", symbol="TEST", signal=Signal.bullish,
         score=0.5, confidence=0.8, summary="test",
         data_quality=DataQuality.high, data_status=DataStatus.available,
     )
-    adjusted = apply_evidence_quality_adjustment(result)
+    adjusted = apply_input_evidence_metadata(result)
     assert adjusted.confidence == pytest.approx(0.8)
     assert adjusted.risks == []
 
 
 def test_shared_input_metadata_does_not_rewrite_confidence_for_unavailable_status():
-    from investment_system.departments.runner import apply_evidence_quality_adjustment
+    from investment_system.departments.runner import apply_input_evidence_metadata
 
     result = AnalysisResult(
         department="market", symbol="TEST", signal=Signal.bullish,
         score=0.5, confidence=0.8, summary="test",
         data_quality=DataQuality.high, data_status=DataStatus.unavailable,
     )
-    adjusted = apply_evidence_quality_adjustment(result)
+    adjusted = apply_input_evidence_metadata(result)
     assert adjusted.confidence == pytest.approx(0.8)
     assert adjusted.data_status == DataStatus.unavailable
     assert adjusted.metrics["method_confidence"] == pytest.approx(0.8)
