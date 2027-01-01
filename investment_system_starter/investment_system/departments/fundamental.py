@@ -243,6 +243,7 @@ class FundamentalAnalysis(AnalysisDepartment):
                     "単位未設定の値は既定単位を前提とするため、入力元で単位を確認してください。",
                 ],
             )
+        metrics["method_confidence"] = round(min(.8, .2 + .15 * len(group_scores)), 4)
         metrics["invalid_metric_units"] = invalid_units
         metrics["available_metric_count"] = metric_count
         metrics["available_group_count"] = len(group_scores)
