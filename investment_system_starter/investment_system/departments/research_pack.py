@@ -361,6 +361,41 @@ def review_research_package(package: dict) -> dict:
             "details": duplicate_report_details,
             "message": "同一部門の複数レポートが含まれています。各レポートの対象・期間・生成時刻・状態を確認してください。最新レポートだけを自動選択せず、必要な履歴を保持しています。",
         })
+    report_periods_by_subject = defaultdict(list)
+    for report in reports:
+        period_start = _date_value(report.get("period_start"))
+        period_end = _date_value(report.get("period_end"))
+        if period_start is None or period_end is None:
+            continue
+        if period_start > period_end:
+            unverified.append({
+                "type": "invalid_report_period",
+                "report_id": report.get("report_id"),
+                "period_start": str(report.get("period_start")),
+                "period_end": str(report.get("period_end")),
+            })
+            continue
+        report_periods_by_subject[report.get("subject")].append({
+            "report_id": report.get("report_id"),
+            "department_id": report.get("department_id") or "unknown",
+            "period_start": period_start.isoformat(),
+            "period_end": period_end.isoformat(),
+            "status": report.get("status") or "unknown",
+        })
+    inconsistent_report_periods = []
+    for subject, items in report_periods_by_subject.items():
+        ranges = {(item["period_start"], item["period_end"]) for item in items}
+        if len(ranges) > 1:
+            inconsistent_report_periods.append({
+                "subject": subject,
+                "reports": items,
+            })
+    if inconsistent_report_periods:
+        issues.append({
+            "type": "inconsistent_report_periods",
+            "details": inconsistent_report_periods,
+            "message": "同じ対象の部門レポートで分析期間が異なります。期間差を確認し、同一時点の分析として単純比較しないでください。",
+        })
     inconsistent_periods = []
     for dataset_type, items in periods_by_type.items():
         ranges = {(item["start"], item["end"]) for item in items}
