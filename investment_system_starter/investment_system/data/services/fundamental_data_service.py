@@ -24,7 +24,7 @@ class FundamentalDataService:
             raise ValueError("財務データ提供元から有効なレコードを取得できませんでした。")
 
         warnings = list(fetched.get("warnings") or [])
-        status = "partial" if warnings else "available"
+        status = "partial" if fetched.get("is_partial", False) else "available"
         saved = self.data_service.save_dataset(
             dataset="fundamental",
             record={
