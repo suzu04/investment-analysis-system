@@ -1,11 +1,17 @@
 from datetime import date, datetime, time, timezone
 import math
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
+import re
+
+import requests
 
 from investment_system.data.services.data_service import DataService
 
 
 JPX_SOURCE = "jpx:investor_type_weekly"
+JPX_WEEKLY_PAGE = "https://www.jpx.co.jp/markets/statistics-equities/investor-type/index.html"
+JPX_WEEKLY_XLSX_RE = re.compile(r"stock_1_w_\d{8}_\d{8}\.xlsx$", re.IGNORECASE)
+MAX_JPX_WORKBOOK_BYTES = 25 * 1024 * 1024
 SUPPORTED_MARKET_SEGMENTS = {
     "TSE_PRIME",
     "TSE_STANDARD",
@@ -20,6 +26,65 @@ class JpxFlowDataService:
     def __init__(self, session):
         self.session = session
         self.data_service = DataService(session)
+
+
+    @staticmethod
+    def _validate_official_url(url):
+        try:
+            parsed = urlsplit(url)
+            hostname = (parsed.hostname or "").lower()
+        except (TypeError, ValueError) as exc:
+            raise ValueError("JPX公式URLの形式が不正です。") from exc
+        if (
+            parsed.scheme != "https"
+            or not (hostname == "jpx.co.jp" or hostname.endswith(".jpx.co.jp"))
+            or parsed.username is not None
+            or parsed.password is not None
+        ):
+            raise ValueError("JPX公式ドメイン以外のURLは取得できません。")
+        return url
+
+    @classmethod
+    def find_latest_workbook_url(cls, page_html, page_url=JPX_WEEKLY_PAGE):
+        """JPX週次ページのリンクから最新の週次Excel URLを見つける。"""
+        if not isinstance(page_html, str):
+            raise ValueError("JPXページのHTMLが文字列ではありません。")
+        matches = re.findall(
+            r"""href\s*=\s*["']([^"'<>]+stock_1_w_\d{8}_\d{8}\.xlsx(?:\?[^"'<>]*)?)["']""",
+            page_html,
+            flags=re.IGNORECASE,
+        )
+        if not matches:
+            raise LookupError("JPX週次ページに取得可能な週次Excelリンクがありません。")
+        urls = []
+        for href in matches:
+            url = cls._validate_official_url(urljoin(page_url, href))
+            urls.append(url)
+        def date_key(value):
+            match = re.search(r"stock_1_w_(\d{8})_(\d{8})\.xlsx", value, re.IGNORECASE)
+            return tuple(map(int, match.groups()))
+        return max(urls, key=date_key)
+
+    def download_latest_workbook(self, *, timeout=30):
+        """JPX公式ページから最新週のExcelを取得。解析前の原本bytesを返す。"""
+        page_response = requests.get(JPX_WEEKLY_PAGE, timeout=timeout)
+        page_response.raise_for_status()
+        workbook_url = self.find_latest_workbook_url(
+            page_response.text, page_url=page_response.url or JPX_WEEKLY_PAGE
+        )
+        workbook_response = requests.get(workbook_url, timeout=timeout)
+        workbook_response.raise_for_status()
+        content = workbook_response.content
+        if not isinstance(content, bytes) or not content.startswith(b"PK"):
+            raise ValueError("JPX週次Excelの形式が不正です（XLSX ZIPヘッダーがありません）。")
+        if len(content) > MAX_JPX_WORKBOOK_BYTES:
+            raise ValueError("JPX週次Excelが許容サイズを超えています。")
+        return {
+            "content": content,
+            "source_url": workbook_url,
+            "filename": workbook_url.rsplit("/", 1)[-1].split("?", 1)[0],
+            "content_type": workbook_response.headers.get("Content-Type"),
+        }
 
     @staticmethod
     def normalize_records(*, records, observation_date, market_segment):
