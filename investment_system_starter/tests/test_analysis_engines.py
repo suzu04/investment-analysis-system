@@ -888,6 +888,42 @@ def test_macro_analysis_rejects_conflicting_latest_rows_instead_of_taking_last()
 
 
 
+def test_boj_macro_series_are_normalized_and_scored_as_market_rate_proxy():
+    from datetime import date, timedelta
+    from investment_system.departments.macro import MacroAnalysis
+
+    records = []
+    start = date(2026, 1, 1)
+    for i in range(70):
+        day = (start + timedelta(days=i)).isoformat()
+        # 緩やかな金利上昇を模した値。4系列は単位を混ぜず個別に保持する。
+        rate = 0.25 + i * 0.005
+        records.extend([
+            {"date": day, "value": rate, "series_code": "STRDCLUCON"},
+            {"date": day, "value": rate + 0.01, "series_code": "STRDCLUCONH"},
+            {"date": day, "value": rate - 0.01, "series_code": "STRDCLUCONL"},
+            {"date": day, "value": 30000 + i, "series_code": "STRDCLUCV"},
+        ])
+
+    snapshot = DatasetSnapshot(
+        dataset="macro", symbol=None, records=records,
+        source="bank_of_japan:timeseries_api",
+        data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = MacroAnalysis().analyze(
+        AnalysisRequest(symbol="7203.T", datasets={"macro": snapshot})
+    )
+
+    assert result.signal != Signal.unavailable
+    assert result.metrics["money_market_rate_change_3m"] > 0
+    assert result.metrics["money_market_rate_level_pct"] > 0
+    assert result.metrics["observation_date"] == (start + timedelta(days=69)).isoformat()
+    assert any("代理指標" in item for item in result.evidence)
+    assert any("政策金利そのものではなく" in item for item in result.limitations)
+    assert "policy_rate_change" not in result.metrics
+
+
 def test_macro_method_confidence_matches_analyzer_confidence():
     from investment_system.departments.macro import MacroAnalysis
 
