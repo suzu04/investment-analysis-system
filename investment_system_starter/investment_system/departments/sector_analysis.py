@@ -147,6 +147,23 @@ class SectorAnalysis(AnalysisDepartment):
             sector_flows = [flow_rows[s] for s in symbols if s in flow_rows]
             sector_earnings = [earnings_rows[s] for s in symbols if s in earnings_rows]
 
+            def period_key(row):
+                return str(
+                    row.get("period_end") or row.get("fiscal_period")
+                    or row.get("period") or row.get("date") or ""
+                ).strip()
+
+            fundamental_periods = sorted({period_key(row) for row in sector_fundamentals})
+            earnings_periods = sorted({period_key(row) for row in sector_earnings})
+            fundamental_period_aligned = (
+                bool(sector_fundamentals) and len(fundamental_periods) == 1
+                and bool(fundamental_periods[0])
+            )
+            earnings_period_aligned = (
+                bool(sector_earnings) and len(earnings_periods) == 1
+                and bool(earnings_periods[0])
+            )
+
             def median_field(rows, key):
                 vals = [_number(row.get(key)) for row in rows]
                 vals = [x for x in vals if x is not None]
@@ -176,19 +193,23 @@ class SectorAnalysis(AnalysisDepartment):
                 "daily_return_median": median(daily_values) if daily_values else None,
                 "volume_ratio_5d_20d_median": median(volume_values) if volume_values else None,
                 "fundamental_coverage_count": len(sector_fundamentals),
-                "revenue_growth_median": median_field(sector_fundamentals, "revenue_growth"),
-                "earnings_growth_median": median_field(sector_fundamentals, "earnings_growth"),
-                "roe_median": median_field(sector_fundamentals, "roe"),
-                "pe_median": median_field(sector_fundamentals, "pe"),
+                "fundamental_period_aligned": fundamental_period_aligned,
+                "fundamental_periods": fundamental_periods,
+                "revenue_growth_median": median_field(sector_fundamentals, "revenue_growth") if fundamental_period_aligned else None,
+                "earnings_growth_median": median_field(sector_fundamentals, "earnings_growth") if fundamental_period_aligned else None,
+                "roe_median": median_field(sector_fundamentals, "roe") if fundamental_period_aligned else None,
+                "pe_median": median_field(sector_fundamentals, "pe") if fundamental_period_aligned else None,
                 "flow_coverage_count": len(sector_flows),
                 "flow_period_aligned": flow_period_aligned,
                 "flow_as_of_dates": sorted(flow_dates),
                 "flow_medians": flow_metrics,
                 "earnings_coverage_count": len(sector_earnings),
+                "earnings_period_aligned": earnings_period_aligned,
+                "earnings_periods": earnings_periods,
                 "earnings_surprise_pct_median": (
                     median([v for row in sector_earnings
                             for v in [_number(row.get("surprise_pct", row.get("eps_surprise_pct")))]
-                            if v is not None]) if any(
+                            if v is not None]) if earnings_period_aligned and any(
                                 _number(row.get("surprise_pct", row.get("eps_surprise_pct"))) is not None
                                 for row in sector_earnings) else None
                 ),
@@ -228,7 +249,7 @@ class SectorAnalysis(AnalysisDepartment):
             "セクター集計は登録された構成銘柄に依存し、未登録銘柄や指数構成変更を自動補正しません。",
             "価格モメンタムは構成銘柄の単純中央値であり、時価総額加重セクター指数ではありません。",
             "資金フローは銘柄別最新レコードの観測日が一致する場合のみ中央値を算出します。金額系は合計せず、通貨・倍率の統一は取込側で必要です。",
-            "財務・決算指標は各銘柄の最新登録値を横断集計します。会計期間・発表日の揃いを確認してください。",
+            "財務・決算指標は銘柄間で会計期間キー（period_end/fiscal_period/period/date）が一致する場合のみ横断集計します。不一致または未設定の場合は中央値を出しません。",
             "相対順位は登録対象内の順位であり、市場全体に対する順位ではありません。",
         ]
         all_snapshots = [snap for snap in datasets.values()]
