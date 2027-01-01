@@ -444,6 +444,53 @@ def test_macro_department_is_registered_and_executable():
     assert request.datasets["macro"].source == "test"
 
 
+def test_macro_fx_change_is_not_assumed_to_be_bullish_or_bearish():
+    from investment_system.departments.macro import MacroAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="macro", symbol=None,
+        records=[{"date": "2026-12-31", "fx_change_pct": 2.0}],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = MacroAnalysis().analyze(
+        AnalysisRequest(symbol="7203.T", datasets={"macro": snapshot})
+    )
+    assert result.signal == Signal.unavailable
+    assert result.confidence == 0
+    assert result.metrics["fx_change_pct"] == 2.0
+    assert any("総合スコア対象外" in item for item in result.evidence)
+
+
+def test_macro_inflation_requires_explicit_region_target_for_scoring():
+    from investment_system.departments.macro import MacroAnalysis
+
+    without_target = DatasetSnapshot(
+        dataset="macro", symbol=None,
+        records=[{"date": "2026-12-31", "inflation": 3.0}],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = MacroAnalysis().analyze(
+        AnalysisRequest(symbol="7203.T", datasets={"macro": without_target})
+    )
+    assert result.signal == Signal.unavailable
+    assert result.metrics["inflation"] == 3.0
+    assert any("目標値未設定" in item for item in result.evidence)
+
+    with_target = DatasetSnapshot(
+        dataset="macro", symbol=None,
+        records=[{"date": "2026-12-31", "inflation": 3.0, "inflation_target": 2.0}],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    scored = MacroAnalysis().analyze(
+        AnalysisRequest(symbol="7203.T", datasets={"macro": with_target})
+    )
+    assert scored.signal == Signal.bearish
+    assert scored.metrics["inflation_target"] == 2.0
+
+
 def test_macro_analysis_refuses_mixed_regions_on_latest_observation_date():
     from investment_system.departments.macro import MacroAnalysis
 
