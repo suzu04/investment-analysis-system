@@ -452,6 +452,68 @@ def test_macro_analysis_refuses_mixed_regions_on_latest_observation_date():
     assert any("地域ごと" in risk for risk in result.risks)
 
 
+def test_runner_preserves_currency_and_timezone_metadata():
+    from investment_system.departments.runner import run_department_analysis
+
+    fetched = datetime.now(timezone.utc)
+    record = type(
+        "SnapshotRecord", (), {
+            "dataset_type": "market", "payload": {"records": [
+                {"date": f"2026-12-{day:02d}", "close": 100 + day}
+                for day in range(1, 22)
+            ]},
+            "warnings": [], "status": DataStatus.available, "quality": DataQuality.high,
+            "data_as_of": fetched, "fetched_at": fetched, "provider": "test",
+            "unit": "shares", "currency": "JPY", "timezone_name": "Asia/Tokyo",
+            "subject": "7203.T", "id": "market-jpy-1",
+        }
+    )()
+    _, request = run_department_analysis("market", "7203.T", [record])
+    snapshot = request.datasets["market"]
+    assert snapshot.currency == "JPY"
+    assert snapshot.timezone_name == "Asia/Tokyo"
+
+
+def test_macro_analysis_rejects_region_mixing_across_observation_history():
+    from investment_system.departments.macro import MacroAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="macro", symbol=None,
+        records=[
+            {"date": "2026-12-30", "region": "United States", "gdp_growth": 2.1},
+            {"date": "2026-12-31", "region": "Japan", "gdp_growth": 1.2},
+        ],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = MacroAnalysis().analyze(
+        AnalysisRequest(symbol="7203.T", datasets={"macro": snapshot})
+    )
+    assert result.signal == Signal.unavailable
+    assert result.confidence == 0
+    assert "複数の国・地域" in result.summary
+
+
+def test_macro_analysis_rejects_mixed_currencies_across_observation_history():
+    from investment_system.departments.macro import MacroAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="macro", symbol=None,
+        records=[
+            {"date": "2026-12-30", "region": "Japan", "currency": "JPY", "inflation": 2.0},
+            {"date": "2026-12-31", "region": "Japan", "currency": "USD", "inflation": 2.1},
+        ],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = MacroAnalysis().analyze(
+        AnalysisRequest(symbol="7203.T", datasets={"macro": snapshot})
+    )
+    assert result.signal == Signal.unavailable
+    assert result.confidence == 0
+    assert any("通貨=" in item for item in result.evidence)
+
+
 def test_shared_confidence_adjustment_penalizes_partial_and_low_quality_data():
     from investment_system.departments.runner import apply_evidence_quality_adjustment
 
