@@ -1,5 +1,5 @@
 """Run one specialist department independently from shared dataset snapshots."""
-from investment_system.common.schemas import AnalysisRequest, DataStatus, DatasetSnapshot
+from investment_system.common.schemas import AnalysisRequest, DataQuality, DataStatus, DatasetSnapshot
 from investment_system.departments.market import MarketAnalysis
 from investment_system.departments.macro import MacroAnalysis
 from investment_system.departments.flows import FlowAnalysis
@@ -44,6 +44,44 @@ DATASET_ALIASES = {
 
 def supported_analysis_departments():
     return sorted(DEPARTMENT_ANALYZERS)
+
+
+def apply_evidence_quality_adjustment(result):
+    """Apply a shared confidence ceiling/discount from the evidence metadata."""
+    if result.signal.value == "unavailable":
+        return result.model_copy(update={"confidence": 0.0})
+
+    factors = []
+    reasons = []
+    status_factors = {
+        DataStatus.available: 1.0,
+        DataStatus.partial: 0.8,
+        DataStatus.stale: 0.5,
+        DataStatus.unavailable: 0.0,
+    }
+    quality_factors = {
+        DataQuality.high: 1.0,
+        DataQuality.medium: 0.9,
+        DataQuality.low: 0.6,
+        DataQuality.unavailable: 0.0,
+    }
+    status_factor = status_factors.get(result.data_status, 0.0)
+    quality_factor = quality_factors.get(result.data_quality, 0.0)
+    if status_factor < 1.0:
+        factors.append(status_factor)
+        reasons.append(f"データ状態={result.data_status.value}")
+    if quality_factor < 1.0:
+        factors.append(quality_factor)
+        reasons.append(f"データ品質={result.data_quality.value}")
+    if not factors:
+        return result
+
+    adjusted = round(result.confidence * min(factors), 4)
+    note = "入力データの状態・品質を考慮して信頼度を調整: " + "、".join(reasons)
+    return result.model_copy(update={
+        "confidence": adjusted,
+        "risks": list(result.risks) + [note],
+    })
 
 
 def run_department_analysis(department_id: str, symbol: str, snapshots: list):
@@ -124,4 +162,5 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
     result = analyzer_class().analyze(request)
     if result.department != department_id:
         result = result.model_copy(update={"department": department_id})
+    result = apply_evidence_quality_adjustment(result)
     return result, request
