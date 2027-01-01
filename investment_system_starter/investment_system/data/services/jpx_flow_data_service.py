@@ -79,7 +79,7 @@ class JpxFlowDataService:
             ):
                 raise ValueError("net_flowとbuy_value-sell_valueが一致しません。")
 
-            normalized.append({
+            normalized_row = {
                 "date": observation_date.isoformat(),
                 "participant": participant,
                 "net_flow": net_flow,
@@ -87,7 +87,13 @@ class JpxFlowDataService:
                 "unit": "thousand_jpy",
                 "currency": "JPY",
                 "scope": "market_wide",
-            })
+            }
+            # 売買代金を受け取った場合は、純売買だけでなく売買の総額も保持する。
+            # 後続の分析で売買の偏り・売買規模を検証できるようにする。
+            if calculated_net is not None:
+                normalized_row["buy_value"] = buy_value
+                normalized_row["sell_value"] = sell_value
+            normalized.append(normalized_row)
         return normalized
 
     def save_normalized(
