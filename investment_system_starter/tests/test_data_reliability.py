@@ -1,0 +1,51 @@
+from datetime import datetime, timezone
+
+from investment_system.common.data_reliability import input_data_reliability
+from investment_system.common.schemas import DataQuality, DataStatus, DatasetSnapshot
+
+
+def _snapshot(*, quality=DataQuality.high, status=DataStatus.available):
+    return DatasetSnapshot(
+        dataset="market",
+        source="test",
+        records=[{"date": "2026-12-31", "close": 100}],
+        quality=quality,
+        status=status,
+        data_as_of=datetime(2026, 12, 31, tzinfo=timezone.utc),
+    )
+
+
+def test_reliability_separates_quality_status_and_integrity():
+    result = input_data_reliability(
+        _snapshot(quality=DataQuality.medium, status=DataStatus.partial),
+        {
+            "raw_records": 100,
+            "invalid_close_rows": 2,
+            "invalid_date_rows": 1,
+            "duplicate_date_rows": 2,
+        },
+    )
+
+    assert result["input_data_quality_score"] == 0.8
+    assert result["input_data_status_score"] == 0.75
+    assert result["input_data_integrity_score"] == 0.95
+    assert result["input_data_reliability"] == 0.57
+    assert result["input_data_excluded_record_ratio"] == 0.05
+    assert result["input_data_freshness_included"] is False
+
+
+def test_low_quality_or_stale_status_reduces_only_input_reliability():
+    high = input_data_reliability(_snapshot())
+    low = input_data_reliability(
+        _snapshot(quality=DataQuality.low, status=DataStatus.stale)
+    )
+
+    assert high["input_data_reliability"] == 1.0
+    assert low["input_data_reliability"] == 0.25
+
+
+def test_missing_diagnostics_do_not_invent_excluded_records():
+    result = input_data_reliability(_snapshot(), {})
+
+    assert result["input_data_integrity_score"] == 1.0
+    assert result["input_data_excluded_record_ratio"] == 0.0
