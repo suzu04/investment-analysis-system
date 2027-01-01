@@ -10,7 +10,7 @@ import pandas as pd
 def normalize_market_frame(records: list[dict[str, Any]]) -> tuple[pd.DataFrame, dict[str, int]]:
     """有効な終値だけを残し、日付順・重複排除済みの価格系列を返す。
 
-    同一日の重複は入力順で最後の行を採用する。date列がない場合は入力順を維持する。
+    同一日の完全一致行は1件に統合し、内容が異なる行があればその日を除外する。date列がない場合は入力順を維持する。
     """
     frame = pd.DataFrame(records).copy()
     diagnostics = {
@@ -34,6 +34,8 @@ def normalize_market_frame(records: list[dict[str, Any]]) -> tuple[pd.DataFrame,
         valid_date = frame["date"].notna()
         diagnostics["invalid_date_rows"] = int((~valid_date).sum())
         frame = frame.loc[valid_date].copy()
+        # 日付のみの値と時刻付きの値を同じ暦日の観測として扱う。
+        frame["date"] = frame["date"].dt.normalize()
         frame = frame.sort_values(["date", "_input_order"], kind="mergesort")
         duplicate_mask = frame.duplicated(subset=["date"], keep=False)
         diagnostics["duplicate_date_rows"] = int(duplicate_mask.sum() - frame.loc[duplicate_mask, "date"].nunique())
