@@ -243,7 +243,7 @@ def test_download_latest_jpx_workbook_uses_official_link_and_returns_original_by
     ]
     calls = []
 
-    def fake_get(url, timeout):
+    def fake_get(url, timeout, **kwargs):
         calls.append((url, timeout))
         return responses.pop(0)
 
@@ -327,21 +327,64 @@ def test_jpx_flow_service_skips_identical_reimport(monkeypatch):
     assert saved is existing
 
 
-def test_download_latest_jpx_workbook_rejects_external_redirect(monkeypatch):
+def test_download_latest_jpx_workbook_rejects_external_redirect_before_following(monkeypatch):
     class FakeResponse:
-        text = '<a href="/attach/stock_1_w_20261214_20261218.xlsx">xlsx</a>'
-        content = b"PK\\x03\\x04workbook"
-        url = "https://example.com/redirected.xlsx"
-        headers = {}
+        status_code = 302
+        headers = {"Location": "https://example.com/redirected.xlsx"}
+
+        def raise_for_status(self):
+            pass
+
+    calls = []
+    def fake_get(url, **kwargs):
+        calls.append(url)
+        return FakeResponse()
+
+    monkeypatch.setattr(module.requests, "get", fake_get)
+    with pytest.raises(ValueError, match="JPX公式ドメイン"):
+        module.JpxFlowDataService(object()).download_latest_workbook()
+    assert calls == [module.JPX_WEEKLY_PAGE]
+
+
+def test_jpx_official_redirects_are_followed_only_within_jpx(monkeypatch):
+    class FakeResponse:
+        def __init__(self, *, status_code=200, url="", text="", content=b"", headers=None):
+            self.status_code = status_code
+            self.url = url
+            self.text = text
+            self.content = content
+            self.headers = headers or {}
 
         def raise_for_status(self):
             pass
 
     responses = [
-        SimpleNamespace(text=FakeResponse.text, url=module.JPX_WEEKLY_PAGE,
-                        raise_for_status=lambda: None),
-        FakeResponse(),
+        FakeResponse(
+            status_code=302,
+            url=module.JPX_WEEKLY_PAGE,
+            headers={"Location": "/markets/statistics-equities/investor-type/latest.html"},
+        ),
+        FakeResponse(
+            url="https://www.jpx.co.jp/markets/statistics-equities/investor-type/latest.html",
+            text='<a href="/attach/stock_1_w_20261214_20261218.xlsx">xlsx</a>',
+        ),
+        FakeResponse(
+            status_code=302,
+            url="https://www.jpx.co.jp/attach/stock_1_w_20261214_20261218.xlsx",
+            headers={"Location": "/files/stock_1_w_20261214_20261218.xlsx"},
+        ),
+        FakeResponse(
+            url="https://www.jpx.co.jp/files/stock_1_w_20261214_20261218.xlsx",
+            content=b"PK\\x03\\x04workbook",
+        ),
     ]
-    monkeypatch.setattr(module.requests, "get", lambda *args, **kwargs: responses.pop(0))
-    with pytest.raises(ValueError, match="JPX公式ドメイン"):
-        module.JpxFlowDataService(object()).download_latest_workbook()
+    calls = []
+    def fake_get(url, **kwargs):
+        calls.append((url, kwargs.get("allow_redirects")))
+        return responses.pop(0)
+
+    monkeypatch.setattr(module.requests, "get", fake_get)
+    result = module.JpxFlowDataService(object()).download_latest_workbook()
+    assert result["content"] == b"PK\\x03\\x04workbook"
+    assert len(calls) == 4
+    assert all(allow_redirects is False for _, allow_redirects in calls)
