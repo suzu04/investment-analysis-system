@@ -1157,3 +1157,34 @@ def test_market_readiness_does_not_count_unrelated_or_unscoped_global_prices(cli
     assert market["missing_count"] == 0
     assert market["available"][0]["subject"] is None
     assert market["available"][0]["dataset_id"] == matching.json()["dataset_id"]
+
+
+
+def test_department_readiness_does_not_count_partial_dataset_as_complete(client):
+    saved = client.post("/api/v1/datasets", json={
+        "dataset_type": "market",
+        "subject": "READINESS-PARTIAL-TEST",
+        "provider": "ci-partial",
+        "data_as_of": "2026-12-31T00:00:00Z",
+        "quality": "medium",
+        "status": "partial",
+        "coverage": {"records": 1},
+        "payload": {"records": [{"date": "2026-12-31", "close": 100}]},
+        "warnings": ["一部データ欠損"],
+    })
+    assert saved.status_code == 200, saved.text
+    response = client.get(
+        "/api/v1/departments/readiness",
+        params={"subject": "READINESS-PARTIAL-TEST"},
+    )
+    assert response.status_code == 200, response.text
+    market = next(
+        item for item in response.json()["departments"]
+        if item["department_id"] == "market"
+    )
+    assert market["available_count"] == 1
+    assert market["partial_count"] == 1
+    assert market["missing_count"] == 0
+    assert market["readiness_state"] == "partial_data_present"
+    assert response.json()["departments_with_complete_data"] == 0
+    assert response.json()["departments_with_fresh_data"] == 0
