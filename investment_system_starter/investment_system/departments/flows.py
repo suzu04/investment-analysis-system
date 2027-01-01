@@ -104,23 +104,27 @@ class FlowAnalysis(AnalysisDepartment):
             if len(latest_rows) > 1:
                 # JPX等の市場全体データに限り、参加者別純売買を個別に保持する。
                 # 銘柄別スナップショットの同日複数行は、従来どおり曖昧として停止する。
-                participants = [str(row.get("participant") or row.get("investor_type") or "").strip()
-                                for row in latest_rows]
+                participants = [
+                    str(row.get("participant") or row.get("investor_type") or "").strip()
+                    for row in latest_rows
+                ]
                 participant_values = {}
                 participant_buy_values = {}
                 participant_sell_values = {}
                 valid_participant_rows = snapshot.symbol is None and not symbol_filter_applied
                 gross_values_complete = True
                 for participant, row in zip(participants, latest_rows):
+                    segment = str(row.get("market_segment") or "").strip()
+                    participant_key = f"{segment}::{participant}" if segment else participant
                     try:
                         value = float(row.get("net_flow"))
                     except (TypeError, ValueError):
                         valid_participant_rows = False
                         break
-                    if not participant or participant in participant_values or not math.isfinite(value):
+                    if not participant or participant_key in participant_values or not math.isfinite(value):
                         valid_participant_rows = False
                         break
-                    participant_values[participant] = value
+                    participant_values[participant_key] = value
                     buy_raw, sell_raw = row.get("buy_value"), row.get("sell_value")
                     if buy_raw is None and sell_raw is None:
                         gross_values_complete = False
@@ -135,8 +139,8 @@ class FlowAnalysis(AnalysisDepartment):
                             or not math.isclose(value, buy_value - sell_value, rel_tol=0.0, abs_tol=0.01)):
                         valid_participant_rows = False
                         break
-                    participant_buy_values[participant] = buy_value
-                    participant_sell_values[participant] = sell_value
+                    participant_buy_values[participant_key] = buy_value
+                    participant_sell_values[participant_key] = sell_value
                 if valid_participant_rows:
                     record = {"participant_net_flows": participant_values}
                     if gross_values_complete and len(participant_buy_values) == len(latest_rows):
