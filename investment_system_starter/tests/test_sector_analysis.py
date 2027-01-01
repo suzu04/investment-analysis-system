@@ -210,3 +210,32 @@ def test_sector_runner_registered_and_missing_data_is_explicit():
 def test_sector_without_membership_is_unavailable():
     result = SectorAnalysis().analyze(AnalysisRequest(symbol="JP_SECTORS", datasets={}))
     assert result.signal == Signal.unavailable
+
+
+
+def test_sector_membership_deduplicates_identical_rows():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials", "region": "JP"},
+            {"symbol": "AAA", "sector": "Industrials", "region": "JP"},
+        ]),
+    })
+    result = SectorAnalysis().analyze(request)
+    assert result.metrics["constituent_count"] == 1
+    assert result.metrics["ambiguous_membership_symbols"] == []
+
+
+def test_sector_membership_excludes_conflicting_latest_rows():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials", "region": "JP", "effective_date": "2026-01-01"},
+            {"symbol": "AAA", "sector": "Technology", "region": "JP", "effective_date": "2026-01-01"},
+            {"symbol": "BBB", "sector": "Industrials", "region": "JP", "effective_date": "2026-01-01"},
+            {"symbol": "BBB", "sector": "Technology", "region": "JP", "effective_date": "2025-01-01"},
+        ]),
+    })
+    result = SectorAnalysis().analyze(request)
+    assert result.metrics["constituent_count"] == 1
+    assert result.metrics["ambiguous_membership_symbols"] == ["AAA"]
+    assert result.metrics["sectors"]["JP / Industrials"]["symbols"] == ["BBB"]
+    assert any("所属データ" in risk for risk in result.risks)
