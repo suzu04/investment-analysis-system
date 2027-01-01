@@ -124,7 +124,11 @@ def test_registered_department_workspaces_and_analysis_runner_stay_in_sync():
     }
 
 def test_department_dataset_requirements_match_actual_analyzer_inputs():
-    from investment_system.departments.registry import DEPARTMENT_DATASET_REQUIREMENTS
+    from investment_system.departments.registry import (
+        DEPARTMENT_DATASET_REQUIREMENTS,
+        DEPARTMENT_REQUIRED_DATASET_GROUPS,
+        DEPARTMENT_OPTIONAL_DATASET_TYPES,
+    )
     from investment_system.departments.runner import DATASET_ALIASES
 
     expected_inputs = {
@@ -142,9 +146,18 @@ def test_department_dataset_requirements_match_actual_analyzer_inputs():
         "trade_planning": {"trade_planning_input", "market"},
     }
     for department_id, actual_inputs in expected_inputs.items():
+        declared_inputs = (
+            list(DEPARTMENT_DATASET_REQUIREMENTS[department_id])
+            + list(DEPARTMENT_OPTIONAL_DATASET_TYPES[department_id])
+            + [
+                dataset_type
+                for group in DEPARTMENT_REQUIRED_DATASET_GROUPS.get(department_id, [])
+                for dataset_type in group
+            ]
+        )
         normalized_requirements = {
             DATASET_ALIASES.get(dataset_type, dataset_type)
-            for dataset_type in DEPARTMENT_DATASET_REQUIREMENTS[department_id]
+            for dataset_type in declared_inputs
         }
         assert normalized_requirements == actual_inputs, department_id
 
