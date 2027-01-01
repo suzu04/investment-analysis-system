@@ -39,6 +39,8 @@ def test_jpx_flow_service_saves_market_wide_records_with_explicit_scope(monkeypa
     assert record["payload"]["scope"] == "market_wide"
     assert record["payload"]["market_segment"] == "TSE_PRIME"
     assert record["payload"]["records"][0]["net_flow"] == 300
+    assert record["payload"]["records"][0]["buy_value"] == 1200
+    assert record["payload"]["records"][0]["sell_value"] == 900
     assert record["payload"]["records"][0]["date"] == "2026-12-18"
     assert any("個別銘柄" in warning for warning in record["warnings"])
     assert saved.payload is record["payload"]
