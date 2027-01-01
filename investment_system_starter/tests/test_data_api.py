@@ -811,7 +811,21 @@ def test_explicit_analysis_dataset_selection_reports_exclusion_reasons(client):
     failed = client.post("/api/v1/datasets", json={
         **base, "subject": subject, "status": "failed",
     })
-    assert matching.status_code == wrong_subject.status_code == failed.status_code == 200
+    wrong_type = client.post("/api/v1/datasets", json={
+        "dataset_type": "macro",
+        "subject": subject,
+        "provider": "ci-explicit-selection",
+        "data_as_of": "2026-12-31T00:00:00Z",
+        "quality": "high",
+        "status": "available",
+        "coverage": {"records": 1},
+        "payload": {"records": [{"inflation": 2.5}]},
+        "warnings": [],
+    })
+    assert (
+        matching.status_code == wrong_subject.status_code
+        == failed.status_code == wrong_type.status_code == 200
+    )
 
     response = client.post("/api/v1/departments/market/analyze", json={
         "subject": subject,
@@ -819,6 +833,7 @@ def test_explicit_analysis_dataset_selection_reports_exclusion_reasons(client):
             matching.json()["dataset_id"],
             wrong_subject.json()["dataset_id"],
             failed.json()["dataset_id"],
+            wrong_type.json()["dataset_id"],
         ],
     })
     assert response.status_code == 200, response.text
@@ -827,6 +842,7 @@ def test_explicit_analysis_dataset_selection_reports_exclusion_reasons(client):
     excluded = {item["dataset_id"]: item["reasons"] for item in body["excluded_dataset_details"]}
     assert excluded[wrong_subject.json()["dataset_id"]] == ["subject_mismatch"]
     assert excluded[failed.json()["dataset_id"]] == ["unusable_status"]
+    assert excluded[wrong_type.json()["dataset_id"]] == ["not_declared_for_department"]
     assert body["excluded_unusable_dataset_ids"] == [failed.json()["dataset_id"]]
 
 def test_analysis_reports_malformed_record_drops_as_partial_input(client):
