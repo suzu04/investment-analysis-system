@@ -99,7 +99,7 @@ class PortfolioAnalysis(AnalysisDepartment):
         value_mode = all(value is not None for value in values)
         explicit_weights = [_number(item.get("weight")) for item in holdings]
         weight_total = (
-            float(np.sum(np.asarray(explicit_weights, dtype=float)))
+            float(sum(explicit_weights))
             if all(weight is not None for weight in explicit_weights)
             else float("nan")
         )
@@ -110,7 +110,7 @@ class PortfolioAnalysis(AnalysisDepartment):
 
         if value_mode:
             amounts = np.asarray(values, dtype=float)
-            total_value = float(amounts.sum())
+            total_value = float(sum(values))
             if not np.isfinite(total_value) or total_value <= 0:
                 return AnalysisResult(
                     department=self.name, symbol=request.symbol,
