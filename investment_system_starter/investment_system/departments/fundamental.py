@@ -96,14 +96,17 @@ class FundamentalAnalysis(AnalysisDepartment):
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
                 data_quality=snapshot.quality, data_status=snapshot.status)
         record = latest_records[0]
-        components, evidence, metrics = [], [], {}
+        group_components = {
+            "growth": [], "profitability": [], "valuation": [], "leverage": [],
+        }
+        evidence, metrics = [], {}
         if latest_date:
             metrics["observation_date"] = latest_date
         if record.get("period_end") is not None:
             metrics["period_end"] = str(record.get("period_end"))
         if record.get("fiscal_period") is not None:
             metrics["fiscal_period"] = str(record.get("fiscal_period"))
-        def add(key, transform, label):
+        def add(key, group, transform, label):
             value = record.get(key)
             try:
                 value = float(value)
@@ -112,25 +115,39 @@ class FundamentalAnalysis(AnalysisDepartment):
             if not np.isfinite(value):
                 return
             metrics[key] = value
-            components.append(float(np.clip(transform(value), -1, 1)))
+            group_components[group].append(float(np.clip(transform(value), -1, 1)))
             evidence.append(f"{label}={value:.3g}")
-        add("revenue_growth", lambda x: x * 3, "売上成長率")
-        add("earnings_growth", lambda x: x * 2, "利益成長率")
-        add("roe", lambda x: (x - 0.08) * 5, "ROE")
-        add("pe", lambda x: (18 - x) / 18 if x > 0 else -1, "PER")
-        add("pb", lambda x: (2.0 - x) / 2 if x > 0 else -1, "PBR")
-        add("debt_to_equity", lambda x: -1.0 if x < 0 else (1.0 - x) / 2, "D/E")
-        if not components:
+        add("revenue_growth", "growth", lambda x: x * 3, "売上成長率")
+        add("earnings_growth", "growth", lambda x: x * 2, "利益成長率")
+        add("roe", "profitability", lambda x: (x - 0.08) * 5, "ROE")
+        add("pe", "valuation", lambda x: (18 - x) / 18 if x > 0 else -1, "PER")
+        add("pb", "valuation", lambda x: (2.0 - x) / 2 if x > 0 else -1, "PBR")
+        add("debt_to_equity", "leverage", lambda x: -1.0 if x < 0 else (1.0 - x) / 2, "D/E")
+        metric_count = sum(len(values) for values in group_components.values())
+        group_scores = {
+            group: float(np.mean(values))
+            for group, values in group_components.items() if values
+        }
+        if not group_scores:
             return AnalysisResult(department=self.name, symbol=request.symbol, signal=Signal.unavailable,
                 score=0, confidence=0, summary="財務データに評価可能な数値項目がありません。",
                 risks=["必要項目: revenue_growth, earnings_growth, roe, pe, pb, debt_to_equity"],
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
                 data_quality=snapshot.quality, data_status=snapshot.status)
-        score = float(np.mean(components))
+        metrics["available_metric_count"] = metric_count
+        metrics["available_group_count"] = len(group_scores)
+        metrics["metric_coverage"] = round(metric_count / 6, 4)
+        metrics["group_scores"] = {key: round(value, 4) for key, value in group_scores.items()}
+        metrics["missing_metrics"] = [
+            key for key in (
+                "revenue_growth", "earnings_growth", "roe", "pe", "pb", "debt_to_equity"
+            ) if key not in metrics
+        ]
+        score = float(np.mean(list(group_scores.values())))
         return AnalysisResult(department=self.name, symbol=request.symbol,
             signal=Signal.bullish if score >= .2 else Signal.bearish if score <= -.2 else Signal.neutral,
-            score=round(score, 4), confidence=min(.8, .25 + .1 * len(components)),
-            summary=f"{len(components)}項目の財務・バリュエーション指標を評価しました。",
+            score=round(score, 4), confidence=round(min(.8, .2 + .15 * len(group_scores)), 4),
+            summary=f"{metric_count}項目・{len(group_scores)}分類の財務・バリュエーション指標を評価しました。",
             evidence=evidence, metrics=metrics,
             risks=["業種差・会計基準・一時損益を補正していない初期スコアです。"],
             data_as_of=snapshot.data_as_of, source=snapshot.source,
