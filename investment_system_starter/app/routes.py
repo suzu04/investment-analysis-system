@@ -2428,7 +2428,13 @@ def run_database_backtest(request: BacktestingRunRequest, db: Session = Depends(
             "equity_curve": simulation["curve"],
             "automatic_order_execution": False,
             "execution_authorized": False,
-            "notice": "過去データによる検証結果であり、将来の収益を保証しません。実注文・自動発注は行いません。",
+            "limitations": [
+                "配当・税金・金利/資金調達費用・市場インパクトは反映していません。",
+                "株式分割等の企業行動は独立に補正していません。取得元のOHLC価格をそのまま使用します。",
+                "買い持ち比較は初日始値で買付し、最終日終値で評価します。最終日の売却コストは含みません。",
+                "ロングオンリーの単一銘柄モデルであり、ポートフォリオ全体の資金配分や流動性制約は扱いません。",
+            ],
+            "notice": "過去データによる研究用検証結果であり、将来の収益を保証しません。実注文・自動発注は行いません。",
         }
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
