@@ -230,7 +230,16 @@ class SectorAnalysis(AnalysisDepartment):
                 # with explicitly tagged values or with a different unit label.
                 if len(units) > 1:
                     return False, sorted(str(unit) for unit in units)
-                return True, next(iter(units)) if units else None
+                unit = next(iter(units)) if units else None
+                if unit is not None:
+                    ratio_units = {"ratio", "decimal_ratio", "fraction", "decimal"}
+                    multiple_units = {"multiple", "x", "times"}
+                    expected_units = ratio_units if key in {
+                        "revenue_growth", "earnings_growth", "roe", "debt_to_equity"
+                    } else multiple_units
+                    if unit not in expected_units:
+                        return False, [unit, "unsupported_for_metric"]
+                return True, unit
 
             fundamental_metric_unit_alignment = {
                 key: metric_unit_aligned(sector_fundamentals, key)
