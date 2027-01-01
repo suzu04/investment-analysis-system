@@ -31,6 +31,7 @@ from investment_system.departments.registry import (
 from investment_system.departments.runner import run_department_analysis, supported_analysis_departments
 from investment_system.departments.research_pack import (
     DATASET_FRESHNESS_DAYS, dataset_freshness, review_research_package,
+    _dataset_period,
 )
 
 
@@ -1535,10 +1536,39 @@ def analyze_department_from_shared_data(
         ],
         "notice": "単一部門の専門分析結果です。自動統合判断・投資推奨・注文指示ではありません。",
     }
+    # 部門レポートの分析期間は、実際に使用した全データの期間が
+    # 判明し、かつ同一範囲の場合だけ設定する。異なる期間を合成しない。
+    used_periods = [
+        _dataset_period({"payload": item.payload})
+        for item in used_items
+    ]
+    known_periods = [item for item in used_periods if item is not None]
+    report_period_start = report_period_end = None
+    if used_items and len(known_periods) == len(used_items):
+        period_ranges = {(item["start"], item["end"]) for item in known_periods}
+        if len(period_ranges) == 1:
+            period_start_text, period_end_text = next(iter(period_ranges))
+            report_period_start = datetime.combine(
+                date.fromisoformat(period_start_text), datetime.min.time(), tzinfo=timezone.utc
+            )
+            report_period_end = datetime.combine(
+                date.fromisoformat(period_end_text), datetime.min.time(), tzinfo=timezone.utc
+            )
+        else:
+            report_limitations.append(
+                "入力データ間で分析対象期間が一致しないため、レポート全体の期間は設定していません。"
+            )
+    elif used_items:
+        report_limitations.append(
+            "入力データの一部で観測期間を特定できないため、レポート全体の期間は設定していません。"
+        )
+
     report = DepartmentReportRecord(
         department_id=department_id,
         title=request.title or f"{department['name']} - {request.subject}",
         subject=request.subject,
+        period_start=report_period_start,
+        period_end=report_period_end,
         status=report_status,
         input_dataset_ids=[item.id for item in used_items],
         upstream_report_ids=[],
