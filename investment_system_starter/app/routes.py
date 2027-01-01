@@ -1474,6 +1474,9 @@ def analyze_department_from_shared_data(
                 "timezone": item.timezone_name,
                 "quality": item.quality,
                 "status": item.status,
+                "coverage": item.coverage or {},
+                "schema_version": item.schema_version,
+                "warnings": list(item.warnings or []),
                 "freshness": input_freshness[item.id],
                 "normalization_warnings": normalization_warnings.get(item.id, []),
             }
