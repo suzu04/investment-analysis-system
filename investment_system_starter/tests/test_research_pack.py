@@ -680,3 +680,36 @@ def test_review_marks_intentionally_omitted_lineage_as_unverified():
     )
     assert item["dataset_reference_count"] == 1
     assert item["report_reference_count"] == 1
+
+
+
+def test_market_integrity_does_not_treat_different_symbols_same_date_as_duplicates():
+    dataset = {
+        "dataset_id": "global-market",
+        "dataset_type": "market",
+        "quality": "high",
+        "status": "available",
+        "payload": {"records": [
+            {"symbol": "7203.T", "date": "2026-01-05", "open": 100, "high": 105, "low": 98, "close": 103},
+            {"symbol": "6758.T", "date": "2026-01-05", "open": 200, "high": 205, "low": 198, "close": 203},
+        ]},
+    }
+    result = review_research_package({"reports": [], "datasets": [dataset]})
+    assert result["dataset_integrity_issues"] == []
+
+
+def test_market_integrity_still_flags_duplicate_dates_for_same_symbol():
+    dataset = {
+        "dataset_id": "global-market",
+        "dataset_type": "market",
+        "quality": "high",
+        "status": "available",
+        "payload": {"records": [
+            {"symbol": "7203.T", "date": "2026-01-05", "open": 100, "high": 105, "low": 98, "close": 103},
+            {"symbol": "7203.T", "date": "2026-01-05", "open": 101, "high": 106, "low": 99, "close": 104},
+            {"symbol": "6758.T", "date": "2026-01-05", "open": 200, "high": 205, "low": 198, "close": 203},
+        ]},
+    }
+    result = review_research_package({"reports": [], "datasets": [dataset]})
+    issue = next(x for x in result["dataset_integrity_issues"] if x["type"] == "duplicate_observation_dates")
+    assert issue["observations"] == [{"symbol": "7203.T", "date": "2026-01-05", "count": 2}]
