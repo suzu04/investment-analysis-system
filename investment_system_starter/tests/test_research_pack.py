@@ -857,3 +857,22 @@ def test_review_does_not_call_intentionally_omitted_lineage_broken():
         item["type"] == "missing_lineage_references"
         for item in result["issues"]
     )
+
+
+def test_review_flags_missing_explicitly_requested_package_ids():
+    result = review_research_package({
+        "include_lineage": True,
+        "reports": [],
+        "datasets": [],
+        "missing_report_ids": ["requested-report"],
+        "missing_dataset_ids": ["requested-dataset"],
+    })
+
+    issue = next(
+        item for item in result["issues"]
+        if item["type"] == "missing_lineage_references"
+    )
+    assert {item["type"] for item in issue["details"]} == {
+        "missing_upstream_report", "missing_input_dataset"
+    }
+    assert len(issue["details"]) == 2
