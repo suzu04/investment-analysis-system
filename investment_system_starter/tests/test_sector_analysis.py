@@ -78,6 +78,55 @@ def test_sector_flow_aggregation_is_suppressed_when_latest_dates_differ():
     assert sector["flow_as_of_dates"] == ["2026-12-19", "2026-12-20"]
 
 
+def test_sector_analysis_excludes_conflicting_latest_records_per_symbol():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials"},
+            {"symbol": "BBB", "sector": "Industrials"},
+        ]),
+        "fundamental": snap("fundamental", [
+            {"symbol": "AAA", "date": "2026-09-30", "revenue_growth": 0.1},
+            {"symbol": "AAA", "date": "2026-09-30", "revenue_growth": 0.3},
+            {"symbol": "BBB", "date": "2026-09-30", "revenue_growth": 0.2},
+        ]),
+        "flows": snap("flows", [
+            {"symbol": "AAA", "date": "2026-12-20", "participant": "foreign", "net_flow": 100},
+            {"symbol": "AAA", "date": "2026-12-20", "participant": "domestic", "net_flow": -50},
+            {"symbol": "BBB", "date": "2026-12-20", "net_flow": 20},
+        ]),
+        "earnings": snap("earnings", [
+            {"symbol": "AAA", "date": "2026-12-20", "period": "Q2", "surprise_pct": 0.1},
+            {"symbol": "AAA", "date": "2026-12-20", "period": "Q3", "surprise_pct": 0.2},
+            {"symbol": "BBB", "date": "2026-12-20", "surprise_pct": 0.3},
+        ]),
+    })
+    result = SectorAnalysis().analyze(request)
+    sector = result.metrics["sectors"]["Industrials"]
+    assert sector["revenue_growth_median"] == pytest.approx(0.2)
+    assert sector["flow_medians"]["net_flow_median"] == 20
+    assert sector["earnings_surprise_pct_median"] == pytest.approx(0.3)
+    assert result.metrics["ambiguous_latest_record_symbols"] == {
+        "fundamental": ["AAA"], "flows": ["AAA"], "earnings": ["AAA"],
+    }
+    assert any("同一最新日付" in risk for risk in result.risks)
+
+
+def test_sector_analysis_deduplicates_identical_latest_records():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials"},
+        ]),
+        "fundamental": snap("fundamental", [
+            {"symbol": "AAA", "date": "2026-09-30", "revenue_growth": 0.1},
+            {"symbol": "AAA", "date": "2026-09-30", "revenue_growth": 0.1},
+        ]),
+    })
+    result = SectorAnalysis().analyze(request)
+    sector = result.metrics["sectors"]["Industrials"]
+    assert sector["revenue_growth_median"] == pytest.approx(0.1)
+    assert result.metrics["ambiguous_latest_record_symbols"]["fundamental"] == []
+
+
 def test_sector_runner_registered_and_missing_data_is_explicit():
     assert "sector" in supported_analysis_departments()
     stored = SimpleNamespace(
