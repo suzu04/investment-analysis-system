@@ -285,6 +285,17 @@ def review_research_package(package: dict) -> dict:
                 "subject": dataset.get("subject"),
                 "metadata": metadata,
             })
+        # Macro scoring assumes percentage-point inputs. Without a declared
+        # unit, the numeric values cannot be safely interpreted or reproduced.
+        if dataset_type == "macro" and not dataset.get("unit"):
+            unverified.append({
+                "type": "missing_dataset_metadata",
+                "dataset_id": dataset.get("dataset_id"),
+                "dataset_type": dataset_type,
+                "subject": dataset.get("subject"),
+                "missing_fields": ["unit"],
+                "message": "マクロ指標の単位が未登録です。現在の簡易分析は成長率・インフレ率等をパーセントポイント（例: 1.5 = 1.5%）として扱うため、入力値の単位を確認してください。",
+            })
 
     metadata_conflicts = []
     for (dataset_type, subject), items in metadata_by_type_subject.items():
