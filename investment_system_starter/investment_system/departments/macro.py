@@ -1,7 +1,22 @@
 """マクロ環境分析。データセットに存在する指標のみを評価する。"""
 import numpy as np
+from datetime import date, datetime
 from investment_system.common.schemas import AnalysisRequest, AnalysisResult, Signal
 from investment_system.departments.base import AnalysisDepartment
+
+
+def _macro_observation_date(row: dict) -> str | None:
+    value = row.get("date") or row.get("as_of") or row.get("observed_at")
+    if value is None or not str(value).strip():
+        return None
+    raw = str(value).strip()
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")).date().isoformat()
+    except ValueError:
+        try:
+            return date.fromisoformat(raw).isoformat()
+        except ValueError:
+            return "INVALID:" + raw
 
 
 class MacroAnalysis(AnalysisDepartment):
@@ -13,45 +28,75 @@ class MacroAnalysis(AnalysisDepartment):
             return AnalysisResult(department=self.name, symbol=request.symbol, signal=Signal.unavailable,
                 score=0, confidence=0, summary="金利・物価・景気・為替データが未登録です。",
                 risks=["マクロ経済データ未接続"])
-        dated_records = [
-            (str(row.get("date") or row.get("as_of") or row.get("observed_at") or "")[:10], index, row)
-            for index, row in enumerate(snapshot.records) if isinstance(row, dict)
-        ]
-        dated_records = [item for item in dated_records if item[0]]
-        if dated_records:
-            observation_date = max(item[0] for item in dated_records)
-            latest_rows = [item[2] for item in dated_records if item[0] == observation_date]
-            # 最新日だけでなく、時系列全体の地域・通貨を検査する。
-            # 古い期間に別地域の値が混在している場合も、単一系列として評価しない。
+        records = [row for row in snapshot.records if isinstance(row, dict)]
+        dated_records = [(_macro_observation_date(row), index, row)
+                         for index, row in enumerate(records)]
+        dated = [item for item in dated_records if item[0] is not None]
+        undated_count = sum(item[0] is None for item in dated_records)
+        invalid_dates = sorted({item[0] for item in dated if item[0].startswith("INVALID:")})
+        if invalid_dates or (dated and undated_count):
+            reason = "日付形式が不正" if invalid_dates else "日付付き・日付なしが混在"
+            return AnalysisResult(
+                department=self.name, symbol=request.symbol, signal=Signal.unavailable,
+                score=0, confidence=0,
+                summary=f"マクロ時系列の{reason}により、最新値を安全に選択できません。",
+                evidence=[f"不正日付={invalid_dates}" ] if invalid_dates else [
+                    f"日付付き={len(dated)}", f"日付なし={undated_count}"
+                ],
+                risks=["全てのマクロ観測レコードにdate / as_of / observed_atを付与し、形式を統一してください。"],
+                data_as_of=snapshot.data_as_of, source=snapshot.source,
+                data_quality=snapshot.quality, data_status=snapshot.status,
+                limitations=["日付欠損・不正を含む時系列から最新値を推定しません。"],
+            )
+        if dated:
+            observation_date = max(item[0] for item in dated)
+            latest_rows = [item[2] for item in dated if item[0] == observation_date]
             regions = {
-                str(item[2].get("region") or item[2].get("country") or item[2].get("geography")).strip()
-                for item in dated_records
-                if item[2].get("region") or item[2].get("country") or item[2].get("geography")
+                str(row.get("region") or row.get("country") or row.get("geography")).strip()
+                for row in records
+                if row.get("region") or row.get("country") or row.get("geography")
             }
             currencies = {
-                str(item[2].get("currency")).strip().upper()
-                for item in dated_records
-                if item[2].get("currency")
+                str(row.get("currency")).strip().upper()
+                for row in records if row.get("currency")
             }
-            if len(regions) > 1 or len(currencies) > 1:
+            region_missing = any(
+                not (row.get("region") or row.get("country") or row.get("geography"))
+                for row in records
+            )
+            currency_missing = any(not row.get("currency") for row in records)
+            if len(regions) > 1 or len(currencies) > 1 or (regions and region_missing) or (currencies and currency_missing):
                 reasons = []
-                if len(regions) > 1:
-                    reasons.append("地域=" + ", ".join(sorted(regions)))
-                if len(currencies) > 1:
-                    reasons.append("通貨=" + ", ".join(sorted(currencies)))
+                if len(regions) > 1 or (regions and region_missing):
+                    reasons.append("地域=" + ", ".join(sorted(regions)) + (" / 未設定あり" if region_missing else ""))
+                if len(currencies) > 1 or (currencies and currency_missing):
+                    reasons.append("通貨=" + ", ".join(sorted(currencies)) + (" / 未設定あり" if currency_missing else ""))
                 return AnalysisResult(
                     department=self.name, symbol=request.symbol, signal=Signal.unavailable,
                     score=0, confidence=0,
-                    summary="マクロ時系列に複数の国・地域または通貨が混在しているため、単一系列として評価できません。",
+                    summary="マクロ時系列に地域または通貨の混在・欠損があるため、単一系列として評価できません。",
                     evidence=[f"最新観測日={observation_date}", *reasons],
-                    risks=["異なる国・地域・通貨のマクロ指標を混在させず、地域ごと・通貨ごとにデータセットを分けてください。"],
+                    risks=["異なる国・地域・通貨のマクロ指標を混在させず、地域・通貨ごとにデータセットを分けてください。"],
                     data_as_of=snapshot.data_as_of, source=snapshot.source,
                     data_quality=snapshot.quality, data_status=snapshot.status,
-                    limitations=["時系列全体の地域・通貨の一貫性を確認できないため、自動選択や換算は行いません。"],
+                    limitations=["地域・通貨が一部未設定の時系列は、同一系列と仮定しません。"],
                 )
-            record = max(dated_records, key=lambda item: item[1])[2]
+            unique_latest = {__import__("json").dumps(row, sort_keys=True, ensure_ascii=False, default=str)
+                             for row in latest_rows}
+            if len(unique_latest) > 1:
+                return AnalysisResult(
+                    department=self.name, symbol=request.symbol, signal=Signal.unavailable,
+                    score=0, confidence=0,
+                    summary="マクロ時系列の最新観測日に複数の異なるレコードがあり、単一値を選択できません。",
+                    evidence=[f"最新観測日={observation_date}", f"同日レコード数={len(latest_rows)}"],
+                    risks=["同日複数レコードを入力順で選ばず、指標・地域ごとにデータセットを分けるか、1行に統合してください。"],
+                    data_as_of=snapshot.data_as_of, source=snapshot.source,
+                    data_quality=snapshot.quality, data_status=snapshot.status,
+                    limitations=["同一観測日の異なるマクロレコードは自動合成しません。"],
+                )
+            record = latest_rows[-1]
         else:
-            record = next((row for row in reversed(snapshot.records) if isinstance(row, dict)), {})
+            record = records[-1] if records else {}
             observation_date = None
         # 為替変化は通貨ペア・輸出入構造で影響方向が変わるため、
         # 汎用的な景気スコアには混ぜない。インフレ率も国・地域ごとの
