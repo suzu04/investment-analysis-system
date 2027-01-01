@@ -232,6 +232,8 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
             symbol=item.subject if item.subject is not None else (symbol if key == "market" and department_id in security_price_departments and records else None),
             records=records,
             source=item.provider,
+            market=getattr(item, "market", "unknown") or "unknown",
+            timeframe=getattr(item, "timeframe", None),
             fetched_at=item.fetched_at,
             data_as_of=item.data_as_of,
             quality=item.quality,
@@ -242,7 +244,26 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
             warnings=normalization_warnings,
         )
 
-    request = AnalysisRequest(symbol=symbol, datasets=datasets)
+    # 複数入力の市場・時間軸が一致する場合だけ、分析リクエストへ引き継ぐ。
+    # 異なる値が混在する場合は推測で一つに決めず、明示的な混在値として残す。
+    markets = {
+        snapshot.market for snapshot in datasets.values()
+        if snapshot.market and snapshot.market != "unknown"
+    }
+    timeframes = {
+        snapshot.timeframe for snapshot in datasets.values()
+        if snapshot.timeframe
+    }
+    request_market = next(iter(markets)) if len(markets) == 1 else (
+        "mixed" if len(markets) > 1 else "unknown"
+    )
+    request_timeframe = next(iter(timeframes)) if len(timeframes) == 1 else (
+        "mixed" if len(timeframes) > 1 else "1d"
+    )
+    request = AnalysisRequest(
+        symbol=symbol, market=request_market,
+        timeframe=request_timeframe, datasets=datasets,
+    )
     result = analyzer_class().analyze(request)
     if result.department != department_id:
         result = result.model_copy(update={"department": department_id})
