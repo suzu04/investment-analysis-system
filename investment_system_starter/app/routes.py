@@ -892,6 +892,10 @@ def run_analysis_from_database(
         "macro": MacroDataRecord,
         "flow": FlowDataRecord,
         "flows": FlowDataRecord,
+        "derivatives": DerivativesDataRecord,
+        "futures": FuturesDataRecord,
+        "options_surface": OptionsSurfaceDataRecord,
+        "positioning": PositioningDataRecord,
     }
     snapshots = {}
     for dataset in request.datasets:
@@ -900,10 +904,12 @@ def run_analysis_from_database(
             raise HTTPException(status_code=400, detail=f"Unsupported dataset: {dataset}")
         records = service.search_dataset(
             dataset=dataset,
-            # マクロ指標は企業銘柄に属さない共通市場データとして取得する。
+            # マクロは共通系列。フローはまず対象銘柄を探し、なければ市場全体データも参照する。
             symbol=None if dataset == "macro" else request.symbol,
             limit=1,
         )
+        if not records and dataset in ("flow", "flows"):
+            records = service.search_dataset(dataset=dataset, symbol=None, limit=1)
         if not records:
             continue
         item = records[0]
