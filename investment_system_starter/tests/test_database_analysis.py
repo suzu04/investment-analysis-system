@@ -5,6 +5,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.main import app
 from investment_system.data.database import Base, get_db
+from investment_system.data.models import DatasetSnapshotRecord
 
 
 def test_saved_market_and_flow_data_can_be_loaded_into_analysis():
@@ -219,3 +220,63 @@ def test_department_runner_normalizes_registry_dataset_aliases():
         )
         assert expected_key in request.datasets, (source_type, request.datasets.keys())
         assert source_type not in request.datasets
+
+
+def test_saved_market_structure_dataset_can_be_loaded_into_analysis():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        db = TestingSession()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        db = TestingSession()
+        db.add(DatasetSnapshotRecord(
+            dataset_type="futures",
+            subject="7203.T",
+            provider="manual-test",
+            quality="high",
+            status="available",
+            market="JP",
+            payload={"records": [{
+                "date": "2026-12-25",
+                "contract": "TOYOTA-202703",
+                "expiry": "2027-03-12",
+                "close": 3000,
+                "open_interest": 120,
+                "volume": 40,
+            }]},
+            warnings=[],
+        ))
+        db.commit()
+        db.close()
+
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/v1/analysis/run-from-db",
+                json={"symbol": "7203.T", "datasets": ["futures"]},
+            )
+            assert response.status_code == 200, response.text
+            body = response.json()
+            assert body["loaded_datasets"] == ["futures"]
+            results = {
+                item["department"]: item
+                for item in body["decision"]["department_results"]
+            }
+            assert results["market_structure"]["metrics"]["futures_contracts"][0]["contract"] == "TOYOTA-202703"
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
