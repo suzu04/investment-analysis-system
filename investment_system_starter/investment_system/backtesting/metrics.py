@@ -3,12 +3,29 @@ import numpy as np
 
 
 def _returns(values):
-    arr = np.asarray(values, dtype=float)
+    try:
+        raw = np.asarray(values)
+        if raw.ndim != 1 or raw.dtype.kind == "b":
+            raise ValueError
+        if raw.dtype.kind not in "iuf":
+            if any(isinstance(value, (bool, np.bool_)) for value in raw.tolist()):
+                raise ValueError
+        arr = np.asarray(values, dtype=float)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("returns must be a numeric one-dimensional series") from None
     if arr.ndim != 1 or not np.all(np.isfinite(arr)):
         raise ValueError("returns must be a finite one-dimensional series")
     if np.any(arr < -1):
         raise ValueError("a period return cannot be below -100%")
     return arr
+
+
+def _periods_per_year(value):
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.integer, np.floating)):
+        raise ValueError("periods_per_year must be a positive finite number")
+    if not np.isfinite(value) or value <= 0:
+        raise ValueError("periods_per_year must be a positive finite number")
+    return float(value)
 
 
 def max_drawdown(returns):
@@ -27,8 +44,7 @@ def total_return(returns):
 
 def annualized_return(returns, periods_per_year=252):
     values = _returns(returns)
-    if periods_per_year <= 0:
-        raise ValueError("periods_per_year must be positive")
+    periods_per_year = _periods_per_year(periods_per_year)
     if values.size == 0:
         return 0.0
     growth = float(np.prod(1 + values))
@@ -46,6 +62,8 @@ def sharpe_ratio(returns, risk_free_rate=0.0, periods_per_year=252):
     values = _returns(returns)
     if periods_per_year <= 0:
         raise ValueError("periods_per_year must be positive")
+    if isinstance(risk_free_rate, (bool, np.bool_)) or not isinstance(risk_free_rate, (int, float, np.integer, np.floating)) or not np.isfinite(risk_free_rate) or risk_free_rate <= -1:
+        raise ValueError("risk_free_rate must be a finite number greater than -1")
     periodic_rf = (1 + risk_free_rate) ** (1 / periods_per_year) - 1
     excess = values - periodic_rf
     std = np.std(excess, ddof=1) if len(excess) > 1 else 0.0
