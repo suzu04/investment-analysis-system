@@ -63,6 +63,22 @@ def test_analyze_all_request_accepts_all_independent_analysis_departments():
     assert request.department_ids == departments
 
 
+def test_analyze_all_executes_all_12_departments_independently():
+    from investment_system.departments.runner import supported_analysis_departments
+
+    departments = supported_analysis_departments()
+    response = client.post(
+        "/api/v1/departments/analyze-all",
+        json={"subject": "ANALYZE-ALL-12-DEPARTMENTS", "department_ids": departments},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["requested_department_ids"] == departments
+    assert body["succeeded_count"] == 12
+    assert body["failed_count"] == 0
+    assert {item["report"]["department_id"] for item in body["results"]} == set(departments)
+
+
 def test_overall_department_exposes_management_workflow():
     registry = client.get("/api/v1/departments")
     assert registry.status_code == 200
