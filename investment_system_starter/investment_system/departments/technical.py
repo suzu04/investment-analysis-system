@@ -19,18 +19,11 @@ from investment_system.common.schemas import (
     Signal,
 )
 from investment_system.departments.base import AnalysisDepartment
+from investment_system.departments.market_series import normalize_market_frame
 
 
-def _records_to_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
-    frame = pd.DataFrame(records)
-    if "close" not in frame.columns:
-        return pd.DataFrame()
-    frame["close"] = pd.to_numeric(frame["close"], errors="coerce")
-    frame = frame.dropna(subset=["close"])
-    if "date" in frame.columns:
-        frame["date"] = pd.to_datetime(frame["date"], errors="coerce", utc=True)
-        frame = frame.sort_values("date")
-    return frame.reset_index(drop=True)
+def _records_to_frame(records: list[dict[str, Any]]) -> tuple[pd.DataFrame, dict[str, int]]:
+    return normalize_market_frame(records)
 
 
 def calculate_indicators(close: pd.Series) -> dict[str, float | None]:
@@ -90,14 +83,14 @@ class TechnicalAnalysis(AnalysisDepartment):
                 methodology="RSI(14)、MACD(12,26,9)、ボリンジャーバンド(20,2σ)、SMA(20,50)",
             )
 
-        frame = _records_to_frame(snapshot.records)
+        frame, diagnostics = _records_to_frame(snapshot.records)
         if frame.empty or len(frame) < 15:
             return AnalysisResult(
                 department=self.name, symbol=request.symbol,
                 signal=Signal.unavailable, score=0.0, confidence=0.0,
                 summary="テクニカル分析に必要な価格履歴が不足しています（最低15本）。",
                 risks=["価格履歴不足"],
-                metrics={"observations": int(len(frame))},
+                metrics={"observations": int(len(frame)), **diagnostics},
                 data_as_of=snapshot.data_as_of,
                 source=snapshot.source,
                 data_quality=snapshot.quality,
@@ -144,15 +137,22 @@ class TechnicalAnalysis(AnalysisDepartment):
         if snapshot.status in (DataStatus.stale, DataStatus.partial, DataStatus.unavailable):
             risks.append(f"入力データ状態: {snapshot.status.value}")
 
+        data_issues = diagnostics["invalid_close_rows"] + diagnostics["invalid_date_rows"] + diagnostics["duplicate_date_rows"]
+        if data_issues:
+            risks.append("不正な終値・日付または重複日を除外して計算しました。")
         return AnalysisResult(
             department=self.name, symbol=request.symbol,
             signal=signal, score=round(score, 4),
             confidence=round(confidence, 4),
             summary=f"{len(components)}種類の指標を用いたテクニカル評価。スコア={score:.3f}。",
             evidence=evidence, risks=risks, metrics={"latest_close": latest, **indicators,
-                "observations": int(len(frame))},
+                "observations": int(len(frame)), **diagnostics},
             data_as_of=snapshot.data_as_of, source=snapshot.source,
-            data_quality=snapshot.quality, data_status=snapshot.status,
-            limitations=["指標の組合せスコアは初期ルールベースであり、バックテストによる最適化・有効性検証は未実施。"],
+            data_quality=snapshot.quality,
+            data_status=DataStatus.partial if data_issues and snapshot.status == DataStatus.available else snapshot.status,
+            limitations=[
+                "指標の組合せスコアは初期ルールベースであり、バックテストによる最適化・有効性検証は未実施。",
+                "日付がある場合は昇順に並べ、同一日は入力順で最後の行を採用します。無効終値・無効日付も除外します。",
+            ],
             methodology="RSI(14)、MACD(12,26,9)、ボリンジャーバンド(20,2σ)、SMA(20,50)のルールベース合成",
         )
