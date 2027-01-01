@@ -939,3 +939,42 @@ def test_macro_method_confidence_matches_analyzer_confidence():
     )
 
     assert result.metrics["method_confidence"] == pytest.approx(result.confidence)
+
+
+def test_boj_macro_combines_daily_monthly_and_quarterly_series_without_date_alignment():
+    from investment_system.departments.macro import MacroAnalysis
+
+    records = []
+    # 日次のドル円（70観測点）と、月次M2・企業物価、四半期短観を混在させる。
+    for i in range(70):
+        day = (date(2026, 1, 1) + timedelta(days=i)).isoformat()
+        records.append({
+            "date": day, "value": 150 + i * 0.1,
+            "series_code": "FXERD05", "db_name": "FM08",
+        })
+    records.extend([
+        {"date": "2026-11-01", "value": 3.2, "series_code": "MAM1YAM2M2MO", "db_name": "MD02"},
+        {"date": "2026-11-01", "value": 2.4, "series_code": "PRCG20_2200000000%", "db_name": "PR01"},
+        {"date": "2026-12-01", "value": 14, "series_code": "TK99F1000601GCQ01000", "db_name": "CO"},
+        {"date": "2026-12-01", "value": 23, "series_code": "TK99F2000601GCQ01000", "db_name": "CO"},
+    ])
+    snapshot = DatasetSnapshot(
+        dataset="macro", symbol=None, records=records,
+        source="bank_of_japan:timeseries_api",
+        data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = MacroAnalysis().analyze(
+        AnalysisRequest(symbol="7203.T", datasets={"macro": snapshot})
+    )
+
+    assert result.signal != Signal.unavailable
+    assert result.metrics["usd_jpy_spot"] == pytest.approx(156.9)
+    assert result.metrics["money_supply_m2_yoy_pct"] == pytest.approx(3.2)
+    assert result.metrics["corporate_goods_price_yoy_pct"] == pytest.approx(2.4)
+    assert result.metrics["tankan_large_manufacturing_di"] == pytest.approx(14)
+    assert result.metrics["tankan_large_nonmanufacturing_di"] == pytest.approx(23)
+    assert result.metrics["usd_jpy_change_3m_pct"] > 0
+    assert "inflation" not in result.metrics
+    assert "policy_rate_change" not in result.metrics
+    assert len(result.metrics["series_observation_dates"]) == 5
