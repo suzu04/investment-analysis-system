@@ -96,6 +96,7 @@ form .fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;
 <div><label>初期資金（円）</label><input type="number" name="initial_capital" min="1" step="any" value="1000000" required></div>
 <div><label>片道手数料率</label><input type="number" name="commission_rate" min="0" max="0.999999" step="any" value="0.001" required></div>
 <div><label>片道スリッページ率</label><input type="number" name="slippage_rate" min="0" max="0.999999" step="any" value="0.0005" required></div>
+<div><label>年率リスクフリー金利</label><input type="number" name="risk_free_rate" min="-0.999999" step="any" value="0" required></div>
 <div><label>売買単位</label><input type="number" name="lot_size" min="1" step="1" value="100" required></div>
 </div>
 <div class="actions" style="margin-top:10px"><button type="submit" id="backtestButton">バックテストを実行</button><span id="backtestStatus" class="statusline"></span></div>
@@ -153,6 +154,7 @@ document.getElementById("backtestForm").addEventListener("submit",async e=>{
     initial_capital:Number(values.get("initial_capital")),
     commission_rate:Number(values.get("commission_rate")),
     slippage_rate:Number(values.get("slippage_rate")),
+    risk_free_rate:Number(values.get("risk_free_rate")),
     lot_size:Number(values.get("lot_size"))
   };
   if(!payload.symbol||payload.start>payload.end||payload.short_window>=payload.long_window){
