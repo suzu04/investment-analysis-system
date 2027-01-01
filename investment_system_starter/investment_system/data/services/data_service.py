@@ -93,7 +93,8 @@ class DataService:
                 status=data["status"],
                 unit=data.get("unit"),
                 currency=data.get("currency"),
-                timezone_name=data.get("timezone_name") or "UTC",
+                # 未指定のタイムゾーンをUTCと推定せず、不明のまま保持する。
+                timezone_name=data.get("timezone_name"),
                 market=data.get("market") or "unknown",
                 timeframe=data.get("timeframe"),
                 coverage=coverage,
