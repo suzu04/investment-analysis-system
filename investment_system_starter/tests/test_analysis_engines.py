@@ -49,7 +49,7 @@ def test_flow_analysis_does_not_combine_incompatible_metrics_into_a_signal():
     assert result.metrics["observation_date"] == "2026-12-20"
     assert result.metrics["net_flow"] == 2_000_000_000
     assert result.metrics["positioning_change"] == 3
-    assert "合成スコア" in result.limitations[-2]
+    assert "単純平均" in result.limitations[-2]
 
 
 def test_quant_analysis_requires_real_history():
