@@ -24,6 +24,7 @@ class FakeFundamentalProvider:
             "data_as_of": datetime(2026, 9, 30, tzinfo=timezone.utc),
             "currency": "JPY",
             "warnings": ["一部項目は未取得です。"],
+            "is_partial": True,
         }
 
 
@@ -46,7 +47,7 @@ def test_fundamental_fetch_persists_shared_snapshot(client, monkeypatch):
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["saved_records"] == 1
-    assert body["dataset"]["dataset_type"] == "fundamental"
+    assert body["dataset"]["source"] == "yahoo_finance:fundamental"
     assert body["dataset"]["status"] == "partial"
     assert body["dataset"]["payload"]["records"][0]["roe"] == 0.09
 
