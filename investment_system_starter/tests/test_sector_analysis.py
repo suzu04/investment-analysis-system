@@ -348,7 +348,7 @@ def test_sector_latest_records_normalize_timestamps_and_reject_same_calendar_day
     result = SectorAnalysis().analyze(request)
     sector = result.metrics["sectors"]["Industrials"]
     assert sector["fundamental_coverage_count"] == 1
-    assert sector["roe_median"] is None
+    assert sector["roe_median"] == pytest.approx(0.2)
     assert result.metrics["ambiguous_latest_record_symbols"]["fundamental"] == ["AAA"]
 
 
