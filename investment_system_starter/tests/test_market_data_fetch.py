@@ -260,3 +260,26 @@ def test_market_batch_fetch_rejects_more_than_50_symbols(client):
         },
     )
     assert response.status_code == 422
+
+
+
+def test_market_validation_collapses_exact_duplicate_observations():
+    row = {
+        "date": "2026-01-02",
+        "open": 100.0,
+        "high": 110.0,
+        "low": 95.0,
+        "close": 105.0,
+        "adjusted_close": 105.0,
+        "volume": 1000,
+    }
+
+    records, warnings = market_data_service.MarketDataService._validate_records(
+        [row, dict(row)],
+        date(2026, 1, 1),
+        date(2026, 1, 4),
+    )
+
+    assert records == [row]
+    assert any("重複データ" in warning for warning in warnings)
+    assert not any("競合" in warning for warning in warnings)
