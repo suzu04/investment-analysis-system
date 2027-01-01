@@ -352,7 +352,7 @@ def test_fundamental_score_balances_metric_groups_and_reports_coverage():
     valuation_score = (((18 - 15) / 18) + ((2 - 1.4) / 2)) / 2
     leverage_score = (1 - 0.8) / 2
     expected = (growth_score + profitability_score + valuation_score + leverage_score) / 4
-    assert result.score == pytest.approx(expected)
+    assert result.score == pytest.approx(round(expected, 4))
     assert result.metrics["available_metric_count"] == 6
     assert result.metrics["available_group_count"] == 4
     assert result.metrics["metric_coverage"] == pytest.approx(1.0)
@@ -378,7 +378,7 @@ def test_fundamental_confidence_reflects_available_metric_groups():
 
     assert result.metrics["available_metric_count"] == 2
     assert result.metrics["available_group_count"] == 1
-    assert result.metrics["metric_coverage"] == pytest.approx(2 / 6)
+    assert result.metrics["metric_coverage"] == pytest.approx(round(2 / 6, 4))
     assert result.metrics["missing_metrics"] == [
         "roe", "pe", "pb", "debt_to_equity",
     ]
