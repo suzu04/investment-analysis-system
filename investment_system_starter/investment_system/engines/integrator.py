@@ -52,7 +52,7 @@ class IntegratedDecisionEngine:
                            else DataQuality.low if qualities else DataQuality.unavailable)
         statuses = [r.data_status for r in usable]
         overall_status = (DataStatus.stale if statuses and all(s == DataStatus.stale for s in statuses)
-                          else DataStatus.partial if len(usable) < len(self.departments) or any(s != DataStatus.available for s in statuses)
+                          else DataStatus.partial if len(usable) < len(scoring_results) or any(s != DataStatus.available for s in statuses)
                           else DataStatus.available if statuses else DataStatus.unavailable)
         rationale = [f"{r.department}: {r.summary}" for r in results]
         return IntegratedDecision(
