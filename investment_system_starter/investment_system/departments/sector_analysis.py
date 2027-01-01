@@ -474,6 +474,7 @@ class SectorAnalysis(AnalysisDepartment):
                 key: datasets[key] for key in ("sector_membership", "market", "fundamental", "flows", "earnings")
                 if key in datasets
             }),
+            "method_confidence": round(min(0.8, 0.25 + 0.1 * sum(bool(x) for x in coverage_counts.values())), 4),
             "sector_count": len(sector_results),
             "constituent_count": len(members),
             "ambiguous_membership_symbols": sorted(ambiguous_membership_symbols),
