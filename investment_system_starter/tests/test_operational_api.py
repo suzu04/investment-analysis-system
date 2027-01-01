@@ -248,3 +248,20 @@ def test_department_api_selects_registry_alias_dataset_types():
     assert dataset_id in body["used_dataset_ids"]
     assert "fundamentals" in body["loaded_dataset_types"]
     assert body["report"]["body"]["missing_required_dataset_types"] == []
+
+
+
+def test_department_registry_distinguishes_implemented_and_planned_inputs():
+    from investment_system.departments.registry import list_departments
+
+    departments = {item["department_id"]: item for item in list_departments()}
+    assert len(departments) == 14
+    for department_id, department in departments.items():
+        assert department["implemented_inputs"], department_id
+        assert "planned_inputs" in department, department_id
+
+    # These are intentional scope boundaries: do not advertise future feeds as active analyzer inputs.
+    assert "portfolio_input.daily_returns+return_dates" in departments["portfolio"]["implemented_inputs"]
+    assert not any("market.close" in item for item in departments["portfolio"]["implemented_inputs"])
+    assert any("automated_news_feed" in item for item in departments["discovery"]["planned_inputs"])
+    assert not any("automated_news_feed" in item for item in departments["discovery"]["implemented_inputs"])
