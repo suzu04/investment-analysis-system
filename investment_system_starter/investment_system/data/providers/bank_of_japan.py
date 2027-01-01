@@ -41,6 +41,44 @@ class BankOfJapanProvider:
             return f"{period[:4]}-{month:02d}-01"
         return f"{period}-01-01"
 
+    def fetch_metadata(self, *, db_name: str, timeout: int = 30) -> list[dict[str, Any]]:
+        db_name = db_name.strip().upper()
+        if not re.fullmatch(r"[A-Z0-9]{2,8}", db_name):
+            raise ValueError("BOJのDB名は英数字2〜8文字で指定してください。")
+        try:
+            response = requests.get(
+                "https://www.stat-search.boj.or.jp/api/v1/getMetadata",
+                params={"format": "json", "lang": "jp", "db": db_name},
+                timeout=timeout,
+                headers={"Accept-Encoding": "gzip", "User-Agent": "investment-analysis-system/0.1"},
+            )
+            response.raise_for_status()
+            data = response.json()
+        except requests.RequestException as exc:
+            raise RuntimeError(f"日本銀行メタデータAPIへの接続に失敗しました: {exc}") from exc
+        except ValueError as exc:
+            raise RuntimeError("日本銀行メタデータAPIの応答をJSONとして解析できませんでした。") from exc
+        if not isinstance(data, dict) or data.get("STATUS") != 200:
+            message = data.get("MESSAGE", "応答形式が不正です") if isinstance(data, dict) else "応答形式が不正です"
+            raise ValueError(f"日本銀行メタデータAPIエラー: {message}")
+        resultset = data.get("RESULTSET")
+        if not isinstance(resultset, list):
+            raise ValueError("日本銀行メタデータAPIにRESULTSETがありません。")
+        return [
+            {
+                "series_code": item.get("SERIES_CODE"),
+                "name": item.get("NAME_OF_TIME_SERIES_J"),
+                "unit": item.get("UNIT_J"),
+                "frequency": item.get("FREQUENCY"),
+                "category": item.get("CATEGORY_J"),
+                "start_period": item.get("START_OF_THE_TIME_SERIES"),
+                "end_period": item.get("END_OF_THE_TIME_SERIES"),
+                "last_update": item.get("LAST_UPDATE"),
+                "notes": item.get("NOTES_J"),
+            }
+            for item in resultset if isinstance(item, dict) and item.get("SERIES_CODE")
+        ]
+
     def fetch_series(
         self, *, db_name: str, series_codes: list[str], frequency: str,
         start_period: str, end_period: str, timeout: int = 30,
