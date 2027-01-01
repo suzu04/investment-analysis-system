@@ -77,10 +77,10 @@ research_packでは、同じ dataset_type・同じ subject のデータセット
 | dataset_type | subjectの例 | payload.records の主な列 |
 |---|---|---|
 | market | 7203.T | date, open, high, low, close, adjusted_close, volume |
-| fundamental | 7203.T | revenue_growth, earnings_growth, roe, pe, pb, debt_to_equity |
+| fundamental | 7203.T | revenue_growth, earnings_growth, roe, pe, pb, debt_to_equity（成長率/ROEは小数比率、PER/PBRは倍率、D/Eは比率） |
 | earnings | 7203.T | fiscal_period, actual, consensus, surprise_pct, guidance |
 | macro | JP_MACRO 等 | date, gdp_growth, inflation, policy_rate_change, unemployment_change, fx_change_pct（旧統合API用。現行11部門の独立分析では未使用） |
-| flows | 7203.T（銘柄別）/ null（共通） | date, net_flow, flow_pct, institutional_net, etf_flow, positioning_change |
+| flows | 7203.T（銘柄別）/ null（共通） | date, net_flow, flow_pct, institutional_net, etf_flow, positioning_change（flow_pctはパーセントポイント、金額系は通貨実額） |
 | futures | JP_INDEX_FUTURES | contract, expiry, close または price, open_interest, volume |
 | options_surface | NK225_OPTIONS | expiry, call_put, strike, delta, iv, open_interest, volume |
 | positioning | JP_POSITIONING | date, participant, net_position または long / short |
@@ -97,6 +97,23 @@ macroデータは旧 /api/v1/analysis/run-from-db の統合分析で利用する
 通常の部門分析では、対象銘柄と同じ subject のデータ、または subject=null の共通データが自動選択されます。JP_MACRO のような地域名だけの subject は、7203.T の分析時に自動で選択されません。地域別マクロや市場全体フローを銘柄分析に使う場合は、対象銘柄ごとに登録するか、共通適用してよいデータだけを subject=null で登録してください。国・地域の対応をシステムが推測することはありません。
 
 複数銘柄をまとめる場合は、各レコードに symbol を含め、subjectは共通ユニバース名に統一します。セクター分析は sector_membership / market / fundamental / flows / earnings を同じ subject（例: JP_SECTORS）にまとめます。銘柄発見分析は market / flows / derivatives / news を同じ subject（例: JP_UNIVERSE）にまとめます。
+
+## 3-A. 数値列の単位契約（重要）
+
+データセット共通の `unit` だけでは、payload内の列ごとの単位は検証できません。次の初期分析エンジンの前提に合わせ、取込前に値を変換してください。
+
+| データ種別・列 | 入力単位の前提 | 入力例 |
+|---|---|---|
+| fundamental: revenue_growth / earnings_growth / roe | 小数比率 | 12% は `0.12` |
+| fundamental: pe / pb | 倍率 | PER 15倍は `15` |
+| fundamental: debt_to_equity | 負債÷自己資本の比率 | 80% は `0.8` |
+| flows: net_flow / institutional_net / etf_flow | `unit` に記載した通貨の実額 | 20億円は unit=JPY、値=2000000000 |
+| flows: flow_pct | パーセントポイント | 1.2% は `1.2`（0.012ではない） |
+| flows: positioning_change | 提供元が定義する数量単位 | 建玉枚数の変化なら枚数。定義を warnings に明記 |
+
+flow系の金額項目は同一通貨・同一倍率・同一対象期間に揃えてください。positioning_change は取引所・参加者・契約ごとに意味が異なるため、異なる定義の値を混在させないでください。fundamentalは会計期間、連結/単体、会計基準を揃えてください。
+
+現在のスコアは上記の単位を前提にした初期ルールベース指標です。入力値の意味や単位が不明な場合、スコアを横比較・投資判断に利用しないでください。単位メタデータの存在だけで列単位の正しさが保証されるわけではありません。分析結果の limitations にも各部門の前提を表示します。
 
 ## 4. 更新手順
 
