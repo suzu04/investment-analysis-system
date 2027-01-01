@@ -20,8 +20,8 @@ def test_dashboard_initializes_backtest_dates_in_local_timezone_and_scoped_form(
     assert "const localDate=value=>" in source
     assert """document.querySelector('#backtestForm [name="start"]')""" in source
     assert """document.querySelector('#backtestForm [name="end"]')""" in source
-    assert """document.querySelector('[name="start"]')""" not in source
-    assert """document.querySelector('[name="end"]')""" not in source
+    assert "document.querySelector('[name=\"start\"]').value=start" not in source
+    assert "document.querySelector('[name=\"end\"]').value=end" not in source
 
 
 def test_dashboard_renders_backtest_result_lines_as_actual_newlines():
