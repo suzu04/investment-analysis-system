@@ -13,7 +13,8 @@ _QUALITY_SCORE = {
 _STATUS_SCORE = {
     DataStatus.available: 1.0,
     DataStatus.partial: 0.75,
-    DataStatus.stale: 0.5,
+    # Freshness is evaluated separately from data_as_of; do not penalize it twice.
+    DataStatus.stale: 1.0,
     DataStatus.unavailable: 0.0,
 }
 
@@ -48,6 +49,7 @@ def input_data_reliability(
         "input_data_status_score": round(status_score, 4),
         "input_data_integrity_score": round(integrity_score, 4),
         "input_data_excluded_record_ratio": round(excluded_ratio, 4),
+        "input_data_stale_status": snapshot.status == DataStatus.stale,
         "input_data_freshness_included": False,
     }
 
