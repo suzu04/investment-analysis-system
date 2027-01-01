@@ -190,8 +190,10 @@ def test_sector_standard_run_loads_optional_datasets_automatically():
     }
     assert expected_ids.issubset(manifest_ids)
     assert report["body"]["missing_required_dataset_types"] == []
-    assert report["period_start"].startswith("2026-09-30")
-    assert report["period_end"].startswith("2026-09-30")
+    # 必須・任意データの観測期間が揃わない場合、全体期間は設定しない。
+    assert report["period_start"] is None
+    assert report["period_end"] is None
+    assert any("分析対象期間が一致しない" in item for item in report["limitations"])
 
 
 
