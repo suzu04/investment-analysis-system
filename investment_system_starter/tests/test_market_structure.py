@@ -16,7 +16,7 @@ def _snapshot(dataset, records):
 def test_futures_basis_uses_comparable_market_close():
     request = AnalysisRequest(symbol="^N225", datasets={
         "market": _snapshot("market", [{"date": "2026-12-30", "close": 40000}]),
-        "futures": _snapshot("futures", [{"contract": "NK225-202703",
+        "futures": _snapshot("futures", [{"contract": "NK225-202703", "date": "2026-12-30",
             "expiry": "2027-03-12", "close": 40100, "open_interest": 12000, "volume": 5000}]),
     })
     result = MarketStructureAnalysis().analyze(request)
@@ -118,3 +118,15 @@ def test_positioning_does_not_mix_instruments_or_sources():
     grouped = result.metrics["positioning_by_participant"]
     assert grouped["Funds | Nikkei | A"]["change_net"] == 5
     assert grouped["Funds | TOPIX | B"]["change_net"] is None
+
+
+
+def test_futures_basis_is_not_calculated_when_observation_dates_differ():
+    request = AnalysisRequest(symbol="^N225", datasets={
+        "market": _snapshot("market", [{"date": "2026-12-30", "close": 40000}]),
+        "futures": _snapshot("futures", [{"contract": "NK225-202703",
+            "date": "2026-12-31", "expiry": "2027-03-12", "close": 40100}]),
+    })
+    result = MarketStructureAnalysis().analyze(request)
+    assert "basis" not in result.metrics["futures_contracts"][0]
+    assert "basis_pct" not in result.metrics["futures_contracts"][0]
