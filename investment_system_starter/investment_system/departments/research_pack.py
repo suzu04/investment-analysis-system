@@ -192,6 +192,7 @@ def review_research_package(package: dict) -> dict:
     subject_mismatches = []
     report_subject_mismatches = []
     reports_by_id = {item.get("report_id"): item for item in reports if item.get("report_id")}
+    missing_lineage_references = []
 
     for report in reports:
         department = report.get("department_id") or "unknown"
@@ -245,6 +246,11 @@ def review_research_package(package: dict) -> dict:
         for upstream_id in upstream_ids:
             upstream = reports_by_id.get(upstream_id)
             if not upstream:
+                missing_lineage_references.append({
+                    "type": "missing_upstream_report",
+                    "report_id": report.get("report_id"),
+                    "missing_reference_id": upstream_id,
+                })
                 continue
             report_subject = report.get("subject")
             upstream_subject = upstream.get("subject")
@@ -260,6 +266,11 @@ def review_research_package(package: dict) -> dict:
         for dataset_id in report.get("input_dataset_ids") or []:
             dataset = datasets_by_id.get(dataset_id)
             if not dataset:
+                missing_lineage_references.append({
+                    "type": "missing_input_dataset",
+                    "report_id": report.get("report_id"),
+                    "missing_reference_id": dataset_id,
+                })
                 continue
             report_subject = report.get("subject")
             dataset_subject = dataset.get("subject")
@@ -284,6 +295,14 @@ def review_research_package(package: dict) -> dict:
             }
             period_coverage.append(item)
             periods_by_type[dataset_type].append(item)
+
+    if missing_lineage_references:
+        unverified.extend(missing_lineage_references)
+        issues.append({
+            "type": "missing_lineage_references",
+            "details": missing_lineage_references,
+            "message": "レポートが参照する上流レポートまたは入力データセットが資料内に存在しません。参照IDと収集範囲を確認してください。",
+        })
 
     if not package.get("include_lineage", True):
         referenced_dataset_count = sum(
