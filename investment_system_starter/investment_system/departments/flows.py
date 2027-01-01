@@ -148,6 +148,7 @@ class FlowAnalysis(AnalysisDepartment):
             )
 
         metrics.update(input_data_reliability(snapshot))
+        metrics["method_confidence"] = 0.25
         metrics.update({
             "observation_date": observation_date,
             "symbol_filter_applied": symbol_filter_applied,
