@@ -60,15 +60,16 @@ def test_market_series_is_sorted_deduplicated_and_invalid_rows_are_removed():
     frame, diagnostics = normalize_market_frame(records)
 
     assert frame["date"].dt.strftime("%Y-%m-%d").tolist() == [
-        "2026-01-01", "2026-01-02", "2026-01-03"
+        "2026-01-01", "2026-01-03"
     ]
-    assert frame["close"].tolist() == [101, 202, 103]
+    assert frame["close"].tolist() == [101, 103]
     assert diagnostics == {
         "raw_records": 7,
         "invalid_close_rows": 2,
         "invalid_date_rows": 1,
         "duplicate_date_rows": 1,
-        "observations": 3,
+        "conflicting_duplicate_date_groups": 1,
+        "observations": 2,
     }
 
 
@@ -89,10 +90,36 @@ def test_technical_marks_report_partial_when_market_rows_are_removed():
     )
     assert result.data_status == DataStatus.partial
     assert result.metrics["duplicate_date_rows"] == 1
+    assert result.metrics["conflicting_duplicate_date_groups"] == 1
     assert result.metrics["invalid_close_rows"] == 1
-    assert result.metrics["observations"] == 20
+    assert result.metrics["observations"] == 19
 
 
 def test_rsi_of_flat_price_series_is_neutral():
     result = calculate_indicators(pd.Series([100.0] * 30))
     assert result["rsi14"] == 50.0
+
+
+def test_market_series_keeps_exact_duplicate_observations_once():
+    frame, diagnostics = normalize_market_frame([
+        {"date": "2026-01-01", "close": 101, "volume": 1000},
+        {"date": "2026-01-01T12:00:00Z", "close": 101, "volume": 1000},
+        {"date": "2026-01-02", "close": 102, "volume": 1100},
+    ])
+
+    assert frame["close"].tolist() == [101, 102]
+    assert diagnostics["duplicate_date_rows"] == 1
+    assert diagnostics["conflicting_duplicate_date_groups"] == 0
+    assert diagnostics["observations"] == 2
+
+
+def test_market_series_rejects_conflicting_ohlcv_for_same_date():
+    frame, diagnostics = normalize_market_frame([
+        {"date": "2026-01-01", "open": 100, "high": 103, "low": 99, "close": 101, "volume": 1000},
+        {"date": "2026-01-01T12:00:00Z", "open": 100, "high": 103, "low": 99, "close": 101, "volume": 2000},
+        {"date": "2026-01-02", "open": 101, "high": 104, "low": 100, "close": 102, "volume": 1100},
+    ])
+
+    assert frame["date"].dt.strftime("%Y-%m-%d").tolist() == ["2026-01-02"]
+    assert diagnostics["conflicting_duplicate_date_groups"] == 1
+    assert diagnostics["observations"] == 1
