@@ -367,9 +367,7 @@ def review_research_package(package: dict) -> dict:
         if parsed_as_of is not None and parsed_as_of.tzinfo is not None:
             parsed_as_of = parsed_as_of.astimezone(timezone.utc)
         vintage = parsed_as_of.isoformat() if parsed_as_of is not None else str(raw_as_of).strip()
-        dataset_type = {"flow": "flows", "flows": "flows"}.get(
-            dataset.get("dataset_type"), dataset.get("dataset_type") or "unknown"
-        )
+        dataset_type = canonical_dataset_type(dataset.get("dataset_type") or "unknown")
         observation_vintages[(dataset_type, dataset.get("subject"))].append({
             "dataset_id": dataset.get("dataset_id"),
             "data_as_of": vintage,
