@@ -137,9 +137,20 @@ class MarketStructureAnalysis(AnalysisDepartment):
                     "price": price, "open_interest": oi, "volume": volume,
                 }
                 futures_as_of = _observation_date(row)
+                currencies_match = (
+                    futures.currency == market.currency
+                    if market is not None and futures.currency is not None and market.currency is not None
+                    else futures.currency is None and (market is None or market.currency is None)
+                )
+                units_match = (
+                    futures.unit == market.unit
+                    if market is not None and futures.unit is not None and market.unit is not None
+                    else futures.unit is None and (market is None or market.unit is None)
+                )
                 if (price is not None and spot is not None and spot > 0
                         and futures_as_of and spot_as_of
-                        and futures_as_of == spot_as_of):
+                        and futures_as_of == spot_as_of
+                        and currencies_match and units_match):
                     item["basis"] = price - spot
                     item["basis_pct"] = price / spot - 1
                 contracts.append(item)
@@ -147,7 +158,9 @@ class MarketStructureAnalysis(AnalysisDepartment):
             metrics["futures_contracts"] = contracts
             if valid_prices:
                 metrics["futures_contract_count"] = len(valid_prices)
-                if spot is not None and spot > 0:
+                if spot is not None and spot > 0 and not (currencies_match and units_match):
+                    limitations.append("現物と先物の通貨または価格単位が一致・確認できないためベーシスは未算出です。")
+                elif spot is not None and spot > 0:
                     evidence.append("先物ベーシスを入力先物価格とmarket終値の組合せで算出")
                 else:
                     limitations.append("現物・指数の同日比較価格がないためベーシスは未算出です。")
