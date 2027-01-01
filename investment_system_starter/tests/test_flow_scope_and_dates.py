@@ -94,3 +94,17 @@ def test_flow_metrics_count_untagged_rows_excluded_from_mixed_symbol_snapshot():
     assert result.signal == Signal.neutral
     assert result.metrics["net_flow"] == 100
     assert result.metrics["excluded_untagged_or_other_symbol_records"] == 2
+
+
+
+def test_flow_without_supported_metrics_remains_unavailable_with_reliability_metadata():
+    result = FlowAnalysis().analyze(AnalysisRequest(
+        symbol="7203.T",
+        datasets={"flows": snapshot([
+            {"date": "2026-12-31", "unrelated_value": 123},
+        ])},
+    ))
+
+    assert result.signal == Signal.unavailable
+    assert result.metrics["input_data_reliability"] == 1.0
+    assert result.metrics["method_confidence"] == 0.0
