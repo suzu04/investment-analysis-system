@@ -47,4 +47,9 @@ class FundamentalAnalysis(AnalysisDepartment):
             risks=["業種差・会計基準・一時損益を補正していない初期スコアです。"],
             data_as_of=snapshot.data_as_of, source=snapshot.source,
             data_quality=snapshot.quality, data_status=snapshot.status,
-            methodology="成長性・収益性・PER/PBR・財務レバレッジのルールベース評価")
+            limitations=[
+                "revenue_growth / earnings_growth / roe は小数比率（例: 0.12 = 12%）を前提とします。12 のようなパーセントポイント入力は 0.12 に変換してください。",
+                "pe / pb は倍率、debt_to_equity は負債÷自己資本の比率（例: 0.8）を前提とします。列ごとの単位・会計期間・連結/単体の定義を揃えてください。",
+                "snapshot.unit はデータセット全体の単位であり、列ごとの単位を検証しません。単位不明の値はスコアを比較可能なものとして扱わないでください。",
+            ],
+            methodology="成長性・収益性・PER/PBR・財務レバレッジのルールベース評価（単位前提はlimitations参照）")
