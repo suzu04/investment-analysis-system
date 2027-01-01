@@ -80,6 +80,7 @@ def test_analyze_all_executes_all_12_departments_independently():
     for item in body["results"]:
         analysis = item["report"]["body"]["analysis"]
         assert "method_confidence" in analysis["metrics"]
+        assert analysis["metrics"]["method_confidence"] == pytest.approx(analysis["confidence"])
         assert "input_data_reliability" in analysis["metrics"]
 
 
