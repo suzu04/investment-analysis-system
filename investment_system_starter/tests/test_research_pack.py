@@ -416,3 +416,27 @@ def test_review_exposes_each_report_when_same_department_has_multiple_versions()
     assert details["reports"][1]["generated_at"] == "2026-07-01T00:00:00Z"
     assert details["reports"][1]["status"] == "partial"
     assert "自動選択せず" in issue["message"]
+
+
+
+def test_review_flags_duplicate_report_and_dataset_references():
+    report = {
+        "report_id": "r1",
+        "department_id": "market",
+        "subject": "7203.T",
+        "status": "available",
+        "upstream_report_ids": ["r0", "r0"],
+        "input_dataset_ids": ["d1", "d1"],
+        "body": {},
+    }
+    result = review_research_package({"reports": [report], "datasets": []})
+    duplicates = {
+        item["type"]: item
+        for item in result["unverified_items"]
+        if item["type"] in {
+            "duplicate_upstream_report_reference",
+            "duplicate_input_dataset_reference",
+        }
+    }
+    assert duplicates["duplicate_upstream_report_reference"]["report_ids"] == ["r0"]
+    assert duplicates["duplicate_input_dataset_reference"]["dataset_ids"] == ["d1"]
