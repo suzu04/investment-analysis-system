@@ -89,3 +89,29 @@ def test_metrics_calculate_compounded_return_and_drawdown():
 def test_metrics_reject_invalid_annualization_periods(periods_per_year):
     with pytest.raises(ValueError):
         sharpe_ratio([0.01, -0.01], periods_per_year=periods_per_year)
+
+
+def test_sharpe_ratio_converts_annual_risk_free_rate_to_periodic_rate():
+    returns = [0.01, 0.02, -0.005, 0.015]
+    annual_risk_free_rate = 0.04
+    periods_per_year = 252
+
+    periodic_rate = (1 + annual_risk_free_rate) ** (1 / periods_per_year) - 1
+    excess = [value - periodic_rate for value in returns]
+    expected = (
+        sum(excess) / len(excess)
+        / (sum((value - sum(excess) / len(excess)) ** 2 for value in excess) / (len(excess) - 1)) ** 0.5
+        * periods_per_year ** 0.5
+    )
+
+    assert sharpe_ratio(
+        returns,
+        risk_free_rate=annual_risk_free_rate,
+        periods_per_year=periods_per_year,
+    ) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("risk_free_rate", [True, False, -1, float("inf"), "0.02"])
+def test_sharpe_ratio_rejects_invalid_risk_free_rate(risk_free_rate):
+    with pytest.raises(ValueError):
+        sharpe_ratio([0.01, -0.01], risk_free_rate=risk_free_rate)
