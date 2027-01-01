@@ -46,6 +46,7 @@ class MacroAnalysis(AnalysisDepartment):
                     f"日付付き={len(dated)}", f"日付なし={undated_count}"
                 ],
                 risks=["全てのマクロ観測レコードにdate / as_of / observed_atを付与し、形式を統一してください。"],
+                metrics=input_data_reliability(snapshot),
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
                 data_quality=snapshot.quality, data_status=snapshot.status,
                 limitations=["日付欠損・不正を含む時系列から最新値を推定しません。"],
