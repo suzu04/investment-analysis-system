@@ -24,7 +24,7 @@ from investment_system.data.models import (
 from investment_system.data.services.data_service import DataService
 from investment_system.data.services.market_data_service import MarketDataService
 from investment_system.data.providers.registry import list_providers, get_data_coverage
-from investment_system.departments.registry import list_departments, get_department, get_department_dataset_requirements
+from investment_system.departments.registry import (\n    list_departments, get_department, get_department_dataset_requirements,\n    get_department_required_dataset_groups, get_department_optional_dataset_types,\n)
 from investment_system.departments.runner import run_department_analysis, supported_analysis_departments
 from investment_system.departments.research_pack import (
     DATASET_FRESHNESS_DAYS, dataset_freshness, review_research_package,
@@ -221,6 +221,41 @@ def _global_market_snapshot_matches_subject(snapshot, subject: str) -> bool:
     return False
 
 
+def _select_department_snapshot(db, dataset_type: str, subject: str | None, department_id: str):
+    """部門の対象・データ種別に適合する最新スナップショットを選ぶ。"""
+    query = db.query(DatasetSnapshotRecord).filter(
+        DatasetSnapshotRecord.dataset_type.in_(_dataset_type_variants(dataset_type)),
+        DatasetSnapshotRecord.status.in_(("available", "partial")),
+    )
+    if subject:
+        item = query.filter(
+            DatasetSnapshotRecord.subject == subject
+        ).order_by(
+            DatasetSnapshotRecord.data_as_of.desc().nullslast(),
+            DatasetSnapshotRecord.fetched_at.desc(),
+        ).first()
+        if item is not None:
+            return item
+        global_query = query.filter(
+            DatasetSnapshotRecord.subject.is_(None)
+        ).order_by(
+            DatasetSnapshotRecord.data_as_of.desc().nullslast(),
+            DatasetSnapshotRecord.fetched_at.desc(),
+        )
+        if (_canonical_dataset_type(dataset_type) == "market"
+                and department_id in {"market", "technical", "quant", "risk", "trade_planning"}):
+            return next(
+                (candidate for candidate in global_query.all()
+                 if _global_market_snapshot_matches_subject(candidate, subject)),
+                None,
+            )
+        return global_query.first()
+    return query.order_by(
+        DatasetSnapshotRecord.data_as_of.desc().nullslast(),
+        DatasetSnapshotRecord.fetched_at.desc(),
+    ).first()
+
+
 @router.get("/departments/readiness")
 def get_departments_readiness(
     subject: str | None = None,
@@ -390,67 +425,77 @@ def get_department_workspace_data(
         raise HTTPException(status_code=404, detail="Department not found")
 
     required_types = get_department_dataset_requirements(department_id)
+    required_groups = get_department_required_dataset_groups(department_id)
+    optional_types = get_department_optional_dataset_types(department_id)
     available = []
     missing = []
-    for dataset_type in required_types:
-        query = db.query(DatasetSnapshotRecord).filter(
-            DatasetSnapshotRecord.dataset_type.in_(_dataset_type_variants(dataset_type)),
-            DatasetSnapshotRecord.status.in_(("available", "partial")),
-        )
-        if subject:
-            item = query.filter(
-                DatasetSnapshotRecord.subject == subject
-            ).order_by(
-                    DatasetSnapshotRecord.data_as_of.desc().nullslast(),
-                    DatasetSnapshotRecord.fetched_at.desc(),
-                ).first()
-            # 分析ランナーと同じく、銘柄固有データがなければ共通データを利用する。
-            if item is None:
-                global_query = query.filter(
-                    DatasetSnapshotRecord.subject.is_(None)
-                ).order_by(
-                    DatasetSnapshotRecord.data_as_of.desc().nullslast(),
-                    DatasetSnapshotRecord.fetched_at.desc(),
-                )
-                if (_canonical_dataset_type(dataset_type) == "market"
-                        and department_id in {"market", "technical", "quant", "risk", "trade_planning"}):
-                    item = next(
-                        (candidate for candidate in global_query.all()
-                         if _global_market_snapshot_matches_subject(candidate, subject)),
-                        None,
-                    )
-                else:
-                    item = global_query.first()
-        else:
-            item = query.order_by(
-                    DatasetSnapshotRecord.data_as_of.desc().nullslast(),
-                    DatasetSnapshotRecord.fetched_at.desc(),
-                ).first()
+    available_groups = []
+    missing_groups = []
+    optional_available = []
+    optional_missing = []
+
+    def record_dataset(dataset_type, destination, label):
+        item = _select_department_snapshot(db, dataset_type, subject, department_id)
         if item is None:
-            missing.append(dataset_type)
+            destination.append(label)
         else:
             available.append({
-                "required_type": dataset_type,
-                "dataset": serialize_snapshot(item),
+                "required_type": label,
+                "dataset": serialize_dataset(item),
                 "subject_match": item.subject == subject if subject else None,
             })
+        return item
+
+    for dataset_type in required_types:
+        record_dataset(dataset_type, missing, dataset_type)
+    for group in required_groups:
+        matched = next(
+            ((dataset_type, _select_department_snapshot(db, dataset_type, subject, department_id))
+             for dataset_type in group
+             if _select_department_snapshot(db, dataset_type, subject, department_id) is not None),
+            None,
+        )
+        if matched:
+            dataset_type, item = matched
+            available_groups.append({
+                "any_of": group,
+                "matched_type": dataset_type,
+                "dataset": serialize_dataset(item),
+            })
+        else:
+            missing_groups.append({"any_of": group})
+    for dataset_type in optional_types:
+        item = _select_department_snapshot(db, dataset_type, subject, department_id)
+        target = optional_available if item is not None else optional_missing
+        target.append({
+            "dataset_type": dataset_type,
+            **({"dataset": serialize_dataset(item)} if item is not None else {}),
+        })
+
+    requirement_count = len(required_types) + len(required_groups)
+    available_requirement_count = len(available) + len(available_groups)
 
     return {
         "department_id": department_id,
         "department_name": department["name"],
         "subject": subject,
         "required_dataset_types": required_types,
-        "available_count": len(available),
-        "missing_count": len(missing),
-        "coverage": round(len(available) / len(required_types), 4) if required_types else None,
+        "required_dataset_groups": required_groups,
+        "available_count": available_requirement_count,
+        "missing_count": len(missing) + len(missing_groups),
+        "coverage": round(available_requirement_count / requirement_count, 4) if requirement_count else None,
         "readiness_state": (
-            "data_requirements_met" if required_types and not missing
-            else "data_requirements_missing" if required_types
+            "data_requirements_met" if requirement_count and not missing and not missing_groups
+            else "data_requirements_missing" if requirement_count
             else "workflow_available" if department_id in {"overall", "research_pack"}
             else "no_fixed_dataset_requirement"
         ),
         "available": available,
+        "available_groups": available_groups,
         "missing": missing,
+        "missing_groups": missing_groups,
+        "optional_available": optional_available,
+        "optional_missing": optional_missing,
         "notice": "不足データは自動補完せず、部門分析時に未取得として扱います。",
     }
 
