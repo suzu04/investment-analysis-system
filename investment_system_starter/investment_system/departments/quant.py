@@ -52,9 +52,9 @@ class QuantAnalysis(AnalysisDepartment):
             metrics={"mean_daily_return_20": mean_daily, "volatility_daily_20": vol_daily,
                      "annualized_volatility_20": float(annualized_vol), "momentum_20": momentum,
                      "return_zscore_20": zscore, **diagnostics},
-            risks=["統計的な過去特性であり、将来リターンの予測・保証ではありません。"],
+            risks=["統計的な過去特性であり、将来リターンの予測・保証ではありません。"] + (["不正な終値・日付または重複日を除外して計算しました。"] if diagnostics["invalid_close_rows"] + diagnostics["invalid_date_rows"] + diagnostics["duplicate_date_rows"] else []),
             data_as_of=snapshot.data_as_of, source=snapshot.source,
-            data_quality=snapshot.quality, data_status=snapshot.status,
+            data_quality=snapshot.quality,
             data_status=DataStatus.partial if diagnostics["invalid_close_rows"] + diagnostics["invalid_date_rows"] + diagnostics["duplicate_date_rows"] else snapshot.status,
             limitations=[
                 "モデル学習、ウォークフォワード検証、取引コスト考慮は未実装です。",
