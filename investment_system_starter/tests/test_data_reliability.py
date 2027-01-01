@@ -25,7 +25,8 @@ def test_reliability_separates_quality_status_and_integrity():
             "raw_records": 100,
             "invalid_close_rows": 2,
             "invalid_date_rows": 1,
-            "duplicate_date_rows": 2,
+            "duplicate_date_rows": 4,
+            "conflicting_duplicate_date_rows": 2,
         },
     )
 
@@ -86,3 +87,24 @@ def test_stale_status_is_reported_but_not_double_counted_as_reliability():
     assert result["input_data_status_score"] == 1.0
     assert result["input_data_stale_status"] is True
     assert result["input_data_freshness_included"] is False
+
+
+
+def test_exact_duplicate_rows_do_not_reduce_integrity_score():
+    result = input_data_reliability(
+        _snapshot(),
+        {"raw_records": 10, "duplicate_date_rows": 4},
+    )
+
+    assert result["input_data_integrity_score"] == 1.0
+    assert result["input_data_excluded_record_ratio"] == 0.0
+
+
+def test_conflicting_duplicate_rows_reduce_integrity_score():
+    result = input_data_reliability(
+        _snapshot(),
+        {"raw_records": 10, "conflicting_duplicate_date_rows": 2},
+    )
+
+    assert result["input_data_integrity_score"] == 0.8
+    assert result["input_data_excluded_record_ratio"] == 0.2
