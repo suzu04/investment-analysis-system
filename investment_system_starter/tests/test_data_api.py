@@ -1539,3 +1539,32 @@ def test_macro_fetch_request_still_accepts_six_digit_monthly_periods():
     )
     assert request.start_period == "202501"
     assert request.end_period == "202612"
+
+
+def test_jpx_weekly_import_endpoint_saves_market_wide_flow(client):
+    response = client.post("/api/v1/data/import/jpx/weekly", json={
+        "observation_date": "2026-12-18",
+        "period_start": "2026-12-14",
+        "market_segment": "TSE_PRIME",
+        "records": [
+            {"participant": "海外投資家", "buy_value": 1200, "sell_value": 900},
+            {"participant": "個人", "buy_value": 400, "sell_value": 550},
+        ],
+    })
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["scope"] == "market_wide"
+    assert body["saved_records"] == 2
+    assert body["dataset"]["symbol"] is None
+    assert body["dataset"]["market"] == "JP"
+    assert body["dataset"]["payload"]["records"][0]["net_flow"] == 300
+    assert body["automatic_order_execution"] is False
+
+
+def test_jpx_weekly_import_endpoint_rejects_mixed_market_segments(client):
+    response = client.post("/api/v1/data/import/jpx/weekly", json={
+        "observation_date": "2026-12-18",
+        "market_segment": "ALL_MARKETS",
+        "records": [{"participant": "海外投資家", "net_flow": 10}],
+    })
+    assert response.status_code == 400
