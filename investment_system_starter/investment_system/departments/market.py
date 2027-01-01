@@ -37,9 +37,12 @@ class MarketAnalysis(AnalysisDepartment):
         momentum20 = float(close.iloc[-1] / close.iloc[max(0, len(close)-21)] - 1)
         volatility = float(returns.tail(20).std(ddof=0) * np.sqrt(252)) if len(returns) >= 2 else 0.0
         score = float(np.clip(momentum20 * 5, -1, 1))
-        if "volume" in frame:
-            volume = pd.to_numeric(frame["volume"], errors="coerce").dropna()
-            volume_ratio = float(volume.tail(5).mean() / volume.tail(20).mean()) if len(volume) >= 20 and volume.tail(20).mean() else None
+        if "volume" in frame and len(frame) >= 20:
+            volume_window = pd.to_numeric(frame["volume"], errors="coerce").tail(20)
+            if volume_window.notna().all() and np.isfinite(volume_window.to_numpy(dtype=float)).all() and volume_window.mean() > 0:
+                volume_ratio = float(volume_window.tail(5).mean() / volume_window.mean())
+            else:
+                volume_ratio = None
         else:
             volume_ratio = None
         return AnalysisResult(
