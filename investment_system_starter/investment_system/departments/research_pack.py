@@ -300,6 +300,50 @@ def review_research_package(package: dict) -> dict:
                                           if item["metadata"].get(field)),
                 })
 
+    # Distinct observation vintages may be legitimate, but cross-department
+    # comparisons must not silently treat them as the same point in time.
+    reports_by_dataset_id = defaultdict(list)
+    for report in reports:
+        for dataset_id in report.get("input_dataset_ids") or []:
+            reports_by_dataset_id[dataset_id].append({
+                "report_id": report.get("report_id"),
+                "department_id": report.get("department_id") or "unknown",
+            })
+    observation_vintages = defaultdict(list)
+    for dataset in datasets:
+        raw_as_of = dataset.get("data_as_of")
+        if raw_as_of in (None, ""):
+            continue
+        parsed_as_of = None
+        if isinstance(raw_as_of, datetime):
+            parsed_as_of = raw_as_of
+        else:
+            try:
+                parsed_as_of = datetime.fromisoformat(str(raw_as_of).replace("Z", "+00:00"))
+            except ValueError:
+                parsed_date = _date_value(raw_as_of)
+                if parsed_date is not None:
+                    parsed_as_of = datetime.combine(parsed_date, datetime.min.time())
+        vintage = parsed_as_of.isoformat() if parsed_as_of is not None else str(raw_as_of).strip()
+        dataset_type = {"flow": "flows", "flows": "flows"}.get(
+            dataset.get("dataset_type"), dataset.get("dataset_type") or "unknown"
+        )
+        observation_vintages[(dataset_type, dataset.get("subject"))].append({
+            "dataset_id": dataset.get("dataset_id"),
+            "data_as_of": vintage,
+            "reports": reports_by_dataset_id.get(dataset.get("dataset_id"), []),
+        })
+    inconsistent_observation_dates = []
+    for (dataset_type, subject), items in observation_vintages.items():
+        vintages = sorted({item["data_as_of"] for item in items})
+        if len(vintages) > 1:
+            inconsistent_observation_dates.append({
+                "dataset_type": dataset_type,
+                "subject": subject,
+                "vintages": vintages,
+                "datasets": items,
+            })
+
     freshness_items = []
     for dataset in datasets:
         freshness = dataset_freshness(dataset)
@@ -438,6 +482,12 @@ def review_research_package(package: dict) -> dict:
             "details": metadata_conflicts,
             "message": "同じ種類・同じ対象のデータで単位、通貨、タイムゾーンのメタデータが異なります。換算・統一が確認できるまで数値を直接比較しないでください。",
         })
+    if inconsistent_observation_dates:
+        issues.append({
+            "type": "inconsistent_dataset_observation_dates",
+            "details": inconsistent_observation_dates,
+            "message": "同じ種類・同じ対象の入力データで観測時点が異なります。部門間の比較では各データの観測時点を確認し、同一時点の分析として扱わないでください。",
+        })
     for item_id in package.get("missing_dataset_ids") or []:
         unverified.append({"type": "missing_dataset_reference", "id": item_id})
     for item_id in package.get("missing_report_ids") or []:
@@ -450,6 +500,7 @@ def review_research_package(package: dict) -> dict:
         "signal_distribution": dict(signal_counts), "issues": issues,
         "period_coverage": period_coverage, "dataset_integrity_issues": dataset_integrity_issues,
         "dataset_freshness": freshness_items,
+        "inconsistent_observation_dates": inconsistent_observation_dates,
         "limitations": limitations, "unverified_items": unverified,
         "notice": "この比較はレポート間の差異・不足を可視化するもので、シグナルの優劣判定や投資判断ではありません。",
     }
