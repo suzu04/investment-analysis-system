@@ -270,42 +270,39 @@ def get_departments_readiness(
     for department in list_departments():
         department_id = department["department_id"]
         required_types = get_department_dataset_requirements(department_id)
+        required_groups = get_department_required_dataset_groups(department_id)
+        optional_types = get_department_optional_dataset_types(department_id)
         available = []
         missing = []
+        available_groups = []
+        missing_groups = []
+        optional_available = []
+        optional_missing = []
+
+        def freshness_entry(item, dataset_type):
+            freshness_info = dataset_freshness({
+                "dataset_type": item.dataset_type,
+                "data_as_of": item.data_as_of,
+                "fetched_at": item.fetched_at,
+                "status": item.status,
+            })
+            return {
+                "dataset_type": dataset_type,
+                "dataset_id": item.id,
+                "subject": item.subject,
+                "quality": item.quality,
+                "status": item.status,
+                "data_as_of": item.data_as_of,
+                "provider": item.provider,
+                "freshness": freshness_info["state"],
+                "age_days": freshness_info["age_days"],
+                "freshness_threshold_days": freshness_info["threshold_days"],
+                "freshness_reference_field": freshness_info["reference_field"],
+                "observation_date_verified": freshness_info["observation_date_verified"],
+            }
+
         for dataset_type in required_types:
-            query = db.query(DatasetSnapshotRecord).filter(
-                DatasetSnapshotRecord.dataset_type.in_(_dataset_type_variants(dataset_type)),
-                DatasetSnapshotRecord.status.in_(("available", "partial")),
-            )
-            item = None
-            if subject:
-                item = query.filter(
-                    DatasetSnapshotRecord.subject == subject
-                ).order_by(
-                    DatasetSnapshotRecord.data_as_of.desc().nullslast(),
-                    DatasetSnapshotRecord.fetched_at.desc(),
-                ).first()
-                if item is None:
-                    global_query = query.filter(
-                        DatasetSnapshotRecord.subject.is_(None)
-                    ).order_by(
-                        DatasetSnapshotRecord.data_as_of.desc().nullslast(),
-                        DatasetSnapshotRecord.fetched_at.desc(),
-                    )
-                    if (_canonical_dataset_type(dataset_type) == "market"
-                            and department_id in {"market", "technical", "quant", "risk", "trade_planning"}):
-                        item = next(
-                            (candidate for candidate in global_query.all()
-                             if _global_market_snapshot_matches_subject(candidate, subject)),
-                            None,
-                        )
-                    else:
-                        item = global_query.first()
-            else:
-                item = query.order_by(
-                    DatasetSnapshotRecord.data_as_of.desc().nullslast(),
-                    DatasetSnapshotRecord.fetched_at.desc(),
-                ).first()
+            item = _select_department_snapshot(db, dataset_type, subject, department_id)
             if item is None:
                 provider_info = coverage_items.get(dataset_type, {})
                 missing.append({
@@ -314,31 +311,39 @@ def get_departments_readiness(
                     "provider": provider_info.get("provider"),
                 })
             else:
-                freshness_info = dataset_freshness({
-                    "dataset_type": item.dataset_type,
-                    "data_as_of": item.data_as_of,
-                    "fetched_at": item.fetched_at,
-                    "status": item.status,
+                available.append(freshness_entry(item, dataset_type))
+
+        for group in required_groups:
+            matched = next(
+                ((dataset_type, item) for dataset_type in group
+                 if (item := _select_department_snapshot(db, dataset_type, subject, department_id)) is not None),
+                None,
+            )
+            if matched is None:
+                missing_groups.append({"any_of": group})
+            else:
+                dataset_type, item = matched
+                available_groups.append({
+                    "any_of": group,
+                    "matched_type": dataset_type,
+                    **freshness_entry(item, dataset_type),
                 })
-                available.append({
-                    "dataset_type": dataset_type,
-                    "dataset_id": item.id,
-                    "subject": item.subject,
-                    "quality": item.quality,
-                    "status": item.status,
-                    "data_as_of": item.data_as_of,
-                    "provider": item.provider,
-                    "freshness": freshness_info["state"],
-                    "age_days": freshness_info["age_days"],
-                    "freshness_threshold_days": freshness_info["threshold_days"],
-                    "freshness_reference_field": freshness_info["reference_field"],
-                    "observation_date_verified": freshness_info["observation_date_verified"],
-                })
-        partial_count = sum(item["status"] == "partial" for item in available)
-        fresh_count = sum(item["freshness"] == "fresh" for item in available)
-        stale_count = sum(item["freshness"] == "stale" for item in available)
-        unknown_freshness_count = sum(item["freshness"] == "unknown" for item in available)
-        unavailable_freshness_count = sum(item["freshness"] == "unavailable" for item in available)
+
+        for dataset_type in optional_types:
+            item = _select_department_snapshot(db, dataset_type, subject, department_id)
+            if item is None:
+                optional_missing.append(dataset_type)
+            else:
+                optional_available.append(freshness_entry(item, dataset_type))
+
+        required_count = len(required_types) + len(required_groups)
+        mandatory_available = available + available_groups
+        missing_count = len(missing) + len(missing_groups)
+        partial_count = sum(item["status"] == "partial" for item in mandatory_available)
+        fresh_count = sum(item["freshness"] == "fresh" for item in mandatory_available)
+        stale_count = sum(item["freshness"] == "stale" for item in mandatory_available)
+        unknown_freshness_count = sum(item["freshness"] == "unknown" for item in mandatory_available)
+        unavailable_freshness_count = sum(item["freshness"] == "unavailable" for item in mandatory_available)
         report_count = db.query(DepartmentReportRecord).filter(
             DepartmentReportRecord.department_id == department_id
         ).count()
@@ -348,26 +353,32 @@ def get_departments_readiness(
             "implementation_status": department["implementation_status"],
             "analysis_supported": department_id in supported_analysis_departments(),
             "workflow_supported": department_id in {"research_pack", "overall"},
-            "required_count": len(required_types),
-            "available_count": len(available),
-            "missing_count": len(missing),
+            "required_count": required_count,
+            "available_count": len(mandatory_available),
+            "missing_count": missing_count,
             "partial_count": partial_count,
             "fresh_count": fresh_count,
             "stale_count": stale_count,
             "unknown_freshness_count": unknown_freshness_count,
             "unavailable_freshness_count": unavailable_freshness_count,
-            "coverage": round(len(available) / len(required_types), 4) if required_types else None,
+            "coverage": round(len(mandatory_available) / required_count, 4) if required_count else None,
             "readiness_state": (
-                "data_requirements_missing" if required_types and missing
-                else "partial_data_present" if required_types and partial_count
-                else "stale_data_present" if required_types and stale_count
-                else "freshness_unknown" if required_types and unknown_freshness_count
-                else "data_requirements_met" if required_types
+                "data_requirements_missing" if required_count and missing_count
+                else "partial_data_present" if required_count and partial_count
+                else "stale_data_present" if required_count and stale_count
+                else "freshness_unknown" if required_count and unknown_freshness_count
+                else "data_requirements_met" if required_count
                 else "workflow_available" if department_id in {"overall", "research_pack"}
                 else "no_fixed_dataset_requirement"
             ),
             "available": available,
             "missing": missing,
+            "required_dataset_groups": required_groups,
+            "available_groups": available_groups,
+            "missing_groups": missing_groups,
+            "optional_dataset_types": optional_types,
+            "optional_available": optional_available,
+            "optional_missing": optional_missing,
             "report_count": report_count,
         })
     return {
