@@ -50,3 +50,28 @@ def input_data_reliability(
         "input_data_excluded_record_ratio": round(excluded_ratio, 4),
         "input_data_freshness_included": False,
     }
+
+
+
+def input_data_reliability_for_snapshots(
+    snapshots: dict[str, DatasetSnapshot],
+    diagnostics_by_dataset: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """複数入力の信頼性を入力別に保持し、最も低い値を保守的な全体値として返す。
+
+    平均値で低品質データを隠さない。入力別内訳を必ず残し、
+    freshnessは各snapshotのdata_as_ofを使う別処理に委ねる。
+    """
+    diagnostics_by_dataset = diagnostics_by_dataset or {}
+    by_dataset = {
+        name: input_data_reliability(snapshot, diagnostics_by_dataset.get(name))
+        for name, snapshot in sorted(snapshots.items())
+    }
+    values = [item["input_data_reliability"] for item in by_dataset.values()]
+    return {
+        "input_data_reliability": min(values) if values else None,
+        "input_data_reliability_aggregation": "minimum",
+        "input_data_reliability_by_dataset": by_dataset,
+        "input_data_reliability_input_count": len(by_dataset),
+        "input_data_freshness_included": False,
+    }
