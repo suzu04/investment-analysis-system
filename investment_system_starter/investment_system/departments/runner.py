@@ -117,6 +117,12 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
 
     for item in snapshots:
         key = DATASET_ALIASES.get(item.dataset_type, item.dataset_type)
+
+        # market価格は分析対象銘柄と一致するデータだけを使う。
+        # 他銘柄のスナップショットを新しさだけで代用すると、指数価格で個別株を分析する事故になる。
+        if key == "market" and item.subject not in (None, symbol):
+            continue
+
         previous = newest_by_type.get(key)
         if previous is None or freshness_key(item) > freshness_key(previous):
             newest_by_type[key] = item
@@ -150,10 +156,56 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
             if normalization_warnings and len(normalization_warnings) > len(item.warnings or [])
             else item.status
         )
+        if key == "market":
+            row_symbol_keys = ("symbol", "ticker", "instrument", "instrument_id", "code")
+            if item.subject is None:
+                # 全体スナップショットは、行ごとに対象銘柄を特定できる場合のみ利用する。
+                tagged_records = [
+                    row for row in records
+                    if any(row.get(field) is not None and str(row.get(field)).strip()
+                           for field in row_symbol_keys)
+                ]
+                matching_records = [
+                    row for row in tagged_records
+                    if any(str(row.get(field)).strip() == symbol
+                           for field in row_symbol_keys
+                           if row.get(field) is not None and str(row.get(field)).strip())
+                ]
+                if matching_records:
+                    excluded = len(records) - len(matching_records)
+                    records = matching_records
+                    if excluded:
+                        normalization_warnings.append(
+                            f"全体marketデータから対象銘柄 {symbol} の行のみを抽出し、他銘柄・銘柄不明の行を{excluded}件除外しました。"
+                        )
+                else:
+                    records = []
+                    normalization_warnings.append(
+                        f"marketデータに対象銘柄 {symbol} を特定できる行がないため、個別銘柄の価格分析には使用しません。"
+                    )
+            else:
+                # 銘柄スコープ付きスナップショットでも、明示された他銘柄行は混入させない。
+                mismatched = [
+                    row for row in records
+                    if any(row.get(field) is not None and str(row.get(field)).strip()
+                           and str(row.get(field)).strip() != symbol
+                           for field in row_symbol_keys)
+                ]
+                if mismatched:
+                    records = [
+                        row for row in records
+                        if not any(row.get(field) is not None and str(row.get(field)).strip()
+                                   and str(row.get(field)).strip() != symbol
+                                   for field in row_symbol_keys)
+                    ]
+                    normalization_warnings.append(
+                        f"marketデータから対象銘柄 {symbol} と一致しない行を{len(mismatched)}件除外しました。"
+                    )
+
         datasets[key] = DatasetSnapshot(
             dataset=key,
             snapshot_id=getattr(item, "id", None),
-            symbol=item.subject,
+            symbol=item.subject if item.subject is not None else (symbol if key == "market" and records else None),
             records=records,
             source=item.provider,
             fetched_at=item.fetched_at,
