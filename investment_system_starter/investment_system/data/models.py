@@ -112,7 +112,7 @@ class DatasetSnapshotRecord(Base):
     coverage: Mapped[dict] = mapped_column(JSON, default=dict)
     payload: Mapped[dict] = mapped_column(JSON)
     warnings: Mapped[list] = mapped_column(JSON, default=list)
-    schema_version: Mapped[str] = mapped_column(String(16), default="1.0")
+    schema_version: Mapped[str] = mapped_column(String(16), default="1.1")
 
 
 class DepartmentReportRecord(Base):
