@@ -140,12 +140,28 @@ class SectorAnalysis(AnalysisDepartment):
 
         sector_results = {}
         for sector, symbols in sorted(sectors.items()):
-            price_values = [price_stats[s]["momentum_20"] for s in symbols
-                            if s in price_stats and price_stats[s]["momentum_20"] is not None]
-            daily_values = [price_stats[s]["daily_return"] for s in symbols
-                            if s in price_stats and price_stats[s]["daily_return"] is not None]
-            volume_values = [price_stats[s]["volume_ratio_5d_20d"] for s in symbols
-                             if s in price_stats and price_stats[s]["volume_ratio_5d_20d"] is not None]
+            sector_price_stats = [price_stats[s] for s in symbols if s in price_stats]
+            market_as_of_dates = sorted({
+                row["data_as_of"] for row in sector_price_stats if row.get("data_as_of")
+            })
+            market_period_aligned = (
+                bool(sector_price_stats)
+                and len(market_as_of_dates) == 1
+                and all(row.get("data_as_of") for row in sector_price_stats)
+            )
+            # 終値の最終観測日が異なる銘柄を同じ期間の相対比較に混ぜない。
+            price_values = [
+                row["momentum_20"] for row in sector_price_stats
+                if market_period_aligned and row["momentum_20"] is not None
+            ]
+            daily_values = [
+                row["daily_return"] for row in sector_price_stats
+                if market_period_aligned and row["daily_return"] is not None
+            ]
+            volume_values = [
+                row["volume_ratio_5d_20d"] for row in sector_price_stats
+                if market_period_aligned and row["volume_ratio_5d_20d"] is not None
+            ]
             sector_fundamentals = [fundamentals[s] for s in symbols if s in fundamentals]
             sector_flows = [flow_rows[s] for s in symbols if s in flow_rows]
             sector_earnings = [earnings_rows[s] for s in symbols if s in earnings_rows]
@@ -188,7 +204,9 @@ class SectorAnalysis(AnalysisDepartment):
                         flow_metrics[key + "_median"] = median(vals)
             sector_results[sector] = {
                 "constituent_count": len(symbols),
-                "market_coverage_count": len(price_stats.keys() & set(symbols)),
+                "market_coverage_count": len(sector_price_stats),
+                "market_period_aligned": market_period_aligned,
+                "market_as_of_dates": market_as_of_dates,
                 "momentum_20_median": median(price_values) if price_values else None,
                 "momentum_20_positive_ratio": (
                     sum(x > 0 for x in price_values) / len(price_values) if price_values else None
@@ -252,18 +270,23 @@ class SectorAnalysis(AnalysisDepartment):
                               if values["earnings_coverage_count"] and not values["earnings_period_aligned"]]
         unaligned_flows = [name for name, values in sector_results.items()
                            if values["flow_coverage_count"] and not values["flow_period_aligned"]]
+        unaligned_market = [name for name, values in sector_results.items()
+                            if values["market_coverage_count"] and not values["market_period_aligned"]]
         if unaligned_fundamental:
             risks.append("財務の会計期間が揃わないため中央値を算出していない業種: " + ", ".join(unaligned_fundamental))
         if unaligned_earnings:
             risks.append("決算の比較期間が揃わないためサプライズ中央値を算出していない業種: " + ", ".join(unaligned_earnings))
         if unaligned_flows:
             risks.append("資金フローの観測日が揃わないため中央値を算出していない業種: " + ", ".join(unaligned_flows))
+        if unaligned_market:
+            risks.append("価格データの最終観測日が揃わないため相対モメンタム等を算出していない業種: " + ", ".join(unaligned_market))
         if market_diagnostics["invalid_close_rows"] + market_diagnostics["invalid_date_rows"] + market_diagnostics["duplicate_date_rows"]:
             risks.append("市場データの不正終値・不正日付・重複日を除外して集計しました。")
         limitations = [
             "セクター集計は登録された構成銘柄に依存し、未登録銘柄や指数構成変更を自動補正しません。",
             "regionが登録された銘柄は地域/セクター単位で分離します。region未設定の銘柄は地域不明としてセクター名だけで集計されるため、異なる地域を混在させないよう地域情報を登録してください。",
             "価格モメンタムは構成銘柄の単純中央値であり、時価総額加重セクター指数ではありません。",
+            "価格・騰落率・出来高の横断比較は構成銘柄の最終観測日が一致する場合のみ算出します。休日・取引所カレンダー差を含め、日付が一致しない場合は比較値を出しません。",
             "資金フローは銘柄別最新レコードの観測日が一致する場合のみ中央値を算出します。金額系は合計せず、通貨・倍率の統一は取込側で必要です。",
             "財務・決算指標は銘柄間で会計期間キー（period_end/fiscal_period/period/date）が一致する場合のみ横断集計します。不一致または未設定の場合は中央値を出しません。",
             "相対順位は登録対象内の順位であり、市場全体に対する順位ではありません。",
