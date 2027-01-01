@@ -102,6 +102,24 @@ def test_loader_excludes_inconsistent_ohlcv_rows_and_keeps_valid_rows():
     assert any("不正なOHLCV行2件" in warning for warning in result.warnings)
 
 
+def test_loader_excludes_fractional_share_volume():
+    loader = BacktestDataLoader(session=None)
+    snapshot = _snapshot(
+        "daily",
+        rows=[
+            _row("2026-01-01", 100, 100, volume=100.5),
+            _row("2026-01-02", 100, 101, volume=100),
+        ],
+    )
+    loader.service.search_dataset = lambda *args, **kwargs: [snapshot]
+
+    result = loader.load("TEST", date(2026, 1, 1), date(2026, 1, 2))
+
+    assert [row["date"] for row in result.records] == ["2026-01-02"]
+    assert result.records[0]["volume"] == 100
+    assert any("不正なOHLCV行1件" in warning for warning in result.warnings)
+
+
 def test_loader_reports_missing_daily_history():
     loader = BacktestDataLoader(session=None)
     loader.service.search_dataset = lambda *args, **kwargs: []
