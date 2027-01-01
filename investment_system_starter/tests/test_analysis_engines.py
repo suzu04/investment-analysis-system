@@ -630,7 +630,7 @@ def test_macro_analysis_rejects_mixed_currencies_across_observation_history():
     assert any("通貨=" in item for item in result.evidence)
 
 
-def test_shared_confidence_adjustment_penalizes_partial_and_low_quality_data():
+def test_shared_input_quality_metadata_does_not_change_method_confidence():
     from investment_system.departments.runner import apply_evidence_quality_adjustment
 
     result = AnalysisResult(
@@ -639,12 +639,14 @@ def test_shared_confidence_adjustment_penalizes_partial_and_low_quality_data():
         data_quality=DataQuality.low, data_status=DataStatus.partial,
     )
     adjusted = apply_evidence_quality_adjustment(result)
-    assert adjusted.confidence == pytest.approx(0.384)
-    assert any("データ状態=partial" in item for item in adjusted.risks)
-    assert any("データ品質=low" in item for item in adjusted.risks)
+    assert adjusted.confidence == pytest.approx(0.8)
+    assert adjusted.metrics["method_confidence"] == pytest.approx(0.8)
+    assert adjusted.data_status == DataStatus.partial
+    assert adjusted.data_quality == DataQuality.low
+    assert any("status=partial" in item and "quality=low" in item for item in adjusted.risks)
 
 
-def test_shared_confidence_uses_weakest_nonempty_input_and_preserves_warnings():
+def test_shared_input_metadata_uses_weakest_dataset_without_changing_confidence():
     from investment_system.departments.runner import apply_evidence_quality_adjustment
 
     request = AnalysisRequest(
@@ -669,13 +671,14 @@ def test_shared_confidence_uses_weakest_nonempty_input_and_preserves_warnings():
 
     adjusted = apply_evidence_quality_adjustment(result, request)
 
-    assert adjusted.confidence == pytest.approx(0.24)
+    assert adjusted.confidence == pytest.approx(0.8)
+    assert adjusted.metrics["method_confidence"] == pytest.approx(0.8)
     assert adjusted.data_quality == DataQuality.low
     assert adjusted.data_status == DataStatus.stale
     assert any("futures" in item and "限月情報" in item for item in adjusted.risks)
 
 
-def test_shared_confidence_adjustment_preserves_high_quality_available_data():
+def test_shared_input_metadata_preserves_high_quality_available_confidence():
     from investment_system.departments.runner import apply_evidence_quality_adjustment
 
     result = AnalysisResult(
@@ -688,7 +691,7 @@ def test_shared_confidence_adjustment_preserves_high_quality_available_data():
     assert adjusted.risks == []
 
 
-def test_shared_confidence_adjustment_sets_unavailable_evidence_to_zero():
+def test_shared_input_metadata_does_not_rewrite_confidence_for_unavailable_status():
     from investment_system.departments.runner import apply_evidence_quality_adjustment
 
     result = AnalysisResult(
@@ -697,8 +700,10 @@ def test_shared_confidence_adjustment_sets_unavailable_evidence_to_zero():
         data_quality=DataQuality.high, data_status=DataStatus.unavailable,
     )
     adjusted = apply_evidence_quality_adjustment(result)
-    assert adjusted.confidence == 0
-    assert any("データ状態=unavailable" in item for item in adjusted.risks)
+    assert adjusted.confidence == pytest.approx(0.8)
+    assert adjusted.data_status == DataStatus.unavailable
+    assert adjusted.metrics["method_confidence"] == pytest.approx(0.8)
+    assert any("status=unavailable" in item for item in adjusted.risks)
 
 
 
