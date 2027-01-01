@@ -24,6 +24,7 @@ from investment_system.data.models import (
 from investment_system.data.services.data_service import DataService
 from investment_system.data.services.market_data_service import MarketDataService
 from investment_system.data.services.fundamental_data_service import FundamentalDataService
+from investment_system.data.services.macro_data_service import MacroDataService
 from investment_system.data.providers.registry import list_providers, get_data_coverage
 from investment_system.departments.registry import (
     list_departments, get_department, get_department_dataset_requirements,
@@ -109,6 +110,32 @@ class FundamentalDataFetchRequest(BaseModel):
         normalized = value.strip()
         if not normalized:
             raise ValueError("symbolとmarketは空欄にできません。")
+        return normalized
+
+
+class MacroDataFetchRequest(BaseModel):
+    db_name: str = Field(..., min_length=2, max_length=8)
+    series_codes: list[str] = Field(..., min_length=1, max_length=250)
+    frequency: str = Field(..., min_length=1, max_length=2)
+    start_period: str = Field(..., min_length=4, max_length=6)
+    end_period: str = Field(..., min_length=4, max_length=6)
+
+    @field_validator("db_name", "frequency", "start_period", "end_period")
+    @classmethod
+    def normalize_macro_text(cls, value):
+        normalized = value.strip().upper()
+        if not normalized:
+            raise ValueError("必須項目を空欄にできません。")
+        return normalized
+
+    @field_validator("series_codes")
+    @classmethod
+    def normalize_series_codes(cls, values):
+        normalized = [value.strip() for value in values if isinstance(value, str)]
+        if len(normalized) != len(values) or any(not value for value in normalized):
+            raise ValueError("series_codesに空欄または文字列以外の値は指定できません。")
+        if len(set(normalized)) != len(normalized):
+            raise ValueError("series_codesに重複があります。")
         return normalized
 
 
@@ -685,6 +712,33 @@ def fetch_fundamental_data(
         return {
             "dataset": serialize_dataset(item),
             "saved_records": 1,
+            "warnings": warnings,
+            "automatic_order_execution": False,
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+@router.post("/data/fetch/macro")
+def fetch_macro_data(
+    request: MacroDataFetchRequest,
+    db: Session = Depends(get_db),
+):
+    """日本銀行の時系列統計を取得し、共通データ基盤へ保存する。"""
+    service = MacroDataService(db)
+    try:
+        item, warnings = service.fetch_and_store(
+            db_name=request.db_name,
+            series_codes=request.series_codes,
+            frequency=request.frequency,
+            start_period=request.start_period,
+            end_period=request.end_period,
+        )
+        return {
+            "dataset": serialize_dataset(item),
+            "saved_records": len(item.payload.get("records", [])),
             "warnings": warnings,
             "automatic_order_execution": False,
         }
