@@ -69,12 +69,30 @@ class BacktestDataLoader:
                         if not math.isfinite(value) or value <= 0:
                             raise ValueError(f"{key} must be positive and finite")
                         normalized[key] = value
-                    for key in ("high", "low"):
+                    for key in ("high", "low", "adjusted_close"):
                         if normalized.get(key) is not None:
+                            if isinstance(normalized[key], bool):
+                                raise ValueError(f"{key} is boolean")
                             value = float(normalized[key])
                             if not math.isfinite(value) or value <= 0:
                                 raise ValueError(f"{key} must be positive and finite")
                             normalized[key] = value
+                    if "volume" in normalized and normalized["volume"] is not None:
+                        volume = normalized["volume"]
+                        if isinstance(volume, bool):
+                            raise ValueError("volume is boolean")
+                        volume = float(volume)
+                        if not math.isfinite(volume) or volume < 0:
+                            raise ValueError("volume must be non-negative and finite")
+                        normalized["volume"] = volume
+                    high = normalized.get("high")
+                    low = normalized.get("low")
+                    if high is not None and high < max(normalized["open"], normalized["close"]):
+                        raise ValueError("high is below open or close")
+                    if low is not None and low > min(normalized["open"], normalized["close"]):
+                        raise ValueError("low is above open or close")
+                    if high is not None and low is not None and high < low:
+                        raise ValueError("high is below low")
                 except (KeyError, TypeError, ValueError, OverflowError):
                     invalid_count += 1
                     continue
@@ -107,7 +125,7 @@ class BacktestDataLoader:
                 f"履歴の連続性を補うため{len(snapshots)}件の市場snapshotを統合しました。"
             )
         if invalid_count:
-            warnings.append(f"不正な価格行{invalid_count}件を除外しました。")
+            warnings.append(f"不正なOHLCV行{invalid_count}件を除外しました。")
         if duplicate_count:
             warnings.append(
                 f"複数snapshot間の日付重複{duplicate_count}件は最新取得snapshotを優先しました。"
