@@ -3,6 +3,7 @@ import json
 import numpy as np
 from datetime import date, datetime
 from investment_system.common.schemas import AnalysisRequest, AnalysisResult, Signal
+from investment_system.common.data_reliability import input_data_reliability
 from investment_system.departments.base import AnalysisDepartment
 
 
@@ -142,7 +143,7 @@ class MacroAnalysis(AnalysisDepartment):
         if not scores:
             return AnalysisResult(department=self.name, symbol=request.symbol, signal=Signal.unavailable,
                 score=0, confidence=0, summary="総合スコアに使用できるマクロ指標がありません。参考観測値は指標として保持しました。",
-                evidence=evidence, metrics={**metrics, "observation_date": observation_date},
+                evidence=evidence, metrics={**metrics, "observation_date": observation_date, **input_data_reliability(snapshot)},
                 risks=["GDP成長率・政策金利変化・失業率変化、または目標値付きインフレ率が必要です。"],
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
                 data_quality=snapshot.quality, data_status=snapshot.status,
