@@ -100,6 +100,23 @@ def test_review_flags_metadata_conflicts_for_same_subject_and_dataset_type():
     assert {item["field"] for item in issue["details"]} == {"unit", "currency", "timezone"}
 
 
+def test_review_flags_missing_metadata_when_comparable_dataset_has_value():
+    datasets = [
+        {"dataset_id": "market-with-currency", "dataset_type": "market", "subject": "7203.T",
+         "unit": "JPY/share", "currency": "JPY", "timezone": "Asia/Tokyo",
+         "quality": "high", "status": "available", "payload": {}},
+        {"dataset_id": "market-without-currency", "dataset_type": "market_ohlcv", "subject": "7203.T",
+         "unit": "JPY/share", "timezone": "Asia/Tokyo",
+         "quality": "high", "status": "available", "payload": {}},
+    ]
+    result = review_research_package({"reports": [], "datasets": datasets})
+    issue = next(x for x in result["issues"] if x["type"] == "incomplete_data_metadata")
+    detail = next(item for item in issue["details"] if item["field"] == "currency")
+    assert detail["known_values"] == ["JPY"]
+    assert detail["known_dataset_ids"] == ["market-with-currency"]
+    assert detail["missing_dataset_ids"] == ["market-without-currency"]
+
+
 def test_review_does_not_compare_metadata_across_different_subjects():
     datasets = [
         {"dataset_id": "jpy", "dataset_type": "market", "subject": "7203.T",
