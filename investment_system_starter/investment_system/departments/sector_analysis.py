@@ -19,17 +19,31 @@ def _number(value: Any) -> float | None:
     return result if math.isfinite(result) else None
 
 
-def _latest_by_symbol(records: list[dict], value_keys: tuple[str, ...]) -> dict[str, dict]:
+def _latest_by_symbol(records: list[dict]) -> tuple[dict[str, dict], set[str]]:
+    """Return latest rows and symbols with conflicting rows at the latest date."""
     grouped = defaultdict(list)
     for row in records:
         symbol = str(row.get("symbol") or row.get("ticker") or "").strip()
         if symbol:
             grouped[symbol].append(row)
     result = {}
+    ambiguous = set()
     for symbol, rows in grouped.items():
-        rows.sort(key=lambda row: str(row.get("date") or row.get("period_end") or row.get("as_of") or ""))
-        result[symbol] = rows[-1]
-    return result
+        dated = [
+            (str(row.get("date") or row.get("period_end") or row.get("as_of") or "").strip(), row)
+            for row in rows
+        ]
+        latest_date = max((date for date, _ in dated), default="")
+        latest_rows = [row for date, row in dated if date == latest_date]
+        # Exact duplicate imports are harmless; distinct same-date records may
+        # represent different periods, participants, or accounting definitions.
+        unique_rows = {repr(sorted(row.items())) for row in latest_rows}
+        if len(unique_rows) > 1:
+            ambiguous.add(symbol)
+            continue
+        if latest_rows:
+            result[symbol] = latest_rows[0]
+    return result, ambiguous
 
 
 class SectorAnalysis(AnalysisDepartment):
@@ -111,11 +125,11 @@ class SectorAnalysis(AnalysisDepartment):
             }
 
         fundamental = datasets.get("fundamental")
-        fundamentals = _latest_by_symbol(fundamental.records, ("revenue_growth", "earnings_growth", "roe", "pe")) if fundamental else {}
+        fundamentals, ambiguous_fundamental_symbols = _latest_by_symbol(fundamental.records) if fundamental else ({}, set())
         flows = datasets.get("flows")
-        flow_rows = _latest_by_symbol(flows.records, ("net_flow", "flow_pct", "etf_flow", "institutional_net")) if flows else {}
+        flow_rows, ambiguous_flow_symbols = _latest_by_symbol(flows.records) if flows else ({}, set())
         earnings = datasets.get("earnings")
-        earnings_rows = _latest_by_symbol(earnings.records, ("surprise_pct", "eps_surprise_pct", "revenue_surprise_pct")) if earnings else {}
+        earnings_rows, ambiguous_earnings_symbols = _latest_by_symbol(earnings.records) if earnings else ({}, set())
 
         sectors = defaultdict(list)
         for symbol, info in members.items():
@@ -202,6 +216,12 @@ class SectorAnalysis(AnalysisDepartment):
             risks.append("未取得または未登録の比較データ: " + ", ".join(missing_types))
         if not price_stats:
             risks.append("価格履歴がないため相対強度を算出できません。")
+        if ambiguous_fundamental_symbols:
+            risks.append("財務データの同一最新日付に異なる複数レコードがある銘柄を集計から除外: " + ", ".join(sorted(ambiguous_fundamental_symbols)))
+        if ambiguous_flow_symbols:
+            risks.append("資金フローデータの同一最新日付に異なる複数レコードがある銘柄を集計から除外: " + ", ".join(sorted(ambiguous_flow_symbols)))
+        if ambiguous_earnings_symbols:
+            risks.append("決算データの同一最新日付に異なる複数レコードがある銘柄を集計から除外: " + ", ".join(sorted(ambiguous_earnings_symbols)))
         if market_diagnostics["invalid_close_rows"] + market_diagnostics["invalid_date_rows"] + market_diagnostics["duplicate_date_rows"]:
             risks.append("市場データの不正終値・不正日付・重複日を除外して集計しました。")
         limitations = [
@@ -219,6 +239,11 @@ class SectorAnalysis(AnalysisDepartment):
             "sector_count": len(sector_results),
             "constituent_count": len(members),
             "coverage_counts": coverage_counts,
+            "ambiguous_latest_record_symbols": {
+                "fundamental": sorted(ambiguous_fundamental_symbols),
+                "flows": sorted(ambiguous_flow_symbols),
+                "earnings": sorted(ambiguous_earnings_symbols),
+            },
             "market_series_diagnostics": market_diagnostics,
             "sectors": sector_results,
             "relative_strength_ranking": [
