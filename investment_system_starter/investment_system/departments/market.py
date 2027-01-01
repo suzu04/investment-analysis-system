@@ -4,6 +4,8 @@ import pandas as pd
 
 from investment_system.common.schemas import AnalysisRequest, AnalysisResult, Signal
 from investment_system.departments.base import AnalysisDepartment
+from investment_system.common.schemas import DataStatus
+from investment_system.departments.market_series import normalize_market_frame
 
 
 class MarketAnalysis(AnalysisDepartment):
@@ -18,22 +20,18 @@ class MarketAnalysis(AnalysisDepartment):
                 summary="市場価格データが未登録です。",
                 risks=["市場価格・出来高データ未接続"],
             )
-        frame = pd.DataFrame(snapshot.records)
-        if "close" not in frame:
-            return AnalysisResult(
-                department=self.name, symbol=request.symbol,
-                signal=Signal.unavailable, score=0, confidence=0,
-                summary="marketデータにclose列がありません。",
-                risks=["終値データ不足"],
-            )
-        close = pd.to_numeric(frame["close"], errors="coerce").dropna()
+        frame, diagnostics = normalize_market_frame(snapshot.records)
+        close = frame["close"] if "close" in frame else pd.Series(dtype=float)
         if len(close) < 5:
             return AnalysisResult(
                 department=self.name, symbol=request.symbol,
                 signal=Signal.unavailable, score=0, confidence=0,
-                summary="市場トレンド評価には終値が5本以上必要です。",
-                metrics={"observations": int(len(close))},
-                risks=["価格履歴不足"],
+                summary="市場トレンド評価には有効な終値が5本以上必要です。",
+                metrics={**diagnostics},
+                risks=["価格履歴不足または不正データ除外後の履歴不足"],
+                data_as_of=snapshot.data_as_of, source=snapshot.source,
+                data_quality=snapshot.quality, data_status=DataStatus.partial,
+                limitations=["無効終値・無効日付・重複日を除外し、日付順に正規化した後に必要本数を判定します。"],
             )
         returns = close.pct_change().dropna()
         momentum20 = float(close.iloc[-1] / close.iloc[max(0, len(close)-21)] - 1)
@@ -51,8 +49,10 @@ class MarketAnalysis(AnalysisDepartment):
             summary=f"直近20営業日相当の価格モメンタムは{momentum20:.1%}。",
             evidence=[f"終値観測数={len(close)}", f"年率換算変動率={volatility:.1%}"],
             risks=["単一銘柄データのみでは市場全体の騰落銘柄数・市場幅を評価できません。"],
-            metrics={"momentum_20": momentum20, "annualized_volatility": volatility, "volume_ratio_5d_20d": volume_ratio, "observations": int(len(close))},
+            metrics={"momentum_20": momentum20, "annualized_volatility": volatility, "volume_ratio_5d_20d": volume_ratio, **diagnostics},
             data_as_of=snapshot.data_as_of, source=snapshot.source,
-            data_quality=snapshot.quality, data_status=snapshot.status,
+            data_quality=snapshot.quality,
+            data_status=DataStatus.partial if diagnostics["invalid_close_rows"] + diagnostics["invalid_date_rows"] + diagnostics["duplicate_date_rows"] else snapshot.status,
+            risks=["単一銘柄データのみでは市場全体の騰落銘柄数・市場幅を評価できません。"] + (["不正な終値・日付または重複日を除外して計算しました。"] if diagnostics["invalid_close_rows"] + diagnostics["invalid_date_rows"] + diagnostics["duplicate_date_rows"] else []),
             methodology="終値モメンタムと過去リターン標準偏差による市場状態の簡易評価",
         )
