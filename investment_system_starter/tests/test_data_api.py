@@ -456,12 +456,10 @@ def test_rerun_after_new_dataset_keeps_previous_report_and_uses_new_snapshot(cli
             "data_as_of": data_as_of,
             "quality": "high",
             "status": "available",
-            "coverage": {"records": 2},
+            "coverage": {"records": 1},
             "payload": {"records": [
                 {"date": data_as_of[:10], "open": close - 1, "high": close + 1,
                  "low": close - 2, "close": close, "volume": 1000},
-                {"date": data_as_of[:10], "open": close - 1, "high": close + 2,
-                 "low": close - 2, "close": close + 1, "volume": 1200},
             ]},
             "warnings": [],
         })
