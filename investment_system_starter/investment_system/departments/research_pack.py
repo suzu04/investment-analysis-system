@@ -162,6 +162,8 @@ def review_research_package(package: dict) -> dict:
     metadata_by_type_subject = defaultdict(list)
     dataset_integrity_issues = []
     subject_mismatches = []
+    report_subject_mismatches = []
+    reports_by_id = {item.get("report_id"): item for item in reports if item.get("report_id")}
 
     for report in reports:
         department = report.get("department_id") or "unknown"
@@ -182,6 +184,21 @@ def review_research_package(package: dict) -> dict:
         if report.get("status") != "available":
             unverified.append({"type": "report_status", "report_id": report.get("report_id"),
                                "status": report.get("status") or "unknown"})
+        for upstream_id in report.get("upstream_report_ids") or []:
+            upstream = reports_by_id.get(upstream_id)
+            if not upstream:
+                continue
+            report_subject = report.get("subject")
+            upstream_subject = upstream.get("subject")
+            if report_subject and upstream_subject and report_subject != upstream_subject:
+                report_subject_mismatches.append({
+                    "report_id": report.get("report_id"),
+                    "department_id": department,
+                    "report_subject": report_subject,
+                    "upstream_report_id": upstream_id,
+                    "upstream_department_id": upstream.get("department_id"),
+                    "upstream_subject": upstream_subject,
+                })
         for dataset_id in report.get("input_dataset_ids") or []:
             dataset = datasets_by_id.get(dataset_id)
             if not dataset:
@@ -331,6 +348,12 @@ def review_research_package(package: dict) -> dict:
             "type": "report_dataset_subject_mismatch",
             "details": subject_mismatches,
             "message": "部門レポートの対象銘柄と入力データセットの対象銘柄が一致しません。異なる対象のデータを根拠として混在させないでください。",
+        })
+    if report_subject_mismatches:
+        issues.append({
+            "type": "upstream_report_subject_mismatch",
+            "details": report_subject_mismatches,
+            "message": "レポートと上流レポートの対象銘柄が一致しません。異なる対象の分析を同一の根拠系列として扱わないでください。",
         })
     if metadata_conflicts:
         issues.append({
