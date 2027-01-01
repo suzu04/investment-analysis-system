@@ -257,7 +257,8 @@ def get_departments_readiness(
                         DatasetSnapshotRecord.data_as_of.desc().nullslast(),
                         DatasetSnapshotRecord.fetched_at.desc(),
                     )
-                    if _canonical_dataset_type(dataset_type) == "market":
+                    if (_canonical_dataset_type(dataset_type) == "market"
+                            and department_id in {"market", "technical", "quant", "risk", "trade_planning"}):
                         item = next(
                             (candidate for candidate in global_query.all()
                              if _global_market_snapshot_matches_subject(candidate, subject)),
