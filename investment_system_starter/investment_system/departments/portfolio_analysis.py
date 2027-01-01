@@ -163,7 +163,8 @@ class PortfolioAnalysis(AnalysisDepartment):
         returns_currency_compatible = len(currencies) <= 1 and not (currencies and currency_missing)
         if not returns_currency_compatible:
             risks.append("複数通貨または通貨不明の保有があるため、為替変動を含まないdaily_returnsからポートフォリオ変動率を算出していません。")
-        for item in holdings if returns_currency_compatible else []:
+        return_items = holdings if returns_currency_compatible else []
+        for item in return_items:
             raw = item.get("daily_returns")
             if not isinstance(raw, list) or len(raw) < 2:
                 return_arrays = []
