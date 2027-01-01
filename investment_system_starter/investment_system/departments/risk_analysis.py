@@ -10,6 +10,7 @@ from investment_system.common.schemas import (
     AnalysisRequest, AnalysisResult, DataQuality, DataStatus, Signal,
 )
 from investment_system.departments.base import AnalysisDepartment
+from investment_system.common.data_reliability import input_data_reliability
 from investment_system.departments.market_series import normalize_market_frame
 
 
@@ -89,6 +90,8 @@ class RiskAnalysis(AnalysisDepartment):
             "period_start": str(frame.iloc[0].get("date", "")),
             "period_end": str(frame.iloc[-1].get("date", "")),
             **diagnostics,
+            **input_data_reliability(snapshot, diagnostics),
+            "method_confidence": round(min(0.9, 0.35 + len(returns) / 1000), 4),
         }
         risks = []
         if annual_vol > 0.30:
