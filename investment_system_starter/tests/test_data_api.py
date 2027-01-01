@@ -473,6 +473,43 @@ def test_end_to_end_all_departments_to_ai_research_package(client):
     assert package["missing_dataset_ids"] == []
     assert package["missing_report_ids"] == []
 
+    # 保存後の再取得・部門別集計・レポート/データの系譜まで同じ流れで確認する。
+    saved_report_id = research_report["report_id"]
+    reloaded = client.get(f"/api/v1/reports/{saved_report_id}")
+    assert reloaded.status_code == 200, reloaded.text
+    assert reloaded.json()["report_id"] == saved_report_id
+    assert reloaded.json()["department_id"] == "research_pack"
+    assert set(reloaded.json()["upstream_report_ids"]) == {
+        item["report_id"] for item in department_reports
+    }
+
+    summary = client.get("/api/v1/reports/summary")
+    assert summary.status_code == 200, summary.text
+    research_summary = next(
+        item for item in summary.json()["departments"]
+        if item["department_id"] == "research_pack"
+    )
+    assert research_summary["report_count"] == 1
+    assert research_summary["latest_report"]["report_id"] == saved_report_id
+
+    lineage = client.get("/api/v1/reports/lineage", params={
+        "subject": subject,
+        "department_id": "research_pack",
+    })
+    assert lineage.status_code == 200, lineage.text
+    lineage_body = lineage.json()
+    lineage_report_ids = {
+        node["id"] for node in lineage_body["nodes"]
+        if node.get("node_type") == "report"
+    }
+    lineage_dataset_ids = {
+        node["id"] for node in lineage_body["nodes"]
+        if node.get("node_type") == "dataset"
+    }
+    assert {saved_report_id, *(item["report_id"] for item in department_reports)}.issubset(lineage_report_ids)
+    assert set(dataset_ids).issubset(lineage_dataset_ids)
+    assert lineage_body["missing_references"] == []
+
     exported = client.post("/api/v1/research-packages/export-markdown", json={
         "report_ids": [research_report["report_id"]],
         "include_lineage": True,
