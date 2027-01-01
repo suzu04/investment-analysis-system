@@ -541,6 +541,37 @@ def test_shared_confidence_adjustment_penalizes_partial_and_low_quality_data():
     assert any("データ品質=low" in item for item in adjusted.risks)
 
 
+def test_shared_confidence_uses_weakest_nonempty_input_and_preserves_warnings():
+    from investment_system.departments.runner import apply_evidence_quality_adjustment
+
+    request = AnalysisRequest(
+        symbol="TEST",
+        datasets={
+            "derivatives": DatasetSnapshot(
+                dataset="derivatives", records=[{"open_interest": 100}],
+                source="test", quality=DataQuality.high, status=DataStatus.available,
+            ),
+            "futures": DatasetSnapshot(
+                dataset="futures", records=[{"close": 100}],
+                source="test", quality=DataQuality.low, status=DataStatus.stale,
+                warnings=["限月情報の一部が欠損"],
+            ),
+        },
+    )
+    result = AnalysisResult(
+        department="market_structure", symbol="TEST", signal=Signal.neutral,
+        score=0.0, confidence=0.8, summary="test",
+        data_quality=DataQuality.high, data_status=DataStatus.available,
+    )
+
+    adjusted = apply_evidence_quality_adjustment(result, request)
+
+    assert adjusted.confidence == pytest.approx(0.24)
+    assert adjusted.data_quality == DataQuality.low
+    assert adjusted.data_status == DataStatus.stale
+    assert any("futures" in item and "限月情報" in item for item in adjusted.risks)
+
+
 def test_shared_confidence_adjustment_preserves_high_quality_available_data():
     from investment_system.departments.runner import apply_evidence_quality_adjustment
 
