@@ -70,6 +70,38 @@ def test_runner_registers_department_and_marks_missing_input_categories():
     assert any("未登録データ種別" in warning for warning in result.risks)
 
 
+def test_market_structure_includes_jpx_market_wide_flow_as_separate_context():
+    request = AnalysisRequest(symbol="7203.T", datasets={
+        "futures": DatasetSnapshot(
+            dataset="futures", symbol="7203.T",
+            records=[{"date": "2026-12-25", "contract": "7203-202703",
+                      "expiry": "2027-03-12", "close": 3000, "open_interest": 100}],
+            source="test", quality=DataQuality.high, status=DataStatus.available,
+        ),
+        "flows": DatasetSnapshot(
+            dataset="flows", symbol=None,
+            records=[
+                {"date": "2026-12-25", "market_segment": "TSE_PRIME",
+                 "participant": "海外投資家", "net_flow": 1200,
+                 "buy_value": 1500, "sell_value": 300},
+                {"date": "2026-12-25", "market_segment": "TSE_PRIME",
+                 "participant": "個人", "net_flow": -400,
+                 "buy_value": 600, "sell_value": 1000},
+            ],
+            source="jpx:investor_type_weekly", unit="thousand_jpy",
+            currency="JPY", quality=DataQuality.high, status=DataStatus.available,
+        ),
+    })
+    result = MarketStructureAnalysis().analyze(request)
+    flow_context = result.metrics["jpx_investor_flows"]
+    assert flow_context["scope"] == "market_wide"
+    assert flow_context["market_segment"] == "TSE_PRIME"
+    assert flow_context["participants"]["海外投資家"]["net_flow"] == 1200
+    assert any("個別銘柄" in item for item in result.limitations)
+    assert result.signal == Signal.neutral
+    assert result.score == 0.0
+
+
 def test_no_market_structure_data_returns_unavailable():
     result = MarketStructureAnalysis().analyze(AnalysisRequest(symbol="^N225", datasets={}))
     assert result.signal == Signal.unavailable
