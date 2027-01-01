@@ -25,6 +25,7 @@ from investment_system.data.services.data_service import DataService
 from investment_system.data.services.market_data_service import MarketDataService
 from investment_system.data.services.fundamental_data_service import FundamentalDataService
 from investment_system.data.services.macro_data_service import MacroDataService
+from investment_system.data.providers.bank_of_japan import BankOfJapanProvider
 from investment_system.data.providers.registry import list_providers, get_data_coverage
 from investment_system.departments.registry import (
     list_departments, get_department, get_department_dataset_requirements,
@@ -714,6 +715,34 @@ def fetch_fundamental_data(
             "saved_records": 1,
             "warnings": warnings,
             "automatic_order_execution": False,
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+@router.get("/data/providers/bank-of-japan/series")
+def search_boj_series(
+    db_name: str = Query(..., min_length=2, max_length=8),
+    q: str | None = Query(default=None, max_length=100),
+    limit: int = Query(default=50, ge=1, le=200),
+):
+    """日本銀行の統計系列メタデータを検索し、実在する系列コードを確認する。"""
+    try:
+        series = BankOfJapanProvider().fetch_metadata(db_name=db_name)
+        if q and q.strip():
+            keyword = q.strip().casefold()
+            series = [
+                item for item in series
+                if keyword in " ".join(str(value or "") for value in item.values()).casefold()
+            ]
+        return {
+            "db_name": db_name.upper(),
+            "count": len(series[:limit]),
+            "total_matches": len(series),
+            "results": series[:limit],
+            "notice": "系列コード・頻度・単位・収録期間を確認してから取得APIへ指定してください。",
         }
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
