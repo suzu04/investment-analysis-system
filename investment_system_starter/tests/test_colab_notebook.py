@@ -21,3 +21,7 @@ def test_colab_workspace_notebook_is_valid_and_python_cells_compile():
     assert "execution_authorized" in all_source
     assert "/api/v1/backtesting/run" in all_source
     assert "COLAB-SMOKE-BT" in all_source
+    assert "/api/v1/departments/analyze-all" in all_source
+    assert "/api/v1/research-packages/build" in all_source
+    assert "/api/v1/reports/lineage" in all_source
+    assert "/api/v1/system/overview-report" in all_source
