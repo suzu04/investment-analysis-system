@@ -306,11 +306,15 @@ class SectorAnalysis(AnalysisDepartment):
                 value = row.get("currency")
                 if value is None and isinstance(row.get("currencies"), dict):
                     value = row["currencies"].get("default")
+                if value is None and flows is not None:
+                    value = getattr(flows, "currency", None)
                 return str(value).strip().upper() if value is not None and str(value).strip() else None
 
             def flow_unit(row, key):
                 units = row.get("units") if isinstance(row.get("units"), dict) else {}
                 value = row.get(f"{key}_unit", units.get(key))
+                if value is None and flows is not None:
+                    value = getattr(flows, "unit", None)
                 return str(value).strip().lower() if value is not None and str(value).strip() else None
 
             if flow_period_aligned:
