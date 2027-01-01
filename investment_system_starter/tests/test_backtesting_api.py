@@ -168,6 +168,7 @@ def test_backtesting_run_rejects_boolean_or_string_numeric_parameters():
             ("initial_capital", True),
             ("commission_rate", "0.001"),
             ("slippage_rate", False),
+            ("risk_free_rate", True),
         ):
             response = client.post(
                 "/api/v1/backtesting/run",
