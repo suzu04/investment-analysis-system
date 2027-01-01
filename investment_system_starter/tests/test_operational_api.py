@@ -285,3 +285,32 @@ def test_dashboard_uses_the_current_twelve_analyzer_count():
 
     assert "12部門を一括分析" in html
     assert "11部門" not in html
+
+
+@pytest.mark.parametrize("payload", [
+    {"symbol": "TEST", "proposed_weight": True},
+    {"symbol": "TEST", "proposed_weight": "0.1"},
+    {"symbol": "TEST", "proposed_weight": 0.1, "annualized_volatility": "0.2"},
+])
+def test_risk_api_rejects_coerced_numeric_inputs(payload):
+    response = client.post("/api/v1/risk/assess", json=payload)
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("payload", [
+    {"returns": [0.01, True]},
+    {"returns": [0.01, "0.02"]},
+    {"returns": [0.01, -0.02], "periods_per_year": True},
+    {"returns": [0.01, -0.02], "risk_free_rate": "0.01"},
+])
+def test_backtest_api_rejects_coerced_numeric_inputs(payload):
+    response = client.post("/api/v1/backtesting/metrics", json=payload)
+    assert response.status_code == 422
+
+
+def test_portfolio_api_rejects_coerced_symbol_and_weight_types():
+    response = client.post(
+        "/api/v1/portfolio/allocate",
+        json={"symbols": ["AAA", 123], "max_weight": True},
+    )
+    assert response.status_code == 422
