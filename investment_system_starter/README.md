@@ -48,6 +48,7 @@ Colab上で外部からAPIへアクセスするには、別途Colabのポート�
 | POST | `/api/v1/data/fetch/market/batch` | 最大50銘柄の日足株価を個別に取得・保存 |
 | GET | `/api/v1/data/providers/bank-of-japan/series` | 日本銀行の系列コード・単位・頻度・収録期間を検索 |
 | POST | `/api/v1/data/fetch/macro` | 日本銀行の指定系列を取得して共通DBへ保存 |
+| POST | `/api/v1/data/import/jpx/weekly` | JPX投資部門別週次データ（正規化済み）を共通DBへ保存 |
 | POST / GET | `/api/v1/data/sources` | データソース登録・一覧 |
 | POST / GET | `/api/v1/data/{dataset}` | データセット保存・検索 |
 | POST | `/api/v1/analysis/demo` | リクエスト内データで分析（履歴保存なし） |
@@ -148,7 +149,7 @@ Colab上で外部からAPIへアクセスするには、別途Colabのポート�
 }
 ```
 
-対応datasetは `market`, `fundamental`, `macro`, `flow`, `flows` です。データが未登録のdatasetは読み飛ばされ、各部門は利用可能なデータに基づいて結果を返します。
+対応datasetは `market`, `fundamental`, `macro`, `flow`, `flows`, `derivatives`, `futures`, `options_surface`, `positioning` です。市場構造系の汎用データは共通スナップショットから読み込みます。フローは対象銘柄のデータを優先し、見つからない場合は市場全体のデータも参照します。データが未登録のdatasetは読み飛ばされ、各部門は利用可能なデータに基づいて結果を返します。
 
 ### 12部門の独立分析を一括実行
 
@@ -268,6 +269,19 @@ Colabで起動する場合は、起動セルの後にColab側のポート公開�
 `flow`（別名 `flows`）、`derivatives`、`news` は各レコードに `symbol` を含め、同じsubjectで登録してください。フロー・デリバティブは提供元が明示した数値のみを銘柄別に付加します。ニュースは見出し・日時・出典・URLと提供元センチメントを保持し、見出しから独自の感情判定はしません。OHLCVから先物・オプション・機関投資家フローを推定することもありません。
 
 20営業日モメンタムには21本、60営業日モメンタムには61本の終値が必要です。出来高比率には25本の出来高が必要です。必要本数に満たない指標は未算出とし、ニュース・デリバティブ・資金フローの自動取得アダプターは未接続のため、公式/契約データまたは出典を明記した手動取込が必要です。
+
+## JPX投資部門別フロー
+
+JPXの投資部門別週次データは、公式統計を確認して正規化したレコードを `POST /api/v1/data/import/jpx/weekly` で共通DBへ登録できます。自動ダウンロード・Excel解析は未接続のため、元ファイルの取得と内容確認は利用者側で行います。
+
+- `observation_date`: 対象週の最終日
+- `period_start`: 対象週の開始日
+- `market_segment`: `TSE_PRIME`, `TSE_STANDARD`, `TSE_GROWTH`, `TOKYO_NAGOYA`
+- `records`: `participant`, `net_flow` または `buy_value` と `sell_value`
+- 金額単位: 千円（`thousand_jpy`）、純売買は買付額−売却額
+- `source_url`: 参照したJPX公式資料URL
+
+JPXフローは市場全体の参加者別需給情報です。個別銘柄の機関投資家売買や、特定銘柄への資金流入を意味しません。市場構造部門では参考情報として保持し、個別銘柄の方向性スコアには加算しません。Prime等の市場区分が異なるデータは区分別に集計します。調査対象は資本金3億円以上の一般参加者等であり、市場の全取引を完全に網羅するものではありません。元資料の定義・単位・対象期間を維持してください。
 
 ## 市場構造分析部門
 
