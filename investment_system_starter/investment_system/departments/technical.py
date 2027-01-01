@@ -162,7 +162,7 @@ class TechnicalAnalysis(AnalysisDepartment):
             data_status=DataStatus.partial if data_issues and snapshot.status == DataStatus.available else snapshot.status,
             limitations=[
                 "指標の組合せスコアは初期ルールベースであり、バックテストによる最適化・有効性検証は未実施。",
-                "日付がある場合は昇順に並べ、同一日は入力順で最後の行を採用します。無効終値・無効日付も除外します。",
+                "日付がある場合は暦日単位で昇順に並べ、完全一致の重複は1件に統合し、同日に異なる価格・出来高等がある場合はその日を除外します。無効終値・無効日付も除外します。",
             ],
             methodology="RSI(14)、MACD(12,26,9)、ボリンジャーバンド(20,2σ)、SMA(20,50)のルールベース合成",
         )
