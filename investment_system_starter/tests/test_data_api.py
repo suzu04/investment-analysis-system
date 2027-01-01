@@ -1325,7 +1325,7 @@ def test_research_package_handoff_preserves_metadata_and_ai_interpretation_rules
     })
     assert exported.status_code == 200, exported.text
     markdown = exported.json()["content"]
-    assert "2026-01-01 to 2026-12-31" in markdown
+    assert "2026-01-01T00:00:00 to 2026-12-31T00:00:00" in markdown
     assert '"records": 12' in markdown
     assert "Schema version:" in markdown
     assert "公表値の改定可能性あり" in markdown
