@@ -199,6 +199,43 @@ class SectorAnalysis(AnalysisDepartment):
                 bool(sector_fundamentals) and len(fundamental_periods) == 1
                 and bool(fundamental_periods[0])
             )
+
+            def accounting_scope(row):
+                value = (
+                    row.get("accounting_scope") or row.get("consolidation")
+                    or row.get("statement_scope") or row.get("financial_scope")
+                )
+                return str(value).strip().lower() if value is not None and str(value).strip() else None
+
+            fundamental_scopes = sorted({
+                scope for row in sector_fundamentals
+                for scope in [accounting_scope(row)] if scope is not None
+            })
+            missing_scope_count = sum(accounting_scope(row) is None for row in sector_fundamentals)
+            fundamental_scope_aligned = (
+                len(fundamental_scopes) <= 1 and not (fundamental_scopes and missing_scope_count)
+            )
+
+            def metric_unit(row, key):
+                units = row.get("units") if isinstance(row.get("units"), dict) else {}
+                value = row.get(f"{key}_unit", units.get(key))
+                return str(value).strip().lower() if value is not None and str(value).strip() else None
+
+            def metric_unit_aligned(rows, key):
+                present = [row for row in rows if _number(row.get(key)) is not None]
+                if not present:
+                    return True, None
+                units = {metric_unit(row, key) for row in present}
+                # All-unknown units are retained as legacy input, but never mixed
+                # with explicitly tagged values or with a different unit label.
+                if len(units) > 1:
+                    return False, sorted(str(unit) for unit in units)
+                return True, next(iter(units)) if units else None
+
+            fundamental_metric_unit_alignment = {
+                key: metric_unit_aligned(sector_fundamentals, key)
+                for key in ("revenue_growth", "earnings_growth", "roe", "pe", "pb", "debt_to_equity")
+            }
             earnings_period_aligned = (
                 bool(sector_earnings) and len(earnings_periods) == 1
                 and bool(earnings_periods[0])
@@ -237,10 +274,17 @@ class SectorAnalysis(AnalysisDepartment):
                 "fundamental_coverage_count": len(sector_fundamentals),
                 "fundamental_period_aligned": fundamental_period_aligned,
                 "fundamental_periods": fundamental_periods,
-                "revenue_growth_median": median_field(sector_fundamentals, "revenue_growth") if fundamental_period_aligned else None,
-                "earnings_growth_median": median_field(sector_fundamentals, "earnings_growth") if fundamental_period_aligned else None,
-                "roe_median": median_field(sector_fundamentals, "roe") if fundamental_period_aligned else None,
-                "pe_median": median_field(sector_fundamentals, "pe") if fundamental_period_aligned else None,
+                "fundamental_scope_aligned": fundamental_scope_aligned,
+                "fundamental_scopes": fundamental_scopes,
+                "fundamental_scope_missing_count": missing_scope_count,
+                "fundamental_metric_unit_alignment": {
+                    key: {"aligned": value[0], "unit": value[1]}
+                    for key, value in fundamental_metric_unit_alignment.items()
+                },
+                "revenue_growth_median": median_field(sector_fundamentals, "revenue_growth") if fundamental_period_aligned and fundamental_scope_aligned and fundamental_metric_unit_alignment["revenue_growth"][0] else None,
+                "earnings_growth_median": median_field(sector_fundamentals, "earnings_growth") if fundamental_period_aligned and fundamental_scope_aligned and fundamental_metric_unit_alignment["earnings_growth"][0] else None,
+                "roe_median": median_field(sector_fundamentals, "roe") if fundamental_period_aligned and fundamental_scope_aligned and fundamental_metric_unit_alignment["roe"][0] else None,
+                "pe_median": median_field(sector_fundamentals, "pe") if fundamental_period_aligned and fundamental_scope_aligned and fundamental_metric_unit_alignment["pe"][0] else None,
                 "flow_coverage_count": len(sector_flows),
                 "flow_period_aligned": flow_period_aligned,
                 "flow_as_of_dates": sorted(flow_dates),
@@ -289,6 +333,15 @@ class SectorAnalysis(AnalysisDepartment):
             risks.append("決算データの同一最新日付に異なる複数レコードがある銘柄を集計から除外: " + ", ".join(sorted(ambiguous_earnings_symbols)))
         unaligned_fundamental = [name for name, values in sector_results.items()
                                  if values["fundamental_coverage_count"] and not values["fundamental_period_aligned"]]
+        unaligned_fundamental_scope = [name for name, values in sector_results.items()
+                                       if values["fundamental_coverage_count"] and not values["fundamental_scope_aligned"]]
+        unaligned_fundamental_units = [
+            name for name, values in sector_results.items()
+            if values["fundamental_coverage_count"] and any(
+                not item["aligned"]
+                for item in values["fundamental_metric_unit_alignment"].values()
+            )
+        ]
         unaligned_earnings = [name for name, values in sector_results.items()
                               if values["earnings_coverage_count"] and not values["earnings_period_aligned"]]
         unaligned_flows = [name for name, values in sector_results.items()
@@ -297,6 +350,10 @@ class SectorAnalysis(AnalysisDepartment):
                             if values["market_coverage_count"] and not values["market_period_aligned"]]
         if unaligned_fundamental:
             risks.append("財務の会計期間が揃わないため中央値を算出していない業種: " + ", ".join(unaligned_fundamental))
+        if unaligned_fundamental_scope:
+            risks.append("財務データの連結/単体など会計範囲が混在または一部不明のため中央値を算出していない業種: " + ", ".join(unaligned_fundamental_scope))
+        if unaligned_fundamental_units:
+            risks.append("財務指標の単位が混在または一部不明のため該当指標の中央値を算出していない業種: " + ", ".join(unaligned_fundamental_units))
         if unaligned_earnings:
             risks.append("決算の比較期間が揃わないためサプライズ中央値を算出していない業種: " + ", ".join(unaligned_earnings))
         if unaligned_flows:
@@ -313,6 +370,8 @@ class SectorAnalysis(AnalysisDepartment):
             "価格・騰落率・出来高の横断比較は構成銘柄の最終観測日が一致する場合のみ算出します。休日・取引所カレンダー差を含め、日付が一致しない場合は比較値を出しません。",
             "資金フローは銘柄別最新レコードの観測日が一致する場合のみ中央値を算出します。金額系は合計せず、通貨・倍率の統一は取込側で必要です。",
             "財務・決算指標は銘柄間で会計期間キー（period_end/fiscal_period/period/date）が一致する場合のみ横断集計します。不一致または未設定の場合は中央値を出しません。",
+            "財務指標は連結/単体などのaccounting_scope/consolidation/statement_scope/financial_scopeが一致する場合のみ集計します。全銘柄で未設定の場合は範囲不明として従来値を表示しますが、比較可能性は保証しません。明示値と未設定値の混在、または異なる範囲の混在時は中央値を抑止します。",
+            "財務指標ごとの単位は{指標名}_unitまたはunits辞書で照合します。全件未設定の場合は従来値を表示しますが単位の一致は保証しません。単位ラベルの混在・明示値と未設定値の混在時は該当指標の中央値を抑止します。",
             "相対順位は登録対象内の順位であり、市場全体に対する順位ではありません。",
         ]
         all_snapshots = [snap for snap in datasets.values()]
