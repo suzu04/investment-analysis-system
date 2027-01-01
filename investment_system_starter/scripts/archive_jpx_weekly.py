@@ -13,6 +13,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from investment_system.data.services.jpx_flow_data_service import JpxFlowDataService
 from investment_system.data.services.jpx_workbook_archive import archive_jpx_workbook
+from investment_system.data.services.jpx_workbook_inspector import inspect_jpx_workbook
 
 
 def main() -> int:
@@ -21,6 +22,7 @@ def main() -> int:
         workbook,
         PROJECT_ROOT / "data" / "raw" / "jpx" / "weekly",
     )
+    result["workbook_structure"] = inspect_jpx_workbook(workbook["content"])
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 
