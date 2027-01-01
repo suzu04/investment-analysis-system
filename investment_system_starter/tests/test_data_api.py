@@ -489,7 +489,12 @@ def test_end_to_end_all_departments_to_ai_research_package(client):
         item for item in summary.json()["departments"]
         if item["department_id"] == "research_pack"
     )
-    assert research_summary["report_count"] == 1
+    assert research_summary["report_count"] >= 1
+    subject_reports = client.get("/api/v1/reports", params={
+        "department_id": "research_pack", "subject": subject,
+    })
+    assert subject_reports.status_code == 200, subject_reports.text
+    assert saved_report_id in {item["report_id"] for item in subject_reports.json()["results"]}
     assert research_summary["latest_report"]["report_id"] == saved_report_id
 
     lineage = client.get("/api/v1/reports/lineage", params={
