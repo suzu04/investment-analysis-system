@@ -241,7 +241,7 @@ The repository currently implements the initial usable workflow in code. This is
 
 The current code-level department inventory is therefore **12 independent analysis runners + 2 management/research workflows**. All 14 roles are registered, but their data coverage and analytical depth remain partial by design until sources and specialist methods are added.
 
-All department results pass through a shared confidence adjustment in the runner: partial data is multiplied by 0.8, stale data by 0.5, medium quality by 0.9, low quality by 0.6, and unavailable quality/status by 0. Applicable status and quality factors are multiplied, and the adjustment reason is added to the report risks. This is a conservative metadata-based discount, not a statistically calibrated probability of correctness.
+All department results pass through a shared confidence adjustment in the runner based on the data status and quality reported by the analyzer: partial status is multiplied by 0.8, stale status by 0.5, medium quality by 0.9, low quality by 0.6, and unavailable quality/status by 0. Applicable status and quality factors are multiplied, and the adjustment reason is added to the report risks. Observation-age freshness (fresh / stale / unknown) is separately preserved per input dataset in the report manifest; in this version, a freshness result alone does not apply an additional confidence multiplier. This is a conservative metadata-based discount, not a statistically calibrated probability of correctness.
 
 
 ### 部門レポートの分析期間整合性
