@@ -20,7 +20,7 @@ def test_portfolio_analysis_calculates_weights_and_concentration():
         datasets={
             "portfolio_input": _snapshot([
                 {"symbol": "7203.T", "market_value": 600000, "asset_class": "equity", "sector": "auto", "region": "JP", "currency": "JPY"},
-                {"symbol": "AAPL", "quantity": 10, "price": 40000, "asset_class": "equity", "sector": "tech", "region": "US", "currency": "USD"},
+                {"symbol": "AAPL", "quantity": 10, "price": 40000, "asset_class": "equity", "sector": "tech", "region": "US", "currency": "JPY"},
             ])
         },
     )
@@ -64,3 +64,41 @@ def test_portfolio_without_usable_valuation_returns_unavailable():
     result = PortfolioAnalysis().analyze(request)
     assert result.signal == Signal.unavailable
     assert result.metrics["missing_valuation_symbols"] == ["AAA"]
+
+
+
+def test_portfolio_rejects_mixed_currency_valuations_without_fx_conversion():
+    request = AnalysisRequest(
+        symbol="sample",
+        datasets={
+            "portfolio_input": _snapshot([
+                {"symbol": "7203.T", "market_value": 600000, "currency": "JPY"},
+                {"symbol": "AAPL", "market_value": 4000, "currency": "USD"},
+            ])
+        },
+    )
+
+    result = PortfolioAnalysis().analyze(request)
+
+    assert result.signal == Signal.unavailable
+    assert result.confidence == 0
+    assert result.metrics["currencies"] == ["JPY", "USD"]
+    assert "通貨換算未実装" in result.risks[0]
+
+
+def test_portfolio_allows_explicit_weights_across_currencies():
+    request = AnalysisRequest(
+        symbol="sample",
+        datasets={
+            "portfolio_input": _snapshot([
+                {"symbol": "7203.T", "weight": 0.6, "currency": "JPY"},
+                {"symbol": "AAPL", "weight": 0.4, "currency": "USD"},
+            ])
+        },
+    )
+
+    result = PortfolioAnalysis().analyze(request)
+
+    assert result.signal == Signal.neutral
+    assert result.metrics["top_holding_weight"] == 0.6
+    assert result.metrics["total_market_value"] is None
