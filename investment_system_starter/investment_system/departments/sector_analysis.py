@@ -64,18 +64,35 @@ class SectorAnalysis(AnalysisDepartment):
                 methodology="入力された構成銘柄・業種対応表を基準に集計。",
             )
 
-        members = {}
+        membership_by_symbol = defaultdict(list)
         for row in membership.records:
             symbol = str(row.get("symbol") or row.get("ticker") or "").strip()
             sector = str(row.get("sector") or row.get("industry") or "").strip()
             if symbol and sector:
-                region = str(row.get("region") or "").strip()
-                members[symbol] = {
-                    "sector": sector,
-                    "region": region or None,
-                    "sector_key": f"{region} / {sector}" if region else sector,
-                    "weight": _number(row.get("weight")),
-                }
+                membership_by_symbol[symbol].append(row)
+
+        members = {}
+        ambiguous_membership_symbols = set()
+        for symbol, rows in membership_by_symbol.items():
+            dated_rows = [
+                (str(row.get("effective_date") or row.get("as_of") or row.get("date") or "").strip(), row)
+                for row in rows
+            ]
+            latest_date = max((date for date, _ in dated_rows), default="")
+            latest_rows = [row for date, row in dated_rows if date == latest_date]
+            unique_rows = {repr(sorted(row.items())) for row in latest_rows}
+            if len(unique_rows) > 1:
+                ambiguous_membership_symbols.add(symbol)
+                continue
+            row = latest_rows[0]
+            sector = str(row.get("sector") or row.get("industry") or "").strip()
+            region = str(row.get("region") or "").strip()
+            members[symbol] = {
+                "sector": sector,
+                "region": region or None,
+                "sector_key": f"{region} / {sector}" if region else sector,
+                "weight": _number(row.get("weight")),
+            }
         if not members:
             return AnalysisResult(
                 department=self.name, symbol=request.symbol, signal=Signal.unavailable,
@@ -119,7 +136,11 @@ class SectorAnalysis(AnalysisDepartment):
                 avg20 = sum(volume_window) / 20
                 avg5 = sum(volume_window[-5:]) / 5
                 vol_ratio = avg5 / avg20 if avg20 else None
-            last_date = str(frame.iloc[-1].get("date", "")) if "date" in frame else ""
+            last_date = (
+                frame.iloc[-1]["date"].date().isoformat()
+                if "date" in frame and hasattr(frame.iloc[-1]["date"], "date")
+                else str(frame.iloc[-1].get("date", "")) if "date" in frame else ""
+            )
             price_stats[symbol] = {
                 "momentum_20": momentum, "daily_return": daily,
                 "volume_ratio_5d_20d": vol_ratio, "observations": len(closes),
@@ -284,7 +305,7 @@ class SectorAnalysis(AnalysisDepartment):
             risks.append("市場データの不正終値・不正日付・重複日を除外して集計しました。")
         limitations = [
             "セクター集計は登録された構成銘柄に依存し、未登録銘柄や指数構成変更を自動補正しません。",
-            "regionが登録された銘柄は地域/セクター単位で分離します。region未設定の銘柄は地域不明としてセクター名だけで集計されるため、異なる地域を混在させないよう地域情報を登録してください。",
+            "同一銘柄の所属レコードは最新のeffective_date/as_of/dateを採用し、同一最新日付に異なる所属がある場合は集計から除外します。所属日付がない場合は全レコードを同一時点として扱います。",\n            "regionが登録された銘柄は地域/セクター単位で分離します。region未設定の銘柄は地域不明としてセクター名だけで集計されるため、異なる地域を混在させないよう地域情報を登録してください。",
             "価格モメンタムは構成銘柄の単純中央値であり、時価総額加重セクター指数ではありません。",
             "価格・騰落率・出来高の横断比較は構成銘柄の最終観測日が一致する場合のみ算出します。休日・取引所カレンダー差を含め、日付が一致しない場合は比較値を出しません。",
             "資金フローは銘柄別最新レコードの観測日が一致する場合のみ中央値を算出します。金額系は合計せず、通貨・倍率の統一は取込側で必要です。",
