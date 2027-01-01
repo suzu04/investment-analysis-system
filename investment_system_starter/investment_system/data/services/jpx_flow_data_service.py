@@ -101,6 +101,8 @@ class JpxFlowDataService:
         )
         observed = date.fromisoformat(normalized[0]["date"])
         if period_start is not None:
+            if isinstance(period_start, datetime):
+                period_start = period_start.date()
             if isinstance(period_start, str):
                 try:
                     period_start = date.fromisoformat(period_start)
