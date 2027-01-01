@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from investment_system.common.schemas import (
-    AnalysisRequest, DataQuality, DataStatus, DatasetSnapshot, Signal,
+    AnalysisRequest, AnalysisResult, DataQuality, DataStatus, DatasetSnapshot, Signal,
 )
 from investment_system.departments.flows import FlowAnalysis
 from investment_system.departments.quant import QuantAnalysis
@@ -278,3 +278,43 @@ def test_macro_department_is_registered_and_executable():
     assert result.metrics["observation_date"] == "2026-12-31"
     assert any("パーセントポイント" in item for item in result.limitations)
     assert request.datasets["macro"].source == "test"
+
+
+def test_shared_confidence_adjustment_penalizes_partial_and_low_quality_data():
+    from investment_system.departments.runner import apply_evidence_quality_adjustment
+
+    result = AnalysisResult(
+        department="market", symbol="TEST", signal=Signal.bullish,
+        score=0.5, confidence=0.8, summary="test",
+        data_quality=DataQuality.low, data_status=DataStatus.partial,
+    )
+    adjusted = apply_evidence_quality_adjustment(result)
+    assert adjusted.confidence == pytest.approx(0.48)
+    assert any("データ状態=partial" in item for item in adjusted.risks)
+    assert any("データ品質=low" in item for item in adjusted.risks)
+
+
+def test_shared_confidence_adjustment_preserves_high_quality_available_data():
+    from investment_system.departments.runner import apply_evidence_quality_adjustment
+
+    result = AnalysisResult(
+        department="market", symbol="TEST", signal=Signal.bullish,
+        score=0.5, confidence=0.8, summary="test",
+        data_quality=DataQuality.high, data_status=DataStatus.available,
+    )
+    adjusted = apply_evidence_quality_adjustment(result)
+    assert adjusted.confidence == pytest.approx(0.8)
+    assert adjusted.risks == []
+
+
+def test_shared_confidence_adjustment_sets_unavailable_evidence_to_zero():
+    from investment_system.departments.runner import apply_evidence_quality_adjustment
+
+    result = AnalysisResult(
+        department="market", symbol="TEST", signal=Signal.bullish,
+        score=0.5, confidence=0.8, summary="test",
+        data_quality=DataQuality.high, data_status=DataStatus.unavailable,
+    )
+    adjusted = apply_evidence_quality_adjustment(result)
+    assert adjusted.confidence == 0
+    assert any("データ状態=unavailable" in item for item in adjusted.risks)
