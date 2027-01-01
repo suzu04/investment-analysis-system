@@ -1,4 +1,4 @@
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 import hashlib
 import math
 from urllib.parse import urljoin, urlsplit
@@ -194,8 +194,12 @@ class JpxFlowDataService:
         """同一週・同一市場区分・同一内容の再取込を重複保存しない。"""
         if not callable(getattr(self.session, "scalars", None)):
             return None
+        day_start = datetime.combine(observed, time.min, tzinfo=timezone.utc)
+        day_end = day_start + timedelta(days=1)
         statement = select(FlowDataRecord).where(
-            FlowDataRecord.source == JPX_SOURCE
+            FlowDataRecord.source == JPX_SOURCE,
+            FlowDataRecord.data_as_of >= day_start,
+            FlowDataRecord.data_as_of < day_end,
         )
         for existing in self.session.scalars(statement).all():
             data_as_of = existing.data_as_of
