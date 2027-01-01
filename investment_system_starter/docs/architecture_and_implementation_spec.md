@@ -246,3 +246,6 @@ All department results pass through a shared confidence adjustment in the runner
 
 ### 部門レポートの分析期間整合性
 Research Pack は、同一対象について期間開始日・終了日が明示された部門レポートを比較し、異なる期間が混在する場合は `inconsistent_report_periods` として各レポートID・部門・期間・状態を提示する。期間の異なるレポートを同一時点の分析として単純比較しないための注意喚起であり、期間を自動的に揃えたり、レポートを除外したりはしない。開始日が終了日より後の不正な期間は `invalid_report_period` として未確認事項に記録する。期間未設定のレポートはこの比較の対象外とし、存在しない期間を推定しない。
+
+### 部門間の入力データ整合性
+Research Pack は、同じデータ種別・同じ対象について、部門レポートが異なる `data_as_of` のスナップショットを参照している場合に `inconsistent_dataset_observation_dates` を提示する。詳細には各データセットID、観測時点、参照レポートID・部門を残す。タイムゾーン付き時刻はUTCに正規化して比較する。異なる観測時点が常に誤りとは限らないため、データを自動で置換・除外せず、比較時の確認事項として扱う。単位・通貨・タイムゾーンの不一致は既存の `inconsistent_data_metadata` で別途検出する。
