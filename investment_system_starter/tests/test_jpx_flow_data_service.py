@@ -152,3 +152,27 @@ def test_jpx_flow_service_normalizes_datetime_period_start_to_date(monkeypatch):
         market_segment="TSE_PRIME",
     )
     assert captured["record"]["payload"]["period_start"] == "2026-12-14"
+
+
+@pytest.mark.parametrize("source_url", [
+    "http://www.jpx.co.jp/example.xlsx",
+    "https://example.com/example.xlsx",
+    "https://jpx.co.jp.example.com/example.xlsx",
+    "https://user:pass@www.jpx.co.jp/example.xlsx",
+])
+def test_jpx_flow_service_rejects_non_official_source_url(monkeypatch, source_url):
+    class FakeDataService:
+        def __init__(self, session):
+            pass
+
+        def save_dataset(self, *, dataset, record):
+            return SimpleNamespace(payload=record["payload"])
+
+    monkeypatch.setattr(module, "DataService", FakeDataService)
+    with pytest.raises(ValueError, match="JPX公式ドメイン"):
+        module.JpxFlowDataService(object()).save_normalized(
+            records=[{"participant": "海外投資家", "net_flow": 10}],
+            observation_date="2026-12-18",
+            market_segment="TSE_PRIME",
+            source_url=source_url,
+        )
