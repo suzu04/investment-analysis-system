@@ -1,5 +1,6 @@
 """Run one specialist department independently from shared dataset snapshots."""
 from investment_system.common.schemas import AnalysisRequest, DataQuality, DataStatus, DatasetSnapshot
+from investment_system.common.data_reliability import input_data_reliability_for_snapshots
 from investment_system.departments.market import MarketAnalysis
 from investment_system.departments.macro import MacroAnalysis
 from investment_system.departments.flows import FlowAnalysis
@@ -95,6 +96,10 @@ def apply_evidence_quality_adjustment(result, request=None):
 
     metrics = dict(result.metrics)
     metrics.setdefault("method_confidence", result.confidence)
+    reliability_inputs = {name: snapshot for name, snapshot in input_datasets}
+    reliability_defaults = input_data_reliability_for_snapshots(reliability_inputs)
+    for key, value in reliability_defaults.items():
+        metrics.setdefault(key, value)
     return result.model_copy(update={
         "metrics": metrics,
         "data_status": effective_status,
