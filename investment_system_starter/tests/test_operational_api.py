@@ -75,7 +75,7 @@ def test_overall_report_is_saved_with_platform_inventory():
     assert report["department_id"] == "overall"
     assert report["title"] == "システム状況レポート"
     assert report["status"] in {"available", "partial"}
-    assert len(overview["departments"]) == 13
+    assert len(overview["departments"]) == 14
     assert "freshness_counts" in overview["datasets"]
     assert "coverage_status_counts" in overview["providers"]
     assert "registered_sources" in overview["providers"]
