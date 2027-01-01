@@ -175,6 +175,19 @@ class MacroAnalysis(AnalysisDepartment):
             ),
         }
         scores, evidence, metrics = [], [], {}
+        if "money_market_rate_level_pct" in record:
+            try:
+                level = float(record["money_market_rate_level_pct"])
+                if np.isfinite(level):
+                    metrics["money_market_rate_level_pct"] = level
+            except (TypeError, ValueError):
+                pass
+        if "overnight_call_rate_high_pct" in record:
+            metrics["overnight_call_rate_high_pct"] = float(record["overnight_call_rate_high_pct"])
+        if "overnight_call_rate_low_pct" in record:
+            metrics["overnight_call_rate_low_pct"] = float(record["overnight_call_rate_low_pct"])
+        if "overnight_call_volume_oku_yen" in record:
+            metrics["overnight_call_volume_oku_yen"] = float(record["overnight_call_volume_oku_yen"])
         for key, (fn, label) in rules.items():
             try:
                 value = float(record[key])
