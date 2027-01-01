@@ -120,7 +120,7 @@ def test_trade_planning_rejects_boolean_numeric_inputs():
         assert any("入力不足" in message and field in message for message in result.risks), field
 
 def test_trade_planning_rejects_overflowing_numeric_inputs():
-    row = _scenario(capital=10**10000)
+    row = _scenario(capital=10**400)
     result = TradePlanningAnalysis().analyze(
         AnalysisRequest(
             symbol="7203.T",
