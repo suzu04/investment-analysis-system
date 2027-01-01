@@ -1588,3 +1588,45 @@ def test_research_package_build_reports_missing_explicit_ids_even_without_lineag
     assert {item["missing_reference_id"] for item in issue["details"]} == {
         "missing-explicit-report", "missing-explicit-dataset",
     }
+
+
+def test_department_report_status_preserves_analyzer_detected_data_issues(client):
+    subject = "RISK-ANALYZER-PARTIAL-STATUS"
+    records = [
+        {
+            "date": f"2026-12-{day:02d}",
+            "open": 99 + day,
+            "high": 101 + day,
+            "low": 98 + day,
+            "close": 100 + day,
+            "volume": 1000,
+        }
+        for day in range(10, 32)
+    ]
+    records.append({
+        "date": "2026-12-31",
+        "open": 130, "high": 140, "low": 120, "close": 135, "volume": 2000,
+    })
+    saved = client.post("/api/v1/datasets", json={
+        "dataset_type": "market",
+        "subject": subject,
+        "provider": "ci-test",
+        "data_as_of": "2026-12-31T00:00:00Z",
+        "quality": "high",
+        "status": "available",
+        "coverage": {"records": len(records)},
+        "payload": {"records": records},
+        "warnings": [],
+    })
+    assert saved.status_code == 200, saved.text
+
+    response = client.post(
+        "/api/v1/departments/risk/analyze",
+        json={"subject": subject},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["analysis"]["data_status"] == "partial"
+    assert body["status"] == "partial"
+    assert "duplicate_date_rows" in body["analysis"]["metrics"]
