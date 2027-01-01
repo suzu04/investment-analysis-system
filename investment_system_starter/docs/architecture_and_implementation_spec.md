@@ -48,21 +48,22 @@ The user chooses which reports/data to send to ChatGPT or another AI for final s
    - Manual/on-demand use of ChatGPT or other AI.
    - Future orchestration may be added as an optional layer, not a dependency of the core platform.
 
-## 3. Specialist departments (13)
+## 3. Registered departments (14)
 
 1. Overall information management: refresh status, coverage, stale/missing data, report index.
-2. Market analysis: indices, breadth where available, rates, FX, macro regime, monetary policy.
-3. Market structure: futures/options, open interest, IV/skew/term structure, positioning and microstructure where data exists.
-4. Flow analysis: investor-category flows, ETF flows, margin/credit, fund flows.
-5. Sector analysis: relative strength, sector rotation, industry breadth, earnings-cycle context.
-6. Leading indicators and idea discovery: unusual price/volume, momentum, catalysts, screening and candidate lists.
-7. Company analysis: financial statements, earnings, guidance, valuation, quality, competitive context.
-8. Technical analysis: trend, moving averages, RSI/MACD, volatility bands, levels, volume.
-9. AI and quant research: factors, cross-sectional/time-series statistics, correlations, anomaly detection, validated models.
-10. Cross-department research pack: organizes linked evidence and disagreements; it does not issue an automated buy/sell verdict.
-11. Risk analysis: volatility, drawdown, liquidity, correlation, scenario/stress analysis.
-12. Portfolio analysis: allocation, concentration, exposures, diversification and scenario sensitivity.
-13. Trade planning: entry/exit scenarios, sizing, costs, liquidity and staged execution plans; no order execution.
+2. Market analysis: security/index price and volume context; broad macro regime is handled by the separate macro department.
+3. Macro analysis: economic growth, inflation, rates, employment and currency context by region where data permits.
+4. Market structure: futures/options, open interest, IV/skew/term structure, positioning and microstructure where data exists.
+5. Flow analysis: investor-category flows, ETF flows, margin/credit, fund flows.
+6. Sector analysis: relative strength, sector rotation, industry breadth, earnings-cycle context.
+7. Leading indicators and idea discovery: unusual price/volume, momentum, catalysts, screening and candidate lists.
+8. Company analysis: financial statements, earnings, guidance, valuation, quality, competitive context.
+9. Technical analysis: trend, moving averages, RSI/MACD, volatility bands, levels, volume.
+10. AI and quant research: factors, cross-sectional/time-series statistics, correlations, anomaly detection, validated models.
+11. Cross-department research pack: organizes linked evidence and disagreements; it does not issue an automated buy/sell verdict.
+12. Risk analysis: volatility, drawdown, liquidity, correlation, scenario/stress analysis.
+13. Portfolio analysis: allocation, concentration, exposures, diversification and scenario sensitivity.
+14. Trade planning: entry/exit scenarios, sizing, costs, liquidity and staged execution plans; no order execution.
 
 ## 4. Cross-department connections
 
@@ -241,7 +242,7 @@ The repository currently implements the initial usable workflow in code. This is
 
 The current code-level department inventory is therefore **12 independent analysis runners + 2 management/research workflows**. All 14 roles are registered, but their data coverage and analytical depth remain partial by design until sources and specialist methods are added.
 
-All department results pass through a shared confidence adjustment in the runner based on the data status and quality reported by the analyzer: partial status is multiplied by 0.8, stale status by 0.5, medium quality by 0.9, low quality by 0.6, and unavailable quality/status by 0. Applicable status and quality factors are multiplied, and the adjustment reason is added to the report risks. Observation-age freshness (fresh / stale / unknown) is separately preserved per input dataset in the report manifest; in this version, a freshness result alone does not apply an additional confidence multiplier. This is a conservative metadata-based discount, not a statistically calibrated probability of correctness.
+分析手法の確信度（`confidence` / `method_confidence`）と入力データの信頼性（`input_data_reliability`）は分離する。共通runnerは、使用した入力のうち最も低い品質・状態をレポートの `data_quality` / `data_status` と警告へ反映するが、分析手法の確信度・シグナル・スコアを品質係数で乗算・変更しない。データ鮮度は `data_as_of` を用いて別途評価する。入力信頼性は品質・状態・実際に除外されたレコード率から算出する診断用参考値であり、予測確率ではない。
 
 
 ### 部門レポートの分析期間整合性
