@@ -203,7 +203,7 @@ class TradePlanningAnalysis(AnalysisDepartment):
             risks.append("最新市場価格との乖離は未確認です。")
         if market_data_ambiguous:
             risks.append("最新市場日付に異なる終値が複数あり、入力順で価格を選択していません。")
-        elif abs(latest_market_price / entry - 1) >= 0.03:
+        if latest_market_price is not None and abs(latest_market_price / entry - 1) >= 0.03:
             risks.append("入力エントリー価格と最新終値に3%以上の乖離があります。")
         if allocation_pct > risk_pct:
             risks.append("最大投資枠と許容損失枠は別の制約です。数量は両方の小さい方で制限しています。")
