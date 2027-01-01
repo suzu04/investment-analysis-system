@@ -239,7 +239,9 @@ The repository currently implements the initial usable workflow in code. This is
 5. **Deployment:** the current UI is a single FastAPI-served research workspace. Production authentication, multi-user authorization, secret management, backups, monitoring and deployment hardening remain separate release work.
 6. **Validation:** GitHub Actions checks code behavior, not the truth or completeness of external market data. Live-provider validation requires credentials/network access and should be performed separately.
 
-The current code-level department inventory is therefore **11 independent analysis runners + 2 management/research workflows**. All 13 roles are registered, but their data coverage and analytical depth remain partial by design until sources and specialist methods are added.
+The current code-level department inventory is therefore **12 independent analysis runners + 2 management/research workflows**. All 14 roles are registered, but their data coverage and analytical depth remain partial by design until sources and specialist methods are added.
+
+All department results pass through a shared confidence adjustment in the runner: partial data is multiplied by 0.8, stale data by 0.5, medium quality by 0.9, low quality by 0.6, and unavailable quality/status by 0. The lowest applicable factor is used, and the adjustment reason is added to the report risks. This is a conservative metadata-based discount, not a statistically calibrated probability of correctness.
 
 
 ### 部門レポートの分析期間整合性
