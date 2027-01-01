@@ -102,6 +102,21 @@ def test_market_structure_includes_jpx_market_wide_flow_as_separate_context():
     assert result.score == 0.0
 
 
+def test_jpx_flow_alone_does_not_make_market_structure_available():
+    flow = DatasetSnapshot(
+        dataset="flows", symbol=None,
+        records=[{"date": "2026-12-25", "market_segment": "TSE_PRIME",
+                  "participant": "海外投資家", "net_flow": 1200}],
+        source="jpx:investor_type_weekly", unit="thousand_jpy",
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = MarketStructureAnalysis().analyze(
+        AnalysisRequest(symbol="7203.T", datasets={"flows": flow})
+    )
+    assert result.signal == Signal.unavailable
+    assert result.metrics == {}
+
+
 def test_no_market_structure_data_returns_unavailable():
     result = MarketStructureAnalysis().analyze(AnalysisRequest(symbol="^N225", datasets={}))
     assert result.signal == Signal.unavailable
