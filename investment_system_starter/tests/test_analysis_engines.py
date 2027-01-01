@@ -87,6 +87,33 @@ def test_flow_analysis_preserves_distinct_participant_flows_without_summing_them
     assert "net_flow" not in result.metrics
 
 
+def test_flow_analysis_keeps_same_jpx_participant_separate_by_market_segment():
+    snapshot = DatasetSnapshot(
+        dataset="flows", symbol=None,
+        records=[
+            {"date": "2026-12-25", "market_segment": "TSE_PRIME",
+             "participant": "foreign", "net_flow": 1200,
+             "buy_value": 1500, "sell_value": 300},
+            {"date": "2026-12-25", "market_segment": "TSE_STANDARD",
+             "participant": "foreign", "net_flow": -100,
+             "buy_value": 200, "sell_value": 300},
+        ],
+        source="jpx:investor_type_weekly", unit="thousand_jpy",
+        data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FlowAnalysis().analyze(
+        AnalysisRequest(symbol="7203.T", datasets={"flows": snapshot})
+    )
+    assert result.signal == Signal.neutral
+    assert result.metrics["participant_net_flows"] == {
+        "TSE_PRIME::foreign": 1200.0,
+        "TSE_STANDARD::foreign": -100.0,
+    }
+    assert result.metrics["gross_buy_value_total"] == 1700.0
+    assert result.metrics["gross_sell_value_total"] == 600.0
+
+
 def test_flow_analysis_rejects_duplicate_or_unlabeled_participant_rows():
     snapshot = DatasetSnapshot(
         dataset="flows", symbol=None,
