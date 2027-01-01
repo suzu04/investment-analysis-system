@@ -37,16 +37,21 @@ def _observation_date(row: dict) -> str | None:
             return "INVALID:" + raw
 
 
-def _scoped_records(records: list[dict], symbol: str) -> tuple[list[dict], int]:
-    """銘柄タグ付き共通スナップショットでは対象銘柄だけを採用する。"""
+def _scoped_records(
+    records: list[dict], symbol: str, snapshot_symbol: str | None = None
+) -> tuple[list[dict], int]:
+    """レコード内識別子とスナップショット対象の双方を照合する。"""
     keys = ("underlying_symbol", "underlying", "root_symbol", "ticker", "symbol")
     valid = [row for row in records if isinstance(row, dict)]
     tagged = [row for row in valid if any(str(row.get(key) or "").strip() for key in keys)]
     if not tagged:
+        if snapshot_symbol and snapshot_symbol != symbol:
+            return [], len(valid)
         return valid, 0
     selected = [
         row for row in tagged
-        if any(str(row.get(key) or "").strip() == symbol for key in keys)
+        if all(str(row.get(key)).strip() == symbol
+               for key in keys if row.get(key) is not None and str(row.get(key)).strip())
     ]
     return selected, len(valid) - len(selected)
 
@@ -98,7 +103,7 @@ class MarketStructureAnalysis(AnalysisDepartment):
         spot_as_of = None
         market = datasets.get("market")
         if market and market.records:
-            market_rows, excluded = _scoped_records(market.records, request.symbol)
+            market_rows, excluded = _scoped_records(market.records, request.symbol, market.symbol)
             scope_exclusions["market"] = excluded
             market_rows = [r for r in market_rows if _num(r.get("close")) is not None]
             dated_market = [( _observation_date(r), r) for r in market_rows]
@@ -118,7 +123,7 @@ class MarketStructureAnalysis(AnalysisDepartment):
         # Futures: retain expiry granularity; basis only when a comparable spot is supplied.
         futures = datasets.get("futures")
         if futures and futures.records:
-            rows, excluded = _scoped_records(futures.records, request.symbol)
+            rows, excluded = _scoped_records(futures.records, request.symbol, futures.symbol)
             scope_exclusions["futures"] = excluded
             rows = _latest_unique_rows(rows)
             contracts = []
@@ -175,7 +180,7 @@ class MarketStructureAnalysis(AnalysisDepartment):
         # Options: ratios are computed only with both call and put observations.
         options = datasets.get("options_surface")
         if options and options.records:
-            rows, excluded = _scoped_records(options.records, request.symbol)
+            rows, excluded = _scoped_records(options.records, request.symbol, options.symbol)
             scope_exclusions["options_surface"] = excluded
             rows = _latest_unique_rows(rows)
             iv_by_expiry = defaultdict(list)
@@ -249,7 +254,7 @@ class MarketStructureAnalysis(AnalysisDepartment):
         positioning = datasets.get("positioning")
         if positioning and positioning.records:
             grouped = defaultdict(list)
-            scoped_positioning, excluded = _scoped_records(positioning.records, request.symbol)
+            scoped_positioning, excluded = _scoped_records(positioning.records, request.symbol, positioning.symbol)
             scope_exclusions["positioning"] = excluded
             for row in scoped_positioning:
                 participant = str(row.get("participant", row.get("category", "unspecified")))
@@ -317,7 +322,7 @@ class MarketStructureAnalysis(AnalysisDepartment):
                 "gamma_exposure", "volatility_index", "term_structure_slope",
             )
             explicit = {}
-            scoped_derivatives, excluded = _scoped_records(derivatives.records, request.symbol)
+            scoped_derivatives, excluded = _scoped_records(derivatives.records, request.symbol, derivatives.symbol)
             scope_exclusions["derivatives"] = excluded
             dated_derivatives = [( _observation_date(row), row) for row in scoped_derivatives]
             if dated_derivatives and all(day and not day.startswith("INVALID:") for day, _ in dated_derivatives):
