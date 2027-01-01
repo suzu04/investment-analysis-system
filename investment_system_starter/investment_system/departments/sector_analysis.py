@@ -8,6 +8,7 @@ from typing import Any
 import math
 
 from investment_system.common.schemas import AnalysisRequest, AnalysisResult, DataStatus, Signal
+from investment_system.common.data_reliability import input_data_reliability_for_snapshots
 from investment_system.departments.base import AnalysisDepartment
 from investment_system.departments.market_series import normalize_market_frame
 
@@ -469,6 +470,7 @@ class SectorAnalysis(AnalysisDepartment):
         sources = sorted({s.source for s in all_snapshots})
         primary = membership
         metrics = {
+            **input_data_reliability_for_snapshots({key: snap for key, snap in datasets.items()}),
             "sector_count": len(sector_results),
             "constituent_count": len(members),
             "ambiguous_membership_symbols": sorted(ambiguous_membership_symbols),
