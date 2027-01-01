@@ -111,6 +111,47 @@ def test_review_does_not_compare_metadata_across_different_subjects():
     assert not any(x["type"] == "inconsistent_data_metadata" for x in result["issues"])
 
 
+def test_review_flags_different_observation_vintages_for_same_subject_and_type():
+    datasets = [
+        {"dataset_id": "market-old", "dataset_type": "market", "subject": "7203.T",
+         "data_as_of": "2026-12-29T06:00:00Z", "quality": "high", "status": "available"},
+        {"dataset_id": "market-new", "dataset_type": "market", "subject": "7203.T",
+         "data_as_of": "2026-12-31T06:00:00Z", "quality": "high", "status": "available"},
+    ]
+    reports = [
+        {"report_id": "r-market", "department_id": "market", "status": "available",
+         "input_dataset_ids": ["market-old"], "body": {}},
+        {"report_id": "r-technical", "department_id": "technical", "status": "available",
+         "input_dataset_ids": ["market-new"], "body": {}},
+    ]
+    result = review_research_package({"reports": reports, "datasets": datasets})
+    issue = next(
+        item for item in result["issues"]
+        if item["type"] == "inconsistent_dataset_observation_dates"
+    )
+    detail = issue["details"][0]
+    assert detail["dataset_type"] == "market"
+    assert detail["subject"] == "7203.T"
+    assert len(detail["vintages"]) == 2
+    assert {report["report_id"] for item in detail["datasets"] for report in item["reports"]} == {
+        "r-market", "r-technical"
+    }
+
+
+def test_review_does_not_flag_identical_observation_vintages():
+    datasets = [
+        {"dataset_id": "market-a", "dataset_type": "market", "subject": "7203.T",
+         "data_as_of": "2026-12-31T06:00:00Z", "quality": "high", "status": "available"},
+        {"dataset_id": "market-b", "dataset_type": "market", "subject": "7203.T",
+         "data_as_of": "2026-12-31T06:00:00Z", "quality": "high", "status": "available"},
+    ]
+    result = review_research_package({"reports": [], "datasets": datasets})
+    assert not any(
+        item["type"] == "inconsistent_dataset_observation_dates"
+        for item in result["issues"]
+    )
+
+
 
 def test_review_detects_duplicate_market_dates_and_invalid_ohlc():
     dataset = {
