@@ -1329,6 +1329,8 @@ def analyze_department_from_shared_data(
         )
 
     required_types = get_department_dataset_requirements(department_id)
+    required_groups = get_department_required_dataset_groups(department_id)
+    optional_types = get_department_optional_dataset_types(department_id)
     selected = []
     excluded_unusable_dataset_ids = []
     excluded_dataset_details = []
@@ -1360,26 +1362,25 @@ def analyze_department_from_shared_data(
             if item.status in usable_statuses and item.subject in (None, request.subject)
         ]
     else:
-        for dataset_type in required_types:
-            item = db.query(DatasetSnapshotRecord).filter(
-                DatasetSnapshotRecord.dataset_type.in_(_dataset_type_variants(dataset_type)),
-                DatasetSnapshotRecord.subject == request.subject,
-                DatasetSnapshotRecord.status.in_(usable_statuses),
-            ).order_by(
-                    DatasetSnapshotRecord.data_as_of.desc().nullslast(),
-                    DatasetSnapshotRecord.fetched_at.desc(),
-                ).first()
-            if item is None:
-                item = db.query(DatasetSnapshotRecord).filter(
-                    DatasetSnapshotRecord.dataset_type.in_(_dataset_type_variants(dataset_type)),
-                    DatasetSnapshotRecord.subject.is_(None),
-                    DatasetSnapshotRecord.status.in_(usable_statuses),
-                ).order_by(
-                    DatasetSnapshotRecord.data_as_of.desc().nullslast(),
-                    DatasetSnapshotRecord.fetched_at.desc(),
-                ).first()
+        # 通常実行では必須データに加え、分析部門が参照する任意データも自動選択する。
+        # 必須グループは候補のうち取得済みの先頭1種類を選ぶ。明示dataset_ids指定時は利用者の選択を優先する。
+        candidate_types = list(required_types)
+        for group in required_groups:
+            candidate_types.extend(group)
+        candidate_types.extend(optional_types)
+        seen_types = set()
+        selected_by_id = {}
+        for dataset_type in candidate_types:
+            canonical_type = _canonical_dataset_type(dataset_type)
+            if canonical_type in seen_types:
+                continue
+            seen_types.add(canonical_type)
+            item = _select_department_snapshot(
+                db, dataset_type, request.subject, department_id
+            )
             if item is not None:
-                selected.append(item)
+                selected_by_id[item.id] = item
+        selected = list(selected_by_id.values())
 
     result_bundle = run_department_analysis(department_id, request.subject, selected)
     if result_bundle is None:
@@ -1411,6 +1412,10 @@ def analyze_department_from_shared_data(
         item for item in required_types
         if _canonical_dataset_type(item) not in loaded_canonical_types
     )
+    missing_groups = [
+        group for group in required_groups
+        if not any(_canonical_dataset_type(item) in loaded_canonical_types for item in group)
+    ]
     input_freshness = {
         item.id: dataset_freshness({
             "dataset_type": item.dataset_type,
@@ -1443,13 +1448,18 @@ def analyze_department_from_shared_data(
     ]
     report_status = (
         "partial"
-        if missing_types or degraded_inputs or result.signal.value == "unavailable"
+        if missing_types or missing_groups or degraded_inputs or result.signal.value == "unavailable"
         else "available"
     )
     report_limitations = list(result.limitations or [])
     if missing_types:
         report_limitations.append(
             "必須データが不足しています: " + ", ".join(missing_types)
+        )
+    if missing_groups:
+        report_limitations.append(
+            "次の必須データグループのいずれかが必要です: "
+            + "; ".join(" / ".join(group) for group in missing_groups)
         )
     for item in used_items:
         if input_freshness[item.id]["state"] == "stale":
@@ -1467,6 +1477,7 @@ def analyze_department_from_shared_data(
         "analysis": result.model_dump(mode="json"),
         "loaded_dataset_types": loaded_types,
         "missing_required_dataset_types": missing_types,
+        "missing_required_dataset_groups": missing_groups,
         "used_dataset_ids": [item.id for item in used_items],
         "excluded_unusable_dataset_ids": excluded_unusable_dataset_ids,
         "excluded_dataset_details": excluded_dataset_details,
