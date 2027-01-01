@@ -102,12 +102,12 @@ class FlowAnalysis(AnalysisDepartment):
             latest_date = max(day for day, _ in dated)
             latest_rows = [row for day, row in dated if day == latest_date]
             if len(latest_rows) > 1:
-                # 同一観測日の参加者別純売買は、参加者ごとに保持する。
-                # 異なる参加者の金額を合算せず、参加者名の重複・欠損があれば停止する。
+                # JPX等の市場全体データに限り、参加者別純売買を個別に保持する。
+                # 銘柄別スナップショットの同日複数行は、従来どおり曖昧として停止する。
                 participants = [str(row.get("participant") or row.get("investor_type") or "").strip()
                                 for row in latest_rows]
                 participant_values = {}
-                valid_participant_rows = True
+                valid_participant_rows = snapshot.symbol is None and not symbol_filter_applied
                 for participant, row in zip(participants, latest_rows):
                     try:
                         value = float(row.get("net_flow"))
@@ -124,13 +124,13 @@ class FlowAnalysis(AnalysisDepartment):
                     return AnalysisResult(
                         department=self.name, symbol=request.symbol, signal=Signal.unavailable,
                         score=0, confidence=0,
-                        summary="最新観測日に複数の資金フローレコードがあります。参加者別データとして一意に識別できないため、合算しません。",
+                        summary="最新観測日に複数の資金フローレコードがあります。市場全体の参加者別データとして一意に識別できないため、合算しません。",
                         evidence=[f"最新観測日={latest_date}", f"同日レコード数={len(latest_rows)}"],
                         risks=["同日複数レコードは参加者名と純売買額を確認し、異なる商品・市場・単位を混在させないでください。"],
                         metrics={**input_data_reliability(snapshot), "method_confidence": 0.0},
                         data_as_of=snapshot.data_as_of, source=snapshot.source,
                         data_quality=snapshot.quality, data_status=snapshot.status,
-                        limitations=["参加者別データは participant または investor_type と net_flow を持つ一意な行に正規化してください。"],
+                        limitations=["参加者別データは銘柄識別子のない市場全体スナップショットで、participant または investor_type と net_flow を持つ一意な行に正規化してください。"],
                     )
             else:
                 observation_date, record = latest_date, latest_rows[0]
