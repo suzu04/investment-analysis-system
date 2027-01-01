@@ -306,3 +306,73 @@ def test_review_allows_global_dataset_for_subject_specific_report():
         item["type"] == "report_dataset_subject_mismatch"
         for item in result["issues"]
     )
+
+
+def test_review_flags_upstream_report_subject_mismatch():
+    package = {
+        "reports": [
+            {
+                "report_id": "r-child",
+                "department_id": "research_pack",
+                "subject": "7203.T",
+                "status": "available",
+                "upstream_report_ids": ["r-parent"],
+                "input_dataset_ids": [],
+                "body": {},
+            },
+            {
+                "report_id": "r-parent",
+                "department_id": "market",
+                "subject": "AAPL",
+                "status": "available",
+                "upstream_report_ids": [],
+                "input_dataset_ids": [],
+                "body": {},
+            },
+        ],
+        "datasets": [],
+    }
+    result = review_research_package(package)
+    issue = next(
+        item for item in result["issues"]
+        if item["type"] == "upstream_report_subject_mismatch"
+    )
+    assert issue["details"] == [{
+        "report_id": "r-child",
+        "department_id": "research_pack",
+        "report_subject": "7203.T",
+        "upstream_report_id": "r-parent",
+        "upstream_department_id": "market",
+        "upstream_subject": "AAPL",
+    }]
+
+
+def test_review_allows_global_upstream_report_for_subject_specific_report():
+    package = {
+        "reports": [
+            {
+                "report_id": "r-child",
+                "department_id": "research_pack",
+                "subject": "7203.T",
+                "status": "available",
+                "upstream_report_ids": ["r-parent"],
+                "input_dataset_ids": [],
+                "body": {},
+            },
+            {
+                "report_id": "r-parent",
+                "department_id": "macro",
+                "subject": None,
+                "status": "available",
+                "upstream_report_ids": [],
+                "input_dataset_ids": [],
+                "body": {},
+            },
+        ],
+        "datasets": [],
+    }
+    result = review_research_package(package)
+    assert not any(
+        item["type"] == "upstream_report_subject_mismatch"
+        for item in result["issues"]
+    )
