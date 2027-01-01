@@ -107,3 +107,68 @@ def test_trade_planning_missing_input_does_not_invent_values():
     )
     assert result.signal == Signal.unavailable
     assert result.metrics == {}
+
+
+
+def test_trade_planning_selects_latest_scenario_by_date_not_input_order():
+    older = _scenario(entry_price=100, date="2026-12-01")
+    latest = _scenario(entry_price=110, stop_price=105, target_price=125, date="2026-12-30")
+    request = AnalysisRequest(
+        symbol="7203.T",
+        datasets={"trade_planning_input": _snapshot("trade_planning_input", [latest, older])},
+    )
+
+    result = TradePlanningAnalysis().analyze(request)
+
+    assert result.signal == Signal.neutral
+    assert result.metrics["entry_price"] == 110
+
+
+def test_trade_planning_rejects_conflicting_scenarios_on_latest_date():
+    first = _scenario(entry_price=100, date="2026-12-30")
+    second = _scenario(entry_price=105, stop_price=100, target_price=120, date="2026-12-30")
+    request = AnalysisRequest(
+        symbol="7203.T",
+        datasets={"trade_planning_input": _snapshot("trade_planning_input", [first, second])},
+    )
+
+    result = TradePlanningAnalysis().analyze(request)
+
+    assert result.signal == Signal.unavailable
+    assert any("最新シナリオ日付" in message for message in result.risks)
+
+
+def test_trade_planning_uses_latest_market_date_not_last_input_row():
+    request = AnalysisRequest(
+        symbol="7203.T",
+        datasets={
+            "trade_planning_input": _snapshot("trade_planning_input", [_scenario()]),
+            "market": _snapshot("market", [
+                {"symbol": "7203.T", "date": "2026-12-30", "close": 101},
+                {"symbol": "7203.T", "date": "2026-12-29", "close": 90},
+            ]),
+        },
+    )
+
+    result = TradePlanningAnalysis().analyze(request)
+
+    assert result.metrics["latest_market_close"] == 101
+    assert result.metrics["market_observation_date"] == "2026-12-30"
+
+
+def test_trade_planning_does_not_choose_conflicting_latest_market_close():
+    request = AnalysisRequest(
+        symbol="7203.T",
+        datasets={
+            "trade_planning_input": _snapshot("trade_planning_input", [_scenario()]),
+            "market": _snapshot("market", [
+                {"symbol": "7203.T", "date": "2026-12-30", "close": 101},
+                {"symbol": "7203.T", "date": "2026-12-30", "close": 102},
+            ]),
+        },
+    )
+
+    result = TradePlanningAnalysis().analyze(request)
+
+    assert result.metrics["latest_market_close"] is None
+    assert any("異なる終値が複数" in message for message in result.risks)
