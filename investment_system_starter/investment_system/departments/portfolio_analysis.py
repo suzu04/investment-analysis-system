@@ -29,7 +29,8 @@ def _holding_value(item: dict[str, Any]) -> float | None:
         return value
     quantity, price = _number(item.get("quantity")), _number(item.get("price"))
     if quantity is not None and price is not None and quantity > 0 and price > 0:
-        return quantity * price
+        calculated = quantity * price
+        return calculated if np.isfinite(calculated) else None
     return None
 
 
@@ -97,16 +98,36 @@ class PortfolioAnalysis(AnalysisDepartment):
         values = [_holding_value(item) for item in holdings]
         value_mode = all(value is not None for value in values)
         explicit_weights = [_number(item.get("weight")) for item in holdings]
-        weight_mode = all(weight is not None and weight >= 0 for weight in explicit_weights) and sum(explicit_weights) > 0
+        weight_total = (
+            float(np.sum(np.asarray(explicit_weights, dtype=float)))
+            if all(weight is not None for weight in explicit_weights)
+            else float("nan")
+        )
+        weight_mode = (
+            all(weight is not None and weight >= 0 for weight in explicit_weights)
+            and np.isfinite(weight_total) and weight_total > 0
+        )
 
         if value_mode:
             amounts = np.asarray(values, dtype=float)
             total_value = float(amounts.sum())
+            if not np.isfinite(total_value) or total_value <= 0:
+                return AnalysisResult(
+                    department=self.name, symbol=request.symbol,
+                    signal=Signal.unavailable, score=0.0, confidence=0.0,
+                    summary="保有評価額の合計が数値範囲外のため、構成比を算出できません。",
+                    metrics={**input_data_reliability(snapshot), "holding_count": len(holdings)},
+                    risks=["評価額合計が有限な正数になりません。入力値の単位・桁数を確認してください。"],
+                    data_as_of=snapshot.data_as_of, source=snapshot.source,
+                    data_quality=snapshot.quality, data_status=snapshot.status,
+                    limitations=["全保有明細の評価額を有限な数値で登録してください。"],
+                    methodology="評価額合計の数値範囲を検証してから構成比を集計",
+                )
             weights = amounts / total_value
             weight_source = "market_valueまたはquantity×price"
         elif weight_mode:
             raw_weights = np.asarray(explicit_weights, dtype=float)
-            weights = raw_weights / raw_weights.sum()
+            weights = raw_weights / weight_total
             total_value = None
             weight_source = "入力weightを合計100%に正規化"
         else:
