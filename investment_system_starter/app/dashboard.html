@@ -83,6 +83,25 @@ form .fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;
   "sources": []
 }</textarea>
 <div class="actions" style="margin-top:10px"><button type="submit">レポートを登録</button><span id="manualReportResult" class="statusline"></span></div></form></section><section class="panel"><h2>分析の根拠・部門間の接続</h2><p>レポートが参照する入力データと上流レポートを一覧化します。参照先が存在しない場合も明示します。</p><div class="fields"><div><label>対象で絞り込み（任意）</label><input id="lineageSubject" placeholder="例: 7203.T"></div><div style="align-self:end"><button type="button" onclick="loadLineage()">接続関係を更新</button></div></div><div id="lineageSummary" class="statusline"></div><div id="lineageGraph" class="list"><div class="empty">接続関係を読み込んでください。</div></div></section><section class="panel"><h2>部門レポートを選択</h2><p>複数部門のレポートを選び、上流参照と入力データをまとめてAI向け資料にできます。</p><div id="reports" class="list" style="margin-top:12px"><div class="empty">読み込み中</div></div><div class="actions" style="margin-top:12px"><button id="saveResearchPackButton" onclick="saveResearchPack()" disabled>統合分析資料として保存</button><button id="exportButton" onclick="exportPackage()" disabled>選択レポートをMarkdown化</button><button class="secondary" onclick="selectLatest()">各部門の最新レポートを選択</button><span id="selectionCount" class="statusline"></span></div><textarea id="exportContent" placeholder="出力した研究資料がここに表示されます。"></textarea><div class="actions" style="margin-top:8px"><button class="secondary" onclick="copyExport()">Markdownをコピー</button><button class="secondary" onclick="downloadExport()">Markdownを保存</button></div></section>
+<section class="panel">
+<h2>バックテスト（保存済み日足データ）</h2>
+<p>共通DBの日足OHLCVを使い、終値でシグナルを判定して翌営業日始値で約定します。手数料・スリッページ・売買単位を反映します。実注文・自動発注は行いません。</p>
+<form id="backtestForm">
+<div class="fields">
+<div><label>銘柄コード</label><input name="symbol" value="7203.T" maxlength="32" required></div>
+<div><label>開始日</label><input type="date" name="start" required></div>
+<div><label>終了日</label><input type="date" name="end" required></div>
+<div><label>短期移動平均（日）</label><input type="number" name="short_window" min="1" step="1" value="20" required></div>
+<div><label>長期移動平均（日）</label><input type="number" name="long_window" min="2" step="1" value="60" required></div>
+<div><label>初期資金（円）</label><input type="number" name="initial_capital" min="1" step="any" value="1000000" required></div>
+<div><label>片道手数料率</label><input type="number" name="commission_rate" min="0" max="0.999999" step="any" value="0.001" required></div>
+<div><label>片道スリッページ率</label><input type="number" name="slippage_rate" min="0" max="0.999999" step="any" value="0.0005" required></div>
+<div><label>売買単位</label><input type="number" name="lot_size" min="1" step="1" value="100" required></div>
+</div>
+<div class="actions" style="margin-top:10px"><button type="submit" id="backtestButton">バックテストを実行</button><span id="backtestStatus" class="statusline"></span></div>
+</form>
+<pre id="backtestResult" style="white-space:pre-wrap;max-height:520px;overflow:auto;margin-top:12px">対象銘柄の日足データを登録してから実行してください。</pre>
+</section>
 <footer class="statusline">分析資料の整理・確認を目的とした画面です。自動投資判断・自動発注は行いません。データの利用条件と品質は各提供元で確認してください。</footer>
 </main>
 <script>
@@ -122,6 +141,63 @@ async function exportPackage(){const ids=selectedIds();if(!ids.length)return;con
 async function copyExport(){const v=document.getElementById("exportContent").value;if(!v)return;try{await navigator.clipboard.writeText(v)}catch(e){document.getElementById("exportContent").select();document.execCommand("copy")} }
 function downloadExport(){const v=document.getElementById("exportContent").value;if(!v)return;const url=URL.createObjectURL(new Blob([v],{type:"text/markdown;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="investment_research_package.md";a.click();URL.revokeObjectURL(url)}
 document.getElementById("fetchForm").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.target),out=document.getElementById("fetchResult");out.textContent="取得中…";try{const r=await fetch(API+"/data/fetch/market",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol:f.get("symbol"),market:f.get("market"),start:f.get("start"),end:f.get("end")})});const data=await r.json();if(!r.ok)throw new Error(data.detail||r.status);out.textContent="保存完了: "+data.saved_records+"件"+((data.warnings||[]).length?" / 警告: "+data.warnings.join("、"):"");refreshAll()}catch(err){out.textContent="取得失敗: "+err.message}});
+document.getElementById("backtestForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const form=e.target,values=new FormData(form),button=document.getElementById("backtestButton");
+  const status=document.getElementById("backtestStatus"),output=document.getElementById("backtestResult");
+  const payload={
+    symbol:String(values.get("symbol")).trim(),
+    start:values.get("start"),end:values.get("end"),
+    short_window:Number(values.get("short_window")),
+    long_window:Number(values.get("long_window")),
+    initial_capital:Number(values.get("initial_capital")),
+    commission_rate:Number(values.get("commission_rate")),
+    slippage_rate:Number(values.get("slippage_rate")),
+    lot_size:Number(values.get("lot_size"))
+  };
+  if(!payload.symbol||payload.start>payload.end||payload.short_window>=payload.long_window){
+    status.textContent="入力値を確認してください。開始日は終了日以前、短期MAは長期MAより小さく指定します。";return;
+  }
+  button.disabled=true;status.textContent="バックテスト実行中…";output.textContent="";
+  try{
+    const response=await fetch(API+"/backtesting/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    const data=await response.json();
+    if(!response.ok)throw new Error(typeof data.detail==="string"?data.detail:JSON.stringify(data.detail||data));
+    const yen=value=>Number(value).toLocaleString("ja-JP",{style:"currency",currency:"JPY",maximumFractionDigits:0});
+    const pct=value=>(Number(value)*100).toFixed(2)+"%";
+    const metrics=data.metrics||{},buyHold=data.buy_and_hold||{};
+    const trades=(data.trades||[]).map(t=>t.date+" "+(t.action==="buy"?"買い":"売り")+" "+t.shares+"株 @ "+yen(t.price)+" / 手数料 "+yen(t.fee));
+    output.textContent=[
+      "バックテスト結果: "+data.symbol,
+      "期間: "+data.period.start+" ～ "+data.period.end+" / データ "+data.data.records+"件",
+      "データ品質: "+data.data.quality+" / 状態: "+data.data.status+" / 出典: "+data.data.source,
+      "",
+      "【移動平均戦略】",
+      "最終評価額: "+yen(metrics.final_equity),
+      "累積リターン: "+pct(metrics.total_return),
+      "年率リターン: "+pct(metrics.annualized_return),
+      "年率ボラティリティ: "+pct(metrics.annualized_volatility),
+      "Sharpe比: "+Number(metrics.sharpe_ratio).toFixed(3),
+      "最大ドローダウン: "+pct(metrics.max_drawdown),
+      "完了売買回数: "+metrics.completed_round_trips+" / 最終保有株数: "+metrics.open_position_shares,
+      "",
+      "【買い持ち比較】",
+      "最終評価額: "+yen(buyHold.final_equity),
+      "累積リターン: "+pct(buyHold.total_return),
+      "買付株数: "+buyHold.shares+" / 現金残高: "+yen(buyHold.cash),
+      "",
+      "【売買履歴】",
+      trades.length?trades.join("\\n"):"売買なし",
+      "",
+      "【データ警告・制約】",
+      ...(data.data.warnings||[]),
+      ...(data.limitations||[]),
+      data.notice||""
+    ].join("\\n");
+    status.textContent="完了";
+  }catch(error){status.textContent="失敗";output.textContent="バックテストに失敗しました: "+error.message}
+  finally{button.disabled=false}
+});
 const today=new Date(),end=today.toISOString().slice(0,10),start=new Date(today.getTime()-365*86400000).toISOString().slice(0,10);document.querySelector('[name="start"]').value=start;document.querySelector('[name="end"]').value=end;refreshAll();
 </script>
 </body></html>
