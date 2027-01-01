@@ -24,7 +24,10 @@ from investment_system.data.models import (
 from investment_system.data.services.data_service import DataService
 from investment_system.data.services.market_data_service import MarketDataService
 from investment_system.data.providers.registry import list_providers, get_data_coverage
-from investment_system.departments.registry import (\n    list_departments, get_department, get_department_dataset_requirements,\n    get_department_required_dataset_groups, get_department_optional_dataset_types,\n)
+from investment_system.departments.registry import (
+    list_departments, get_department, get_department_dataset_requirements,
+    get_department_required_dataset_groups, get_department_optional_dataset_types,
+)
 from investment_system.departments.runner import run_department_analysis, supported_analysis_departments
 from investment_system.departments.research_pack import (
     DATASET_FRESHNESS_DAYS, dataset_freshness, review_research_package,
