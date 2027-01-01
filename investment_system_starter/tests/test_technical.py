@@ -68,6 +68,7 @@ def test_market_series_is_sorted_deduplicated_and_invalid_rows_are_removed():
         "invalid_close_rows": 2,
         "invalid_date_rows": 1,
         "duplicate_date_rows": 1,
+        "conflicting_duplicate_date_rows": 2,
         "conflicting_duplicate_date_groups": 1,
         "observations": 2,
     }
