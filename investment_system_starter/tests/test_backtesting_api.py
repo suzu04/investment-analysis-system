@@ -101,6 +101,7 @@ def test_backtesting_run_uses_saved_market_data_and_never_places_orders():
             assert body["buy_and_hold"]["entry_price"] == 100 * 1.0005
             assert body["strategy"]["risk_free_rate"] == 0.02
             assert body["strategy"]["periods_per_year"] == 252
+            assert any("ウォームアップ" in item for item in body["limitations"])
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
