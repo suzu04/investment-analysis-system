@@ -16,6 +16,37 @@ class FundamentalAnalysis(AnalysisDepartment):
                 score=0, confidence=0, summary="財務データが未登録です。",
                 risks=["財務諸表・バリュエーションデータ未接続"])
         records = [row for row in snapshot.records if isinstance(row, dict)]
+        symbol_keys = ("symbol", "ticker", "instrument", "instrument_id", "code")
+        tagged_records = [
+            row for row in records
+            if any(row.get(key) is not None and str(row.get(key)).strip() for key in symbol_keys)
+        ]
+        symbol_scope_exclusions = 0
+        if tagged_records:
+            matching_records = [
+                row for row in tagged_records
+                if all(
+                    str(row.get(key)).strip() == request.symbol
+                    for key in symbol_keys
+                    if row.get(key) is not None and str(row.get(key)).strip()
+                )
+            ]
+            symbol_scope_exclusions = len(records) - len(matching_records)
+            records = matching_records
+            if not records:
+                return AnalysisResult(
+                    department=self.name, symbol=request.symbol, signal=Signal.unavailable,
+                    score=0, confidence=0,
+                    summary="共通財務データに分析対象銘柄のレコードがありません。",
+                    risks=[f"対象銘柄 {request.symbol} と一致する財務レコードがないため、他銘柄の値で代用していません。"],
+                    metrics={
+                        "symbol_filter_applied": True,
+                        "excluded_other_or_untagged_record_count": symbol_scope_exclusions,
+                    },
+                    data_as_of=snapshot.data_as_of, source=snapshot.source,
+                    data_quality=snapshot.quality, data_status=snapshot.status,
+                    limitations=["銘柄識別子がある共通スナップショットは、要求銘柄と完全一致する行だけを使用します。"],
+                )
         if not records:
             return AnalysisResult(department=self.name, symbol=request.symbol, signal=Signal.unavailable,
                 score=0, confidence=0, summary="財務データに有効なレコードがありません。",
@@ -46,7 +77,9 @@ class FundamentalAnalysis(AnalysisDepartment):
                 score=0, confidence=0,
                 summary="日付付きと日付なしの財務レコードが混在し、新旧を安全に判定できません。",
                 risks=["全ての財務レコードにdate / as_of / period_endを付与してください。"],
-                metrics={"dated_record_count": len(dated), "undated_record_count": sum(not raw_date for raw_date, _ in dated_records)},
+                metrics={"dated_record_count": len(dated), "undated_record_count": sum(not raw_date for raw_date, _ in dated_records),
+                         "symbol_filter_applied": bool(tagged_records),
+                         "excluded_other_or_untagged_record_count": symbol_scope_exclusions},
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
                 data_quality=snapshot.quality, data_status=snapshot.status,
                 limitations=["日付なしのレコードを最新データと仮定していません。"],
@@ -59,7 +92,9 @@ class FundamentalAnalysis(AnalysisDepartment):
                 summary="財務データの日付形式を解釈できないため、新旧を安全に判定できません。",
                 evidence=[f"解釈できない日付={value}" for value in invalid_dates[:5]],
                 risks=["date / as_of / period_end は YYYY-MM-DD またはISO日時形式で登録してください。"],
-                metrics={"invalid_observation_dates": invalid_dates},
+                metrics={"invalid_observation_dates": invalid_dates,
+                         "symbol_filter_applied": bool(tagged_records),
+                         "excluded_other_or_untagged_record_count": symbol_scope_exclusions},
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
                 data_quality=snapshot.quality, data_status=snapshot.status,
                 limitations=["日付形式が不明な財務レコードは自動変換・推測していません。"],
@@ -83,7 +118,9 @@ class FundamentalAnalysis(AnalysisDepartment):
                 summary="最新の財務日付に異なる複数レコードがあり、対象期間・会計定義を特定できません。",
                 evidence=[f"最新日付={latest_date or '不明'}", f"同日レコード数={len(latest_records)}"],
                 risks=["同一最新日付の財務レコードを入力順で選択していません。期間・連結/単体・指標定義を分けて登録してください。"],
-                metrics={"observation_date": latest_date, "ambiguous_record_count": len(latest_records)},
+                metrics={"observation_date": latest_date, "ambiguous_record_count": len(latest_records),
+                         "symbol_filter_applied": bool(tagged_records),
+                         "excluded_other_or_untagged_record_count": symbol_scope_exclusions},
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
                 data_quality=snapshot.quality, data_status=snapshot.status,
                 limitations=["同一日付の複数レコードは自動統合せず、データの対象期間と会計定義を確認する必要があります。"])
@@ -92,7 +129,9 @@ class FundamentalAnalysis(AnalysisDepartment):
                 score=0, confidence=0,
                 summary="財務レコードに日付がなく、複数レコードの新旧を判定できません。",
                 risks=["date / as_of / period_end のいずれかを付与してください。"],
-                metrics={"ambiguous_record_count": len(latest_records)},
+                metrics={"ambiguous_record_count": len(latest_records),
+                         "symbol_filter_applied": bool(tagged_records),
+                         "excluded_other_or_untagged_record_count": symbol_scope_exclusions},
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
                 data_quality=snapshot.quality, data_status=snapshot.status)
         record = latest_records[0]
@@ -100,6 +139,8 @@ class FundamentalAnalysis(AnalysisDepartment):
             "growth": [], "profitability": [], "valuation": [], "leverage": [],
         }
         evidence, metrics = [], {}
+        metrics["symbol_filter_applied"] = bool(tagged_records)
+        metrics["excluded_other_or_untagged_record_count"] = symbol_scope_exclusions
         accounting_scope = (
             record.get("accounting_scope") or record.get("consolidation")
             or record.get("statement_scope") or record.get("financial_scope")
@@ -173,7 +214,9 @@ class FundamentalAnalysis(AnalysisDepartment):
                     "必要項目: revenue_growth, earnings_growth, roe, pe, pb, debt_to_equity",
                     *([f"単位不適合で除外した項目: {', '.join(sorted(invalid_units))}"] if invalid_units else []),
                 ],
-                metrics=unavailable_metrics,
+                metrics={**unavailable_metrics,
+                         "symbol_filter_applied": bool(tagged_records),
+                         "excluded_other_or_untagged_record_count": symbol_scope_exclusions},
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
                 data_quality=snapshot.quality, data_status=snapshot.status,
                 limitations=[
