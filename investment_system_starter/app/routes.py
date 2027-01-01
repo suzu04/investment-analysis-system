@@ -1400,13 +1400,14 @@ def analyze_department_from_shared_data(
             if item is not None:
                 selected_by_id[item.id] = item
         for group in required_groups:
+            # グループは「いずれか1種類以上」が実行条件。
+            # 実際の分析では複数データを併用できるため、取得済みの全種類を渡す。
             for dataset_type in group:
                 item = _select_department_snapshot(
                     db, dataset_type, request.subject, department_id
                 )
                 if item is not None:
                     selected_by_id[item.id] = item
-                    break
         seen_optional_types = set()
         for dataset_type in optional_types:
             canonical_type = _canonical_dataset_type(dataset_type)
