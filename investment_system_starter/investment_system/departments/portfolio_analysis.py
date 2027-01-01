@@ -9,6 +9,7 @@ import numpy as np
 from investment_system.common.schemas import (
     AnalysisRequest, AnalysisResult, DataQuality, DataStatus, Signal,
 )
+from investment_system.common.data_reliability import input_data_reliability
 from investment_system.departments.base import AnalysisDepartment
 
 
