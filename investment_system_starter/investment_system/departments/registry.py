@@ -192,7 +192,7 @@ DEPARTMENT_OPTIONAL_DATASET_TYPES = {
     "overall": [],
     "market": [],
     "macro": [],
-    "market_structure": ["market", "flows"],
+    "market_structure": ["market", "flow"],
     "flows": [],
     "sector": ["market", "fundamental", "flow", "earnings"],
     "discovery": ["flow", "derivatives", "news"],
