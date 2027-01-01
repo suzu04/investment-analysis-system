@@ -802,3 +802,32 @@ def test_review_preserves_method_confidence_and_input_reliability_separately():
             "market": {"input_data_reliability": 0.6}
         },
     }]
+
+
+def test_review_flags_missing_upstream_report_and_input_dataset_references():
+    package = {
+        "reports": [{
+            "report_id": "r1",
+            "department_id": "integrated_decision",
+            "subject": "7203.T",
+            "status": "available",
+            "upstream_report_ids": ["missing-report"],
+            "input_dataset_ids": ["missing-dataset"],
+            "body": {},
+        }],
+        "datasets": [],
+    }
+
+    result = review_research_package(package)
+
+    issue = next(
+        item for item in result["issues"]
+        if item["type"] == "missing_lineage_references"
+    )
+    assert {item["type"] for item in issue["details"]} == {
+        "missing_upstream_report", "missing_input_dataset"
+    }
+    assert len([
+        item for item in result["unverified_items"]
+        if item["type"] in {"missing_upstream_report", "missing_input_dataset"}
+    ]) == 2
