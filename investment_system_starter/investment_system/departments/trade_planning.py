@@ -208,7 +208,11 @@ class TradePlanningAnalysis(AnalysisDepartment):
         if allocation_pct > risk_pct:
             risks.append("最大投資枠と許容損失枠は別の制約です。数量は両方の小さい方で制限しています。")
 
+        reliability_inputs = {"trade_planning_input": snapshot}
+        if market_snapshot is not None:
+            reliability_inputs["market"] = market_snapshot
         metrics = {
+            **input_data_reliability_for_snapshots(reliability_inputs),
             "side": side,
             "entry_price": entry,
             "stop_price": stop,
