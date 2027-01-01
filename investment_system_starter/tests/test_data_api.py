@@ -352,16 +352,26 @@ def test_department_readiness_only_requires_inputs_consumed_by_current_analyzers
     departments = {item["department_id"]: item for item in response.json()["departments"]}
     expected = {
         "market": {"market"},
+        "macro": {"macro"},
         "flows": {"flow"},
+        "sector": {"sector_membership"},
+        "discovery": {"market"},
         "company": {"fundamental"},
         "technical": {"market"},
         "quant": {"market"},
         "risk": {"market"},
         "portfolio": {"portfolio_input"},
-        "trade_planning": {"trade_planning_input", "market"},
+        "trade_planning": {"trade_planning_input"},
     }
     for department_id, required_types in expected.items():
         assert {item["dataset_type"] for item in departments[department_id]["missing"] + departments[department_id]["available"]} == required_types
+    assert departments["sector"]["optional_dataset_types"] == ["market", "fundamental", "flow", "earnings"]
+    assert departments["discovery"]["optional_dataset_types"] == ["flow", "derivatives", "news"]
+    assert departments["market_structure"]["required_count"] == 1
+    assert departments["market_structure"]["missing_count"] == 1
+    assert departments["market_structure"]["missing_groups"] == [{
+        "any_of": ["market", "derivatives", "options_surface", "futures", "positioning"]
+    }]
 
 def test_department_analysis_prefers_newer_data_as_of_over_later_import_time(client):
     common = {
@@ -1216,3 +1226,36 @@ def test_workspace_data_does_not_count_unrelated_global_market_prices(client):
     assert body["missing_count"] == 1
     assert body["available"] == []
     assert body["missing"] == ["market"]
+
+
+def test_market_structure_readiness_accepts_any_one_supported_input_dataset(client):
+    saved = client.post("/api/v1/datasets", json={
+        "dataset_type": "options_surface",
+        "subject": None,
+        "provider": "ci-market-structure-options",
+        "data_as_of": "2026-12-31T00:00:00Z",
+        "quality": "high",
+        "status": "available",
+        "coverage": {"records": 1},
+        "payload": {"records": [{"date": "2026-12-31", "iv": 0.2}]},
+        "warnings": [],
+    })
+    assert saved.status_code == 200, saved.text
+
+    response = client.get("/api/v1/departments/readiness")
+    assert response.status_code == 200, response.text
+    item = next(x for x in response.json()["departments"] if x["department_id"] == "market_structure")
+    assert item["required_count"] == 1
+    assert item["available_count"] == 1
+    assert item["missing_count"] == 0
+    assert item["available_groups"][0]["matched_type"] == "options_surface"
+    assert item["readiness_state"] == "data_requirements_met"
+
+
+def test_optional_department_datasets_do_not_reduce_readiness_coverage(client):
+    response = client.get("/api/v1/departments/readiness")
+    assert response.status_code == 200, response.text
+    sector = next(x for x in response.json()["departments"] if x["department_id"] == "sector")
+    assert sector["required_count"] == 1
+    assert sector["missing_count"] == 1
+    assert sector["optional_missing"] == ["market", "fundamental", "flow", "earnings"]
