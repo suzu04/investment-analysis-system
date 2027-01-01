@@ -195,3 +195,76 @@ def test_jpx_flow_service_rejects_malformed_source_url(monkeypatch):
             market_segment="TSE_PRIME",
             source_url="https://[invalid-host/example.xlsx",
         )
+
+
+
+def test_find_latest_jpx_workbook_url_selects_latest_official_link():
+    html = """
+    <a href="/markets/statistics-equities/investor-type/a-att/stock_1_w_20261207_20261211.xlsx">old</a>
+    <a href="/markets/statistics-equities/investor-type/b-att/stock_1_w_20261214_20261218.xlsx">new</a>
+    """
+    url = module.JpxFlowDataService.find_latest_workbook_url(html)
+    assert url.endswith("stock_1_w_20261214_20261218.xlsx")
+    assert url.startswith("https://www.jpx.co.jp/")
+
+
+def test_find_latest_jpx_workbook_url_rejects_missing_link():
+    with pytest.raises(LookupError, match="リンクがありません"):
+        module.JpxFlowDataService.find_latest_workbook_url("<html>no workbook</html>")
+
+
+def test_find_latest_jpx_workbook_url_rejects_non_jpx_host():
+    html = '<a href="https://example.com/stock_1_w_20261214_20261218.xlsx">bad</a>'
+    with pytest.raises(ValueError, match="JPX公式ドメイン"):
+        module.JpxFlowDataService.find_latest_workbook_url(html)
+
+
+def test_download_latest_jpx_workbook_uses_official_link_and_returns_original_bytes(monkeypatch):
+    class FakeResponse:
+        def __init__(self, *, text="", content=b"", url="", headers=None):
+            self.text = text
+            self.content = content
+            self.url = url
+            self.headers = headers or {}
+
+        def raise_for_status(self):
+            pass
+
+    responses = [
+        FakeResponse(
+            text='<a href="/attach/stock_1_w_20261214_20261218.xlsx">xlsx</a>',
+            url=module.JPX_WEEKLY_PAGE,
+        ),
+        FakeResponse(
+            content=b"PK\x03\x04workbook",
+            url="https://www.jpx.co.jp/attach/stock_1_w_20261214_20261218.xlsx",
+            headers={"Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
+        ),
+    ]
+    calls = []
+
+    def fake_get(url, timeout):
+        calls.append((url, timeout))
+        return responses.pop(0)
+
+    monkeypatch.setattr(module.requests, "get", fake_get)
+    result = module.JpxFlowDataService(object()).download_latest_workbook(timeout=12)
+    assert result["content"] == b"PK\x03\x04workbook"
+    assert result["filename"] == "stock_1_w_20261214_20261218.xlsx"
+    assert len(calls) == 2
+    assert calls[1][0].startswith("https://www.jpx.co.jp/")
+
+
+def test_download_latest_jpx_workbook_rejects_non_xlsx_payload(monkeypatch):
+    class FakeResponse:
+        text = '<a href="/attach/stock_1_w_20261214_20261218.xlsx">xlsx</a>'
+        url = module.JPX_WEEKLY_PAGE
+        content = b"not an excel file"
+        headers = {}
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr(module.requests, "get", lambda *args, **kwargs: FakeResponse())
+    with pytest.raises(ValueError, match="XLSX ZIPヘッダー"):
+        module.JpxFlowDataService(object()).download_latest_workbook()
