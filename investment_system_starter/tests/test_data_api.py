@@ -1100,3 +1100,60 @@ def test_analysis_report_manifest_preserves_currency_and_timezone(client):
     assert manifest["timezone"] == "Asia/Tokyo"
     assert manifest["unit"] == "shares"
 
+
+
+
+def test_market_readiness_does_not_count_unrelated_or_unscoped_global_prices(client):
+    unrelated = client.post("/api/v1/datasets", json={
+        "dataset_type": "market",
+        "subject": None,
+        "provider": "ci-global-market",
+        "data_as_of": "2026-12-30T00:00:00Z",
+        "quality": "high",
+        "status": "available",
+        "coverage": {"records": 2},
+        "payload": {"records": [
+            {"date": "2026-12-29", "close": 100, "symbol": "^N225"},
+            {"date": "2026-12-30", "close": 101},
+        ]},
+        "warnings": [],
+    })
+    assert unrelated.status_code == 200, unrelated.text
+
+    response = client.get(
+        "/api/v1/departments/readiness", params={"subject": "7203.T"}
+    )
+    assert response.status_code == 200, response.text
+    market = next(
+        item for item in response.json()["departments"]
+        if item["department_id"] == "market"
+    )
+    assert market["missing_count"] == 1
+    assert market["available"] == []
+
+    matching = client.post("/api/v1/datasets", json={
+        "dataset_type": "market",
+        "subject": None,
+        "provider": "ci-global-market",
+        "data_as_of": "2026-12-31T00:00:00Z",
+        "quality": "high",
+        "status": "available",
+        "coverage": {"records": 1},
+        "payload": {"records": [
+            {"date": "2026-12-31", "close": 2500, "symbol": "7203.T"},
+        ]},
+        "warnings": [],
+    })
+    assert matching.status_code == 200, matching.text
+
+    response = client.get(
+        "/api/v1/departments/readiness", params={"subject": "7203.T"}
+    )
+    assert response.status_code == 200, response.text
+    market = next(
+        item for item in response.json()["departments"]
+        if item["department_id"] == "market"
+    )
+    assert market["missing_count"] == 0
+    assert market["available"][0]["subject"] is None
+    assert market["available"][0]["dataset_id"] == matching.json()["dataset_id"]
