@@ -14,9 +14,11 @@ from investment_system.departments.base import AnalysisDepartment
 
 
 def _number(value: Any) -> float | None:
+    if isinstance(value, (bool, np.bool_)):
+        return None
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return number if np.isfinite(number) else None
 
