@@ -44,7 +44,7 @@ class MacroAnalysis(AnalysisDepartment):
                     score=0, confidence=0,
                     summary="マクロ時系列に複数の国・地域または通貨が混在しているため、単一系列として評価できません。",
                     evidence=[f"最新観測日={observation_date}", *reasons],
-                    risks=["異なる国・地域・通貨のマクロ指標を混在させず、対象ごとにデータセットを分けてください。"],
+                    risks=["異なる国・地域・通貨のマクロ指標を混在させず、地域ごと・通貨ごとにデータセットを分けてください。"],
                     data_as_of=snapshot.data_as_of, source=snapshot.source,
                     data_quality=snapshot.quality, data_status=snapshot.status,
                     limitations=["時系列全体の地域・通貨の一貫性を確認できないため、自動選択や換算は行いません。"],
