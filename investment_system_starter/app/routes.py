@@ -1791,6 +1791,15 @@ def build_research_package(
         "missing_dataset_ids": sorted(missing_dataset_ids),
         "missing_report_ids": sorted(missing_report_ids),
         "notice": "この資料は分析用データの整理物であり、自動的な投資判断・売買指示ではありません。",
+        "interpretation_instructions": [
+            "部門ごとの見解・シグナルの不一致を保持し、投票・平均化・多数決で結論を統合しない。",
+            "観測データ、計算値、分析者の解釈・仮説を明確に区別し、根拠となるレポートID・データセットIDを示す。",
+            "データの観測日時、取得日時、品質、状態、単位、通貨、タイムゾーン、警告、制約を確認し、古い・不明・欠損のデータを明示する。",
+            "存在しないデータや欠損値を推測で補完せず、欠損値をゼロとして扱わない。",
+            "明示的な為替レートと換算条件がない限り、異なる通貨の金額・リターンを換算・合算・直接比較しない。",
+            "対象、対象期間、計測基準、単位が異なる数値を同一条件として比較しない。",
+            "この資料だけから自動的な最終投資判断、売買推奨、発注指示を作成しない。",
+        ],
     }
     package["review"] = review_research_package(package)
     return package
@@ -1881,6 +1890,7 @@ def export_research_package_markdown(
             f"- Department: {report['department_id']}",
             f"- Subject: {report.get('subject') or 'N/A'}",
             f"- Status: {report['status']}",
+            f"- Period: {report.get('period_start') or 'N/A'} to {report.get('period_end') or 'N/A'}",
             f"- Generated at: {report.get('generated_at') or 'N/A'}",
             f"- Input dataset IDs: {', '.join(report.get('input_dataset_ids') or []) or 'None'}",
             f"- Upstream report IDs: {', '.join(report.get('upstream_report_ids') or []) or 'None'}",
@@ -1910,6 +1920,8 @@ def export_research_package_markdown(
             f"- Fetched at: {dataset.get('fetched_at') or 'N/A'}",
             f"- Quality / status: {dataset['quality']} / {dataset['status']}",
             f"- Unit / currency / timezone: {dataset.get('unit') or 'N/A'} / {dataset.get('currency') or 'N/A'} / {dataset.get('timezone') or 'N/A'}",
+            f"- Coverage: {json.dumps(dataset.get('coverage') or {}, ensure_ascii=False, default=str)}",
+            f"- Schema version: {dataset.get('schema_version') or 'N/A'}",
             f"- Warnings: {', '.join(dataset.get('warnings') or []) or 'None'}",
             "",
             "#### Payload",
@@ -1976,16 +1988,12 @@ def export_research_package_markdown(
     lines.extend(["## Missing references", ""])
     lines.append("- Missing dataset IDs: " + (", ".join(package["missing_dataset_ids"]) or "None"))
     lines.append("- Missing report IDs: " + (", ".join(package["missing_report_ids"]) or "None"))
-    lines.extend([
-        "",
-        "## Interpretation instructions",
-        "",
-        "- Treat source timestamps, quality, status, warnings and limitations as binding context.",
-        "- Do not infer unavailable datasets or treat missing values as zero.",
-        "- Distinguish measured data from calculated metrics and analyst interpretation.",
-        "- This package is research material, not an automatic investment decision or order instruction.",
-        "",
-    ])
+    lines.extend(["", "## Interpretation instructions", ""])
+    lines.extend(
+        f"- {instruction}"
+        for instruction in package.get("interpretation_instructions") or []
+    )
+    lines.append("")
     return {
         "format": "markdown",
         "filename": "investment_research_package.md",
