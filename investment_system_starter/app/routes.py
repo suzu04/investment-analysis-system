@@ -1673,7 +1673,8 @@ def analyze_and_save_research_package(
     package = build_research_package(package_request, db)
     review = package["review"]
     subjects = sorted(review["subject_distribution"])
-    subject = request.subject or (subjects[0] if len(subjects) == 1 else None)
+    # 複数銘柄を含む研究資料に、指定された単一銘柄を代表subjectとして誤付与しない。
+    subject = subjects[0] if len(subjects) == 1 else (request.subject if not subjects else None)
     report_status = "partial" if review["issues"] or review["unverified_items"] else "available"
     report_ids = [item["report_id"] for item in package["reports"]]
     dataset_ids = [item["dataset_id"] for item in package["datasets"]]
