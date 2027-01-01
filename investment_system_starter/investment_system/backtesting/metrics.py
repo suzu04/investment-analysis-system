@@ -54,8 +54,7 @@ def annualized_return(returns, periods_per_year=252):
 
 def annualized_volatility(returns, periods_per_year=252):
     values = _returns(returns)
-    if periods_per_year <= 0:
-        raise ValueError("periods_per_year must be positive")
+    periods_per_year = _periods_per_year(periods_per_year)
     return float(np.std(values, ddof=1) * np.sqrt(periods_per_year)) if values.size > 1 else 0.0
 
 
