@@ -63,6 +63,33 @@ class PortfolioAnalysis(AnalysisDepartment):
                 methodology="保有明細の評価額・構成比集計",
             )
 
+        currencies = {
+            str(item.get("currency")).strip().upper()
+            for item in holdings
+            if item.get("currency") is not None and str(item.get("currency")).strip()
+        }
+        currency_missing = [
+            str(item.get("symbol")) for item in holdings
+            if item.get("currency") is None or not str(item.get("currency")).strip()
+        ]
+        # 金額ベースの構成比は同一通貨であることが前提。為替換算機能がないため混在を拒否する。
+        if len(currencies) > 1:
+            return AnalysisResult(
+                department=self.name, symbol=request.symbol,
+                signal=Signal.unavailable, score=0.0, confidence=0.0,
+                summary="異なる通貨の評価額が混在しているため、正しいポートフォリオ構成比を算出できません。",
+                metrics={
+                    "holding_count": len(holdings),
+                    "currencies": sorted(currencies),
+                    "currency_missing_symbols": currency_missing,
+                },
+                risks=["通貨換算未実装のため、異なる通貨のmarket_valueやquantity×priceを合算していません。"],
+                data_as_of=snapshot.data_as_of, source=snapshot.source,
+                data_quality=snapshot.quality, data_status=snapshot.status,
+                limitations=["全保有明細を同一の基準通貨に換算した評価額で登録してください。"],
+                methodology="通貨整合性を確認したうえで保有明細の評価額・構成比を集計",
+            )
+
         values = [_holding_value(item) for item in holdings]
         value_mode = all(value is not None for value in values)
         explicit_weights = [_number(item.get("weight")) for item in holdings]
@@ -193,6 +220,7 @@ class PortfolioAnalysis(AnalysisDepartment):
             limitations=[
                 "評価額・構成比は入力された保有明細の時点値であり、リアルタイム残高ではありません。",
                 "daily_returnsを使う相関・変動率は、全銘柄で同じ期間・同じ頻度・同じ通貨に揃っている場合に限り有効です。",
+                "異なる通貨の評価額は換算できないため、混在する入力は分析を停止します。",
                 "税金、売買コスト、流動性、未接続の資産・負債は評価していません。",
                 "本分析は構成把握であり、最適配分や売買推奨を生成しません。",
             ],
