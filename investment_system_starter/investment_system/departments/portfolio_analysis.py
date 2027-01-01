@@ -160,7 +160,8 @@ class PortfolioAnalysis(AnalysisDepartment):
 
         # 各明細に同じ期間・順序のdaily_returnsが揃う場合だけ、参考値を算出する。
         return_arrays = []
-        returns_currency_compatible = len(currencies) <= 1 and not (currencies and currency_missing)
+        # リターン系列も通貨が全件明示され、単一通貨と確認できる場合だけ合算する。
+        returns_currency_compatible = len(currencies) == 1 and not currency_missing
         if not returns_currency_compatible:
             risks.append("複数通貨または通貨不明の保有があるため、為替変動を含まないdaily_returnsからポートフォリオ変動率を算出していません。")
         return_items = holdings if returns_currency_compatible else []
