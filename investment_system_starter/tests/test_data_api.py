@@ -321,7 +321,11 @@ def test_research_pack_endpoint_saves_conflict_review_and_exports_lineage(client
             "status": "available",
             "input_dataset_ids": [],
             "upstream_report_ids": [],
-            "body": {"analysis": {"signal": signal}},
+            "body": {"analysis": {"signal": signal, "confidence": 0.55, "metrics": {
+                "method_confidence": 0.55, "input_data_reliability": 0.7,
+                "input_data_reliability_aggregation": "minimum",
+                "input_data_reliability_by_dataset": {"market": {"input_data_reliability": 0.7}},
+            }}},
             "methodology": "CI test",
             "limitations": [],
         })
@@ -346,6 +350,8 @@ def test_research_pack_endpoint_saves_conflict_review_and_exports_lineage(client
     assert exported.status_code == 200, exported.text
     assert "CI market report" in exported.json()["content"]
     assert "CI flows report" in exported.json()["content"]
+    assert "Method confidence and input data reliability" in exported.json()["content"]
+    assert "input data reliability=0.7" in exported.json()["content"]
 
 
 
