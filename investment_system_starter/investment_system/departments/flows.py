@@ -24,7 +24,20 @@ class FlowAnalysis(AnalysisDepartment):
         ]
         dated_rows = [(date, index, row) for date, index, row in dated if date]
         if dated_rows:
-            observation_date, _, record = max(dated_rows, key=lambda item: (item[0], item[1]))
+            observation_date = max(item[0] for item in dated_rows)
+            latest_rows = [item[2] for item in dated_rows if item[0] == observation_date]
+            if len(latest_rows) > 1:
+                return AnalysisResult(
+                    department=self.name, symbol=request.symbol, signal=Signal.unavailable,
+                    score=0, confidence=0,
+                    summary="最新観測日に複数の資金フローレコードがあります。対象・参加者・商品別の定義を確認できないため、単一レコードとして扱いません。",
+                    evidence=[f"最新観測日={observation_date}", f"同日レコード数={len(latest_rows)}"],
+                    risks=["同日複数レコードを単純に合算・平均せず、参加者・商品・市場などの区分を確認してください。"],
+                    data_as_of=snapshot.data_as_of, source=snapshot.source,
+                    data_quality=snapshot.quality, data_status=snapshot.status,
+                    limitations=["現行の簡易フロー分析は単一の最新レコードを前提とします。複数系列は区分ごとにデータセットを分けてください。"],
+                )
+            record = latest_rows[0]
         else:
             observation_date, _, record = ("", len(dated) - 1, dated[-1][2]) if dated else ("", -1, {})
 
