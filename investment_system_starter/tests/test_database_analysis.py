@@ -177,3 +177,45 @@ def test_init_db_adds_market_and_timeframe_to_existing_snapshot_table(monkeypatc
         assert {"market", "timeframe"}.issubset(columns)
     finally:
         legacy_engine.dispose()
+
+
+
+def test_department_runner_normalizes_registry_dataset_aliases():
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from investment_system.departments.runner import run_department_analysis
+
+    now = datetime(2026, 12, 31, tzinfo=timezone.utc)
+
+    def snapshot(dataset_type):
+        return SimpleNamespace(
+            id=f"alias-{dataset_type}",
+            dataset_type=dataset_type,
+            subject="ALIAS-TEST",
+            provider="ci-test",
+            payload={"records": [{"date": "2026-12-31", "close": 100.0}]},
+            warnings=[],
+            status="available",
+            quality="high",
+            fetched_at=now,
+            data_as_of=now,
+            unit=None,
+            currency=None,
+            timezone_name=None,
+            market="JP",
+            timeframe="1d",
+        )
+
+    cases = [
+        ("market", "market_ohlcv", "market"),
+        ("market", "indices", "market"),
+        ("company", "fundamentals", "fundamental"),
+        ("flows", "investor_flows", "flows"),
+    ]
+    for department_id, source_type, expected_key in cases:
+        _, request = run_department_analysis(
+            department_id, "ALIAS-TEST", [snapshot(source_type)]
+        )
+        assert expected_key in request.datasets, (source_type, request.datasets.keys())
+        assert source_type not in request.datasets
