@@ -40,6 +40,17 @@ class FundamentalAnalysis(AnalysisDepartment):
         dated_records = [(observation_key(row), row) for row in records]
         dated = [(raw_date, canonical_observation_date(raw_date))
                  for raw_date, _ in dated_records if raw_date]
+        if any(not raw_date for raw_date, _ in dated_records) and any(raw_date for raw_date, _ in dated_records):
+            return AnalysisResult(
+                department=self.name, symbol=request.symbol, signal=Signal.unavailable,
+                score=0, confidence=0,
+                summary="日付付きと日付なしの財務レコードが混在し、新旧を安全に判定できません。",
+                risks=["全ての財務レコードにdate / as_of / period_endを付与してください。"],
+                metrics={"dated_record_count": len(dated), "undated_record_count": sum(not raw_date for raw_date, _ in dated_records)},
+                data_as_of=snapshot.data_as_of, source=snapshot.source,
+                data_quality=snapshot.quality, data_status=snapshot.status,
+                limitations=["日付なしのレコードを最新データと仮定していません。"],
+            )
         invalid_dates = [raw_date for raw_date, canonical in dated if canonical is None]
         if invalid_dates:
             return AnalysisResult(
