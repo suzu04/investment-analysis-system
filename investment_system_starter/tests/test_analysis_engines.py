@@ -942,6 +942,7 @@ def test_macro_method_confidence_matches_analyzer_confidence():
 
 
 def test_boj_macro_combines_daily_monthly_and_quarterly_series_without_date_alignment():
+    from datetime import date, timedelta
     from investment_system.departments.macro import MacroAnalysis
 
     records = []
