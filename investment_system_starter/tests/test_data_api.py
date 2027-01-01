@@ -1208,7 +1208,7 @@ def test_workspace_data_does_not_count_unrelated_global_market_prices(client):
 
     response = client.get(
         "/api/v1/departments/market/workspace-data",
-        params={"subject": "7203.T"},
+        params={"subject": "WORKSPACE-TICKER-TEST"},
     )
     assert response.status_code == 200, response.text
     body = response.json()
