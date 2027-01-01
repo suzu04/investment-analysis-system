@@ -68,6 +68,73 @@ def test_fundamental_fetch_rejects_unknown_provider(client):
     assert response.status_code == 400
 
 
+def test_yahoo_fundamental_provider_normalizes_yahoo_fields(monkeypatch):
+    import sys
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from investment_system.data.providers.yahoo_fundamentals import YahooFinanceFundamentalProvider
+
+    period_end = int(datetime(2026, 9, 30, tzinfo=timezone.utc).timestamp())
+    quote_time = int(datetime(2026, 12, 30, tzinfo=timezone.utc).timestamp())
+    fake_info = {
+        "revenueGrowth": 0.10,
+        "earningsGrowth": 0.15,
+        "returnOnEquity": 0.09,
+        "trailingPE": 12.0,
+        "priceToBook": 1.2,
+        "debtToEquity": 80.0,
+        "mostRecentQuarter": period_end,
+        "regularMarketTime": quote_time,
+        "financialCurrency": "JPY",
+    }
+    monkeypatch.setitem(
+        sys.modules,
+        "yfinance",
+        SimpleNamespace(Ticker=lambda symbol: SimpleNamespace(info=fake_info)),
+    )
+
+    result = YahooFinanceFundamentalProvider().fetch_fundamentals("7203.T")
+    record = result["record"]
+    assert record["revenue_growth"] == 0.10
+    assert record["earnings_growth"] == 0.15
+    assert record["roe"] == 0.09
+    assert record["pe"] == 12.0
+    assert record["pb"] == 1.2
+    assert record["debt_to_equity"] == 0.8
+    assert record["date"] == "2026-09-30"
+    assert record["valuation_as_of"] == "2026-12-30"
+    assert result["currency"] == "JPY"
+    assert result["is_partial"] is False
+
+
+def test_yahoo_fundamental_provider_marks_missing_metrics_partial(monkeypatch):
+    import sys
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from investment_system.data.providers.yahoo_fundamentals import YahooFinanceFundamentalProvider
+
+    period_end = int(datetime(2026, 9, 30, tzinfo=timezone.utc).timestamp())
+    fake_info = {
+        "trailingPE": 12.0,
+        "mostRecentQuarter": period_end,
+        "regularMarketTime": period_end,
+        "financialCurrency": "JPY",
+    }
+    monkeypatch.setitem(
+        sys.modules,
+        "yfinance",
+        SimpleNamespace(Ticker=lambda symbol: SimpleNamespace(info=fake_info)),
+    )
+
+    result = YahooFinanceFundamentalProvider().fetch_fundamentals("7203.T")
+    assert result["record"]["pe"] == 12.0
+    assert "roe" not in result["record"]
+    assert result["is_partial"] is True
+    assert any("returnOnEquity" in warning for warning in result["warnings"])
+
+
 def test_fundamental_fetch_rejects_blank_symbol(client):
     response = client.post(
         "/api/v1/data/fetch/fundamental",
