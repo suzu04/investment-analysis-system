@@ -58,3 +58,20 @@ def test_discovery_runner_registered_and_missing_optional_data_is_reported():
 def test_discovery_without_market_is_unavailable():
     result = DiscoveryAnalysis().analyze(AnalysisRequest(symbol="JP_UNIVERSE", datasets={}))
     assert result.signal == Signal.unavailable
+
+
+def test_discovery_normalizes_duplicate_and_invalid_price_rows():
+    records = [
+        {"symbol": "AAA", "date": (datetime(2026, 1, 1) + timedelta(days=i)).strftime("%Y-%m-%d"),
+         "close": 100 + i, "volume": 1000}
+        for i in range(25)
+    ]
+    records.append({"symbol": "AAA", "date": "2026-01-10", "close": 500, "volume": 1200})
+    records.append({"symbol": "AAA", "date": "2026-01-26", "close": 0, "volume": 1300})
+    result = DiscoveryAnalysis().analyze(AnalysisRequest(symbol="JP_UNIVERSE", datasets={
+        "market": snap("market", records),
+    }))
+    assert result.data_status == DataStatus.partial
+    assert result.metrics["market_series_diagnostics"]["duplicate_date_rows"] == 1
+    assert result.metrics["market_series_diagnostics"]["invalid_close_rows"] == 1
+    assert result.metrics["candidates"]["AAA"]["observations"] == 25
