@@ -240,3 +240,7 @@ The repository currently implements the initial usable workflow in code. This is
 6. **Validation:** GitHub Actions checks code behavior, not the truth or completeness of external market data. Live-provider validation requires credentials/network access and should be performed separately.
 
 The current code-level department inventory is therefore **11 independent analysis runners + 2 management/research workflows**. All 13 roles are registered, but their data coverage and analytical depth remain partial by design until sources and specialist methods are added.
+
+
+### 部門レポートの分析期間整合性
+Research Pack は、同一対象について期間開始日・終了日が明示された部門レポートを比較し、異なる期間が混在する場合は `inconsistent_report_periods` として各レポートID・部門・期間・状態を提示する。期間の異なるレポートを同一時点の分析として単純比較しないための注意喚起であり、期間を自動的に揃えたり、レポートを除外したりはしない。開始日が終了日より後の不正な期間は `invalid_report_period` として未確認事項に記録する。期間未設定のレポートはこの比較の対象外とし、存在しない期間を推定しない。
