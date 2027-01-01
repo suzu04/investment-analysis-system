@@ -183,19 +183,24 @@ class FlowAnalysis(AnalysisDepartment):
         metrics.update({
             "observation_date": observation_date,
             "symbol_filter_applied": symbol_filter_applied,
+            "scope": "security" if symbol_filter_applied or snapshot.symbol == request.symbol else "market_wide_or_unspecified",
             "excluded_untagged_or_other_symbol_records": (
                 original_record_count - len(records) if symbol_filter_applied else 0
             ),
         })
+        market_scope_note = (
+            ["銘柄識別子のない共通フローデータです。市場全体の参考情報として扱い、分析対象銘柄の売買主体別フローとは解釈しません。"]
+            if not symbol_filter_applied and snapshot.symbol is None else []
+        )
         return AnalysisResult(
             department=self.name, symbol=request.symbol, signal=Signal.neutral,
             score=0.0, confidence=0.25,
             summary=f"{len(metrics) - 3}項目の資金フロー観測値を整理しました。異なる指標を合成した方向判定は行っていません。",
             evidence=evidence, metrics=metrics,
-            risks=["資金フローの符号・単位・対象期間・参加者定義はデータ提供元の定義に依存します。"],
+            risks=["資金フローの符号・単位・対象期間・参加者定義はデータ提供元の定義に依存します。"] + market_scope_note,
             data_as_of=snapshot.data_as_of, source=snapshot.source,
             data_quality=snapshot.quality, data_status=snapshot.status,
-            limitations=[
+            limitations=market_scope_note + [
                 "金額系（net_flow / institutional_net / etf_flow）は通貨・倍率を揃えて解釈してください。",
                 "flow_pct はパーセントポイント（例: 1.2 = 1.2%）を前提とします。",
                 "positioning_change は提供元が定義する数量単位です。取引所・参加者・契約の異なる値を直接比較しないでください。",
