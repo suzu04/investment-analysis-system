@@ -97,7 +97,7 @@ def test_registered_department_workspaces_and_analysis_runner_stay_in_sync():
     from investment_system.departments.runner import supported_analysis_departments
 
     registered_ids = {item["department_id"] for item in DEPARTMENTS}
-    assert len(registered_ids) == 13
+    assert len(registered_ids) == 14
     assert set(DEPARTMENT_DATASET_REQUIREMENTS) == registered_ids
     assert set(supported_analysis_departments()).issubset(registered_ids)
     assert registered_ids - set(supported_analysis_departments()) == {
@@ -110,6 +110,7 @@ def test_department_dataset_requirements_match_actual_analyzer_inputs():
 
     expected_inputs = {
         "market": {"market"},
+        "macro": {"macro"},
         "market_structure": {"market", "derivatives", "options_surface", "futures", "positioning"},
         "flows": {"flows"},
         "sector": {"sector_membership", "market", "fundamental", "flows", "earnings"},
@@ -246,3 +247,32 @@ def test_market_volume_ratio_is_not_computed_from_compressed_missing_rows():
         AnalysisRequest(symbol="TEST", datasets={"market": snapshot})
     )
     assert result.metrics["volume_ratio_5d_20d"] is None
+
+
+def test_macro_department_is_registered_and_executable():
+    from investment_system.departments.registry import get_department_dataset_requirements
+    from investment_system.departments.runner import run_department_analysis
+
+    snapshot = DatasetSnapshot(
+        dataset="macro", symbol=None,
+        records=[{
+            "gdp_growth": 1.5, "inflation": 2.0,
+            "policy_rate_change": 0.0, "unemployment_change": -0.1,
+            "fx_change_pct": 0.5,
+        }],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result, request = run_department_analysis("macro", "7203.T", [type(
+        "SnapshotRecord", (), {
+            "dataset_type": "macro", "payload": {"records": snapshot.records},
+            "warnings": [], "status": DataStatus.available, "quality": DataQuality.high,
+            "data_as_of": snapshot.data_as_of, "fetched_at": datetime.now(timezone.utc),
+            "provider": "test", "unit": None, "subject": None, "id": "macro-1",
+        }
+    )()])
+    assert "macro" in get_department_dataset_requirements("macro")
+    assert result.department == "macro"
+    assert result.signal != Signal.unavailable
+    assert "gdp_growth" in result.metrics
+    assert request.datasets["macro"].source == "test"
