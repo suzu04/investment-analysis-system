@@ -138,7 +138,7 @@ Departments must be deterministic for the same data/configuration where feasible
 ### Confidence and input-data reliability are separate
 
 - `confidence` / `method_confidence`: confidence in the analysis method and available analytical components. It is not the probability that a forecast or trade will be correct.
-- `input_data_reliability`: a separate heuristic reference score based on declared input quality, availability status, and excluded-record ratio. It does not alter the analysis signal or method confidence.
+- `input_data_reliability`: a separate heuristic reference score based on declared input quality, availability status, and genuinely excluded/conflicting-record ratio. Exact duplicate rows that are safely collapsed do not reduce integrity. It does not alter the analysis signal, score, or method confidence.
 - Multi-input departments retain `input_data_reliability_by_dataset` and use the minimum input score as a conservative overall reference; they do not average away a weak input.
 - Freshness is evaluated separately from `data_as_of` in the report/research-package pipeline. A stale status is recorded but is not double-counted in the reliability score.
 - These values are diagnostic metadata, not calibrated probabilities, and must not be interpreted as investment recommendations.
