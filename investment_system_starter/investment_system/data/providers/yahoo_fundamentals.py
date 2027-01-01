@@ -57,15 +57,18 @@ class YahooFinanceFundamentalProvider:
 
         record: dict[str, Any] = {"symbol": normalized_symbol}
         warnings: list[str] = []
+        missing_metrics: list[str] = []
         for target, (source, multiplier) in field_map.items():
             value = info.get(source)
             try:
                 number = float(value)
             except (TypeError, ValueError, OverflowError):
                 warnings.append(f"{source}が未提供または数値ではないため、{target}を未登録にしました。")
+                missing_metrics.append(target)
                 continue
             if not math.isfinite(number):
                 warnings.append(f"{source}が有限値ではないため、{target}を未登録にしました。")
+                missing_metrics.append(target)
                 continue
             record[target] = number * multiplier
 
@@ -101,9 +104,15 @@ class YahooFinanceFundamentalProvider:
             datetime.fromisoformat(period_end).replace(tzinfo=timezone.utc)
             if period_end else None
         )
+        is_partial = bool(
+            missing_metrics
+            or not period_end
+            or (("pe" in record or "pb" in record) and not valuation_date)
+        )
         return {
             "record": record,
             "data_as_of": data_as_of,
             "currency": info.get("financialCurrency") or info.get("currency"),
             "warnings": warnings,
+            "is_partial": is_partial,
         }
