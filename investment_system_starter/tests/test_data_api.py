@@ -1372,6 +1372,8 @@ def test_research_package_handoff_preserves_metadata_and_ai_interpretation_rules
         "unit": "percent",
         "currency": "JPY",
         "timezone_name": "Asia/Tokyo",
+        "market": "GLOBAL",
+        "timeframe": "monthly",
         "coverage": {"records": 12, "start": "2026-01-01", "end": "2026-12-31"},
         "payload": {"records": [{"date": "2026-12-31", "value": 1.25}]},
         "warnings": ["公表値の改定可能性あり"],
@@ -1420,6 +1422,7 @@ def test_research_package_handoff_preserves_metadata_and_ai_interpretation_rules
     assert "Period: 2026-01-01" in markdown and " to 2026-12-31" in markdown
     assert '"records": 12' in markdown
     assert "Schema version:" in markdown
+    assert "Market / timeframe: GLOBAL / monthly" in markdown
     assert "公表値の改定可能性あり" in markdown
     assert '"sample_size": 12' in markdown
     assert all(instruction in markdown for instruction in instructions)
