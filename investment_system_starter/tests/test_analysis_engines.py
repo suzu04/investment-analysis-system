@@ -203,11 +203,33 @@ def test_integrated_decision_carries_market_structure_without_scoring_it_directi
 def test_risk_engine_flags_concentration_and_invalid_weight():
     engine = RiskManagementEngine(max_single_weight=.1)
     concentration = engine.assess("TEST", .15)
-    assert concentration.approved_for_review
+    assert not concentration.approved_for_review
     assert concentration.flags
     invalid = engine.assess("TEST", 1.5)
     assert not invalid.approved_for_review
 
+
+
+def test_risk_engine_blocks_weight_and_volatility_limit_breaches():
+    engine = RiskManagementEngine(
+        max_single_weight=0.10,
+        max_portfolio_volatility=0.20,
+    )
+    weight_breach = engine.assess("TEST", 0.15)
+    assert not weight_breach.approved_for_review
+    assert any("単一銘柄比率" in flag for flag in weight_breach.flags)
+
+    volatility_breach = engine.assess(
+        "TEST", 0.05, annualized_volatility=0.25
+    )
+    assert not volatility_breach.approved_for_review
+    assert any("ボラティリティ" in flag for flag in volatility_breach.flags)
+
+    within_limits = engine.assess(
+        "TEST", 0.05, annualized_volatility=0.15
+    )
+    assert within_limits.approved_for_review
+    assert not within_limits.flags
 
 def test_capped_equal_weight_respects_cap_and_budget():
     weights = capped_equal_weight(["A", "B", "C"], max_weight=.4)
