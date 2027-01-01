@@ -139,7 +139,7 @@ DEPARTMENT_DATASET_REQUIREMENTS = {
     "overall": [],
     "market": ["market"],
     "macro": ["macro"],
-    "market_structure": ["market"],
+    "market_structure": [],
     "flows": ["flow"],
     "sector": ["sector_membership"],
     "discovery": ["market"],
@@ -155,7 +155,7 @@ DEPARTMENT_DATASET_REQUIREMENTS = {
 # market_structure は以下のいずれか1種類以上があれば分析を実行できる。
 DEPARTMENT_REQUIRED_DATASET_GROUPS = {
     "market_structure": [
-        ["market", "derivatives", "options_surface", "futures", "positioning"]
+        ["derivatives", "options_surface", "futures", "positioning"]
     ],
 }
 
