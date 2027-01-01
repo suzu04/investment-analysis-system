@@ -26,6 +26,17 @@ class FlowAnalysis(AnalysisDepartment):
             if any(row.get(key) is not None and str(row.get(key)).strip() for key in symbol_keys)
         ]
         symbol_filter_applied = bool(tagged_records)
+        if not symbol_filter_applied and snapshot.symbol and snapshot.symbol != request.symbol:
+            return AnalysisResult(
+                department=self.name, symbol=request.symbol, signal=Signal.unavailable,
+                score=0, confidence=0,
+                summary="資金フロースナップショットの対象銘柄が分析対象と異なり、レコードにも銘柄識別子がありません。",
+                risks=[f"スナップショット対象={snapshot.symbol}、分析対象={request.symbol}。別銘柄の値を代用していません。"],
+                metrics={"symbol_filter_applied": False, "symbol_scope_rejected": True},
+                data_as_of=snapshot.data_as_of, source=snapshot.source,
+                data_quality=snapshot.quality, data_status=snapshot.status,
+                limitations=["共通フロースナップショットでは各レコードにsymbol/ticker等を付与してください。"],
+            )
         if symbol_filter_applied:
             records = [
                 row for row in tagged_records
