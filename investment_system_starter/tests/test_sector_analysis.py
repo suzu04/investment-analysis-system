@@ -127,6 +127,28 @@ def test_sector_analysis_deduplicates_identical_latest_records():
     assert result.metrics["ambiguous_latest_record_symbols"]["fundamental"] == []
 
 
+def test_sector_financial_and_earnings_medians_require_aligned_periods():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials"},
+            {"symbol": "BBB", "sector": "Industrials"},
+        ]),
+        "fundamental": snap("fundamental", [
+            {"symbol": "AAA", "period_end": "2026-06-30", "revenue_growth": 0.1},
+            {"symbol": "BBB", "period_end": "2026-09-30", "revenue_growth": 0.3},
+        ]),
+        "earnings": snap("earnings", [
+            {"symbol": "AAA", "period": "2026-Q2", "surprise_pct": 0.1},
+            {"symbol": "BBB", "period": "2026-Q3", "surprise_pct": 0.3},
+        ]),
+    })
+    sector = SectorAnalysis().analyze(request).metrics["sectors"]["Industrials"]
+    assert sector["fundamental_period_aligned"] is False
+    assert sector["revenue_growth_median"] is None
+    assert sector["earnings_period_aligned"] is False
+    assert sector["earnings_surprise_pct_median"] is None
+
+
 def test_sector_runner_registered_and_missing_data_is_explicit():
     assert "sector" in supported_analysis_departments()
     stored = SimpleNamespace(
