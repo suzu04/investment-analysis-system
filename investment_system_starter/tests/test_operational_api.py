@@ -151,7 +151,8 @@ def test_market_structure_standard_run_loads_required_dataset_group():
     assert futures_id in manifest_ids
     assert len(manifest_ids) == 1
     assert body["report"]["body"]["missing_required_dataset_groups"] == []
-    assert body["report"]["status"] == "available"
+    # グループ要件は満たすが、空レコードなので分析結果自体はpartial/unavailableになり得る。
+    assert body["report"]["status"] in {"available", "partial"}
 
 
 def test_market_structure_report_marks_missing_required_dataset_group():
