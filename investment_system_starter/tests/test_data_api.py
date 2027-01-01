@@ -1470,3 +1470,32 @@ def test_report_write_rejects_excessive_lineage_reference_lists(client):
         "upstream_report_ids": [f"missing-report-{index}" for index in range(101)],
     })
     assert too_many_reports.status_code == 422
+
+
+def test_market_structure_analysis_receives_all_available_required_group_datasets(client):
+    subject = "JP_INDEX_MULTI_SOURCE"
+    dataset_ids = []
+    for dataset_type in ("futures", "options_surface", "positioning"):
+        saved = client.post("/api/v1/datasets", json={
+            "dataset_type": dataset_type,
+            "subject": subject,
+            "provider": f"ci-{dataset_type}",
+            "data_as_of": "2027-01-01T00:00:00Z",
+            "quality": "high",
+            "status": "available",
+            "coverage": {"records": 1},
+            "payload": {"records": []},
+            "warnings": [],
+        })
+        assert saved.status_code == 200, saved.text
+        dataset_ids.append(saved.json()["dataset_id"])
+
+    response = client.post("/api/v1/departments/market_structure/analyze", json={
+        "subject": subject,
+    })
+    assert response.status_code == 200, response.text
+    manifest_ids = {
+        item["dataset_id"]
+        for item in response.json()["report"]["body"]["input_dataset_manifest"]
+    }
+    assert set(dataset_ids).issubset(manifest_ids)
