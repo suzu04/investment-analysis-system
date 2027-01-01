@@ -64,10 +64,10 @@ class DiscoveryAnalysis(AnalysisDepartment):
             m20 = closes[-1] / closes[-21] - 1 if len(closes) >= 21 else None
             m60 = closes[-1] / closes[-61] - 1 if len(closes) >= 61 else None
             breakout = closes[-1] > max(closes[-21:-1]) if len(closes) >= 21 else None
-            valid_vol = [v for v in volumes if v is not None and v >= 0]
             volume_ratio = None
-            if len(valid_vol) >= 25:
-                base, recent = valid_vol[-25:-5], valid_vol[-5:]
+            volume_window = volumes[-25:]
+            if len(volume_window) == 25 and all(v is not None and v >= 0 for v in volume_window):
+                base, recent = volume_window[:20], volume_window[20:]
                 avg_base = sum(base) / len(base)
                 volume_ratio = (sum(recent) / len(recent)) / avg_base if avg_base > 0 else None
             vol20 = pstdev(returns[-20:]) * math.sqrt(252) if len(returns) >= 20 else None
