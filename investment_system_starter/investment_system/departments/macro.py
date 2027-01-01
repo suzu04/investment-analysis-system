@@ -1,4 +1,5 @@
 """マクロ環境分析。データセットに存在する指標のみを評価する。"""
+import json
 import numpy as np
 from datetime import date, datetime
 from investment_system.common.schemas import AnalysisRequest, AnalysisResult, Signal
@@ -81,7 +82,7 @@ class MacroAnalysis(AnalysisDepartment):
                     data_quality=snapshot.quality, data_status=snapshot.status,
                     limitations=["地域・通貨が一部未設定の時系列は、同一系列と仮定しません。"],
                 )
-            unique_latest = {__import__("json").dumps(row, sort_keys=True, ensure_ascii=False, default=str)
+            unique_latest = {json.dumps(row, sort_keys=True, ensure_ascii=False, default=str)
                              for row in latest_rows}
             if len(unique_latest) > 1:
                 return AnalysisResult(
