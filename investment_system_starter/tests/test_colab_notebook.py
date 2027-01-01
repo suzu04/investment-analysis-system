@@ -1,0 +1,21 @@
+import json
+from pathlib import Path
+
+
+def test_colab_workspace_notebook_is_valid_and_python_cells_compile():
+    notebook = Path(__file__).resolve().parents[1] / "notebooks" / "colab_workspace.ipynb"
+    document = json.loads(notebook.read_text(encoding="utf-8"))
+    assert document["nbformat"] == 4
+    assert document["cells"]
+
+    code_cells = [cell for cell in document["cells"] if cell["cell_type"] == "code"]
+    assert code_cells
+    for index, cell in enumerate(code_cells):
+        source = "".join(cell["source"])
+        compile(source, f"{notebook.name}:cell-{index}", "exec")
+
+    all_source = "\\n".join(
+        "".join(cell["source"]) for cell in document["cells"]
+    )
+    assert "COLAB_SMOKE_TEST: PASS" in all_source
+    assert "execution_authorized" in all_source
