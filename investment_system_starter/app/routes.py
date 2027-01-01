@@ -1098,8 +1098,8 @@ class DepartmentReportWriteRequest(BaseModel):
     period_start: datetime | None = None
     period_end: datetime | None = None
     status: str = "available"
-    input_dataset_ids: list[str] = Field(default_factory=list)
-    upstream_report_ids: list[str] = Field(default_factory=list)
+    input_dataset_ids: list[str] = Field(default_factory=list, max_length=500)
+    upstream_report_ids: list[str] = Field(default_factory=list, max_length=100)
     body: dict[str, Any]
     methodology: str | None = None
     limitations: list[str] = Field(default_factory=list)
@@ -1754,6 +1754,7 @@ def get_report_lineage(
         query = query.filter(DepartmentReportRecord.subject == subject)
     if department_id:
         query = query.filter(DepartmentReportRecord.department_id == department_id)
+    total_roots = query.count()
     roots = query.order_by(DepartmentReportRecord.generated_at.desc()).limit(limit).all()
     reports_by_id = {}
     pending = [item.id for item in roots]
@@ -1805,7 +1806,7 @@ def get_report_lineage(
         "dataset_count": len(datasets), "edge_count": len(edges),
         "nodes": nodes, "edges": edges,
         "missing_references": missing_references,
-        "truncated": len(roots) == limit,
+        "truncated": total_roots > limit,
     }
 
 
