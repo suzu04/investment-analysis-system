@@ -119,6 +119,18 @@ def test_trade_planning_rejects_boolean_numeric_inputs():
         assert result.signal == Signal.unavailable, field
         assert any("入力不足" in message and field in message for message in result.risks), field
 
+def test_trade_planning_rejects_overflowing_numeric_inputs():
+    row = _scenario(capital=10**10000)
+    result = TradePlanningAnalysis().analyze(
+        AnalysisRequest(
+            symbol="7203.T",
+            datasets={"trade_planning_input": _snapshot("trade_planning_input", [row])},
+        )
+    )
+    assert result.signal == Signal.unavailable
+    assert any("capital" in message for message in result.risks)
+
+
 def test_trade_planning_missing_input_does_not_invent_values():
     result = TradePlanningAnalysis().analyze(
         AnalysisRequest(symbol="7203.T", datasets={})
