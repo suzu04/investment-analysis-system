@@ -330,6 +330,62 @@ def test_fundamental_analysis_rejects_multiple_undated_records():
     assert "日付がなく" in result.summary
 
 
+def test_fundamental_score_balances_metric_groups_and_reports_coverage():
+    from investment_system.departments.fundamental import FundamentalAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="fundamental", symbol="TEST",
+        records=[{
+            "revenue_growth": 0.12, "earnings_growth": 0.08,
+            "roe": 0.15, "pe": 15, "pb": 1.4, "debt_to_equity": 0.8,
+        }],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FundamentalAnalysis().analyze(
+        AnalysisRequest(symbol="TEST", datasets={"fundamental": snapshot})
+    )
+
+    # 成長性2項目が、単独指標の2倍の重みにならないことを確認する。
+    growth_score = (0.12 * 3 + 0.08 * 2) / 2
+    profitability_score = (0.15 - 0.08) * 5
+    valuation_score = (((18 - 15) / 18) + ((2 - 1.4) / 2)) / 2
+    leverage_score = (1 - 0.8) / 2
+    expected = (growth_score + profitability_score + valuation_score + leverage_score) / 4
+    assert result.score == pytest.approx(expected)
+    assert result.metrics["available_metric_count"] == 6
+    assert result.metrics["available_group_count"] == 4
+    assert result.metrics["metric_coverage"] == pytest.approx(1.0)
+    assert result.metrics["missing_metrics"] == []
+    assert set(result.metrics["group_scores"]) == {
+        "growth", "profitability", "valuation", "leverage",
+    }
+    assert result.confidence == pytest.approx(0.8)
+
+
+def test_fundamental_confidence_reflects_available_metric_groups():
+    from investment_system.departments.fundamental import FundamentalAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="fundamental", symbol="TEST",
+        records=[{"revenue_growth": 0.12, "earnings_growth": 0.08}],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FundamentalAnalysis().analyze(
+        AnalysisRequest(symbol="TEST", datasets={"fundamental": snapshot})
+    )
+
+    assert result.metrics["available_metric_count"] == 2
+    assert result.metrics["available_group_count"] == 1
+    assert result.metrics["metric_coverage"] == pytest.approx(2 / 6)
+    assert result.metrics["missing_metrics"] == [
+        "roe", "pe", "pb", "debt_to_equity",
+    ]
+    # 同じ成長性分類内の指標数だけで信頼度を過大評価しない。
+    assert result.confidence == pytest.approx(0.35)
+
+
 def test_negative_debt_to_equity_is_not_scored_as_positive():
     from investment_system.departments.fundamental import FundamentalAnalysis
 
