@@ -889,6 +889,8 @@ def test_macro_analysis_rejects_conflicting_latest_rows_instead_of_taking_last()
 
 
 def test_macro_method_confidence_matches_analyzer_confidence():
+    from investment_system.departments.macro import MacroAnalysis
+
     snapshot = DatasetSnapshot(
         dataset="macro",
         records=[{"gdp_growth": 2.0, "policy_rate_change": 0.25}],
