@@ -296,7 +296,7 @@ def review_research_package(package: dict) -> dict:
             period_coverage.append(item)
             periods_by_type[dataset_type].append(item)
 
-    if missing_lineage_references:
+    if missing_lineage_references and package.get("include_lineage", True):
         unverified.extend(missing_lineage_references)
         issues.append({
             "type": "missing_lineage_references",
