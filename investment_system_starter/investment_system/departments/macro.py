@@ -46,7 +46,7 @@ class MacroAnalysis(AnalysisDepartment):
                     f"日付付き={len(dated)}", f"日付なし={undated_count}"
                 ],
                 risks=["全てのマクロ観測レコードにdate / as_of / observed_atを付与し、形式を統一してください。"],
-                metrics=input_data_reliability(snapshot),
+                metrics={**input_data_reliability(snapshot), "method_confidence": 0.0},
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
                 data_quality=snapshot.quality, data_status=snapshot.status,
                 limitations=["日付欠損・不正を含む時系列から最新値を推定しません。"],
@@ -144,7 +144,7 @@ class MacroAnalysis(AnalysisDepartment):
         if not scores:
             return AnalysisResult(department=self.name, symbol=request.symbol, signal=Signal.unavailable,
                 score=0, confidence=0, summary="総合スコアに使用できるマクロ指標がありません。参考観測値は指標として保持しました。",
-                evidence=evidence, metrics={**metrics, "observation_date": observation_date, **input_data_reliability(snapshot)},
+                evidence=evidence, metrics={**metrics, "observation_date": observation_date, **input_data_reliability(snapshot), "method_confidence": round(min(.7, .2 + .1 * len(scores)), 4)},
                 risks=["GDP成長率・政策金利変化・失業率変化、または目標値付きインフレ率が必要です。"],
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
                 data_quality=snapshot.quality, data_status=snapshot.status,
@@ -157,7 +157,7 @@ class MacroAnalysis(AnalysisDepartment):
             signal=Signal.bullish if score >= .2 else Signal.bearish if score <= -.2 else Signal.neutral,
             score=round(score, 4), confidence=min(.7, .2 + .1 * len(scores)),
             summary=f"{len(scores)}種類のマクロ指標から環境を評価しました。",
-            evidence=evidence, metrics={**metrics, "observation_date": observation_date},
+            evidence=evidence, metrics={**metrics, "observation_date": observation_date, "method_confidence": 0.0},
             risks=["国・通貨・資産クラスによって指標の影響方向は異なります。"] + (
                 [f"入力データ状態: {snapshot.status.value}"]
                 if snapshot.status.value in {"stale", "partial", "unavailable"} else []
