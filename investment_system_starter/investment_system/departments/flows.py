@@ -107,7 +107,10 @@ class FlowAnalysis(AnalysisDepartment):
                 participants = [str(row.get("participant") or row.get("investor_type") or "").strip()
                                 for row in latest_rows]
                 participant_values = {}
+                participant_buy_values = {}
+                participant_sell_values = {}
                 valid_participant_rows = snapshot.symbol is None and not symbol_filter_applied
+                gross_values_complete = True
                 for participant, row in zip(participants, latest_rows):
                     try:
                         value = float(row.get("net_flow"))
@@ -118,8 +121,28 @@ class FlowAnalysis(AnalysisDepartment):
                         valid_participant_rows = False
                         break
                     participant_values[participant] = value
+                    buy_raw, sell_raw = row.get("buy_value"), row.get("sell_value")
+                    if buy_raw is None and sell_raw is None:
+                        gross_values_complete = False
+                        continue
+                    try:
+                        buy_value, sell_value = float(buy_raw), float(sell_raw)
+                    except (TypeError, ValueError):
+                        valid_participant_rows = False
+                        break
+                    if (not math.isfinite(buy_value) or not math.isfinite(sell_value)
+                            or buy_value < 0 or sell_value < 0
+                            or not math.isclose(value, buy_value - sell_value, rel_tol=0.0, abs_tol=0.01)):
+                        valid_participant_rows = False
+                        break
+                    participant_buy_values[participant] = buy_value
+                    participant_sell_values[participant] = sell_value
                 if valid_participant_rows:
-                    observation_date, record = latest_date, {"participant_net_flows": participant_values}
+                    record = {"participant_net_flows": participant_values}
+                    if gross_values_complete and len(participant_buy_values) == len(latest_rows):
+                        record["participant_buy_values"] = participant_buy_values
+                        record["participant_sell_values"] = participant_sell_values
+                    observation_date = latest_date
                 else:
                     return AnalysisResult(
                         department=self.name, symbol=request.symbol, signal=Signal.unavailable,
@@ -167,6 +190,19 @@ class FlowAnalysis(AnalysisDepartment):
                 f"参加者別純売買（{participant}）={value:.4g}"
                 for participant, value in sorted(participant_net_flows.items())
             )
+            participant_buy_values = record.get("participant_buy_values")
+            participant_sell_values = record.get("participant_sell_values")
+            if isinstance(participant_buy_values, dict) and isinstance(participant_sell_values, dict):
+                metrics["participant_buy_values"] = participant_buy_values
+                metrics["participant_sell_values"] = participant_sell_values
+                metrics["gross_buy_value_total"] = sum(participant_buy_values.values())
+                metrics["gross_sell_value_total"] = sum(participant_sell_values.values())
+                evidence.append(
+                    f"参加者別買付総額={metrics['gross_buy_value_total']:.4g}"
+                )
+                evidence.append(
+                    f"参加者別売却総額={metrics['gross_sell_value_total']:.4g}"
+                )
 
         if not metrics:
             return AnalysisResult(
