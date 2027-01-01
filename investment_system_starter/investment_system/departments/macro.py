@@ -21,21 +21,39 @@ def _macro_observation_date(row: dict) -> str | None:
             return "INVALID:" + raw
 
 
-def _normalize_boj_records(records: list[dict]) -> list[dict]:
-    """BOJの複数系列レコードを日付単位にまとめ、金利変化を計算する。
+BOJ_SERIES_FIELDS = {
+    # 日次・短期金融市場
+    "STRDCLUCON": "money_market_rate_level_pct",
+    "STRDCLUCONH": "overnight_call_rate_high_pct",
+    "STRDCLUCONL": "overnight_call_rate_low_pct",
+    "STRDCLUCV": "overnight_call_volume_oku_yen",
+    "FXERD05": "usd_jpy_spot",
+    # 月次・マネー、企業物価
+    "MAM1YAM2M2MO": "money_supply_m2_yoy_pct",
+    "PRCG20_2200000000%": "corporate_goods_price_yoy_pct",
+    # 四半期・短観DI（大企業）
+    "TK99F1000601GCQ01000": "tankan_large_manufacturing_di",
+    "TK99F2000601GCQ01000": "tankan_large_nonmanufacturing_di",
+    # 日次・公定歩合および基準貸付利率（政策金利とは区別）
+    "MADR1Z@D": "boj_discount_rate_pct",
+}
 
-    無担保コールO/N物レートは政策金利そのものではなく、
-    短期金融市場における政策波及の代理指標として扱う。
+
+def _normalize_boj_records(records: list[dict]) -> list[dict]:
+    """BOJの異なるDB・頻度の系列を、指標ごとの最新値に正規化する。
+
+    観測頻度の異なる系列を同じ日付に無理に揃えない。各系列の最新観測日を
+    個別に保持し、単位・定義が異なる値を合算しない。
     """
     if not records or not any(row.get("series_code") for row in records):
         return records
-
-    recognized = {"STRDCLUCON", "STRDCLUCONH", "STRDCLUCONL", "STRDCLUCV"}
-    if any(row.get("series_code") not in recognized for row in records):
+    if any(row.get("series_code") not in BOJ_SERIES_FIELDS for row in records):
+        # 未対応系列を黙って捨てたり、意味を推測したりしない。
         return records
 
-    by_date = {}
+    histories: dict[str, list[tuple[str, float]]] = {}
     for row in records:
+        code = row.get("series_code")
         day = _macro_observation_date(row)
         if not day or day.startswith("INVALID:"):
             return records
@@ -45,38 +63,42 @@ def _normalize_boj_records(records: list[dict]) -> list[dict]:
             continue
         if not np.isfinite(value):
             continue
-        by_date.setdefault(day, {})[row["series_code"]] = value
+        histories.setdefault(code, []).append((day, value))
 
-    normalized = []
-    for day in sorted(by_date):
-        values = by_date[day]
-        item = {"date": day, "region": "Japan", "source_series": "BOJ_FM01"}
-        if "STRDCLUCON" in values:
-            item["overnight_call_rate_pct"] = values["STRDCLUCON"]
-        if "STRDCLUCONH" in values:
-            item["overnight_call_rate_high_pct"] = values["STRDCLUCONH"]
-        if "STRDCLUCONL" in values:
-            item["overnight_call_rate_low_pct"] = values["STRDCLUCONL"]
-        if "STRDCLUCV" in values:
-            item["overnight_call_volume_oku_yen"] = values["STRDCLUCV"]
-        normalized.append(item)
+    if not histories:
+        return records
 
-    rate_history = [
-        (index, row["overnight_call_rate_pct"])
-        for index, row in enumerate(normalized)
-        if "overnight_call_rate_pct" in row
-    ]
+    result: dict = {
+        "region": "Japan",
+        "source_series": "BOJ_TIME_SERIES_API",
+        "series_observation_dates": {},
+    }
+    latest_dates = []
+    for code, history in histories.items():
+        history.sort(key=lambda item: item[0])
+        latest_day, latest_value = history[-1]
+        metric = BOJ_SERIES_FIELDS[code]
+        result[metric] = latest_value
+        result["series_observation_dates"][metric] = latest_day
+        latest_dates.append(latest_day)
+
+    rate_history = histories.get("STRDCLUCON", [])
     if len(rate_history) >= 64:
-        latest_index, latest_rate = rate_history[-1]
-        previous_index, previous_rate = rate_history[-64]
-        if latest_index == len(normalized) - 1:
-            normalized[-1]["money_market_rate_change_3m"] = round(
-                latest_rate - previous_rate, 6
-            )
-            normalized[-1]["money_market_rate_level_pct"] = latest_rate
-            normalized[-1]["money_market_rate_comparison_observations"] = 64
-    return normalized
+        result["money_market_rate_change_3m"] = round(
+            rate_history[-1][1] - rate_history[-64][1], 6
+        )
+        result["money_market_rate_comparison_observations"] = 64
 
+    fx_history = histories.get("FXERD05", [])
+    if len(fx_history) >= 64 and fx_history[-64][1] != 0:
+        result["usd_jpy_change_3m_pct"] = round(
+            (fx_history[-1][1] / fx_history[-64][1] - 1) * 100, 6
+        )
+        result["fx_change_pct"] = result["usd_jpy_change_3m_pct"]
+        result["usd_jpy_comparison_observations"] = 64
+
+    result["date"] = max(latest_dates)
+    return [result]
 
 class MacroAnalysis(AnalysisDepartment):
     name = "macro"
@@ -188,7 +210,7 @@ class MacroAnalysis(AnalysisDepartment):
             metrics["overnight_call_rate_low_pct"] = float(record["overnight_call_rate_low_pct"])
         if "overnight_call_volume_oku_yen" in record:
             metrics["overnight_call_volume_oku_yen"] = float(record["overnight_call_volume_oku_yen"])
-        for key, (fn, label) in rules.items():
+        reference_metrics = (\n            "usd_jpy_spot", "usd_jpy_change_3m_pct",\n            "money_supply_m2_yoy_pct", "corporate_goods_price_yoy_pct",\n            "boj_discount_rate_pct", "money_market_rate_comparison_observations",\n            "usd_jpy_comparison_observations",\n        )\n        for key in reference_metrics:\n            try:\n                value = float(record[key])\n                if np.isfinite(value):\n                    metrics[key] = value\n            except (KeyError, TypeError, ValueError):\n                pass\n        if isinstance(record.get("series_observation_dates"), dict):\n            metrics["series_observation_dates"] = record["series_observation_dates"]\n        for key, (fn, label) in rules.items():
             try:
                 value = float(record[key])
                 if not np.isfinite(value): continue
@@ -248,7 +270,7 @@ class MacroAnalysis(AnalysisDepartment):
                 "為替変化率は参考観測値として保持しますが、通貨ペア・輸出入構造・投資対象によって影響方向が異なるため総合スコアには含めません。",
                 "インフレ率は inflation_target が入力されている場合のみ目標との差をスコア化します。目標値は同じ地域・期間・単位で揃えてください。",
                 "国・地域・観測頻度・季節調整・改定値の区別は入力側で揃えてください。異なる地域の値を同じレコードに混在させないでください。",
-                "BOJ無担保コール翌日物金利は政策金利そのものではなく短期金融市場の代理指標です。約3か月の変化幅は64観測点で算出し、政策決定そのものと同一視しません。",
+                "BOJ無担保コール翌日物金利は政策金利そのものではなく短期金融市場の代理指標です。約3か月の変化幅は64観測点で算出し、政策決定そのものと同一視しません。",\n                "企業物価指数は消費者物価指数ではありません。企業段階の価格動向として別指標で保持し、CPIや物価目標と直接比較しません。",\n                "マネーストックM2前年比は流動性の参考指標として保持し、単独では景気・株価の方向スコアに使用しません。",\n                "ドル円の変化率は円高・円安の方向を示す参考値です。輸出入構造・外貨建て資産負債により影響が異なるため総合スコアには含めません。",\n                "短観DIは企業の判断に関するサーベイであり、実際の生産・売上高ではありません。大企業の製造業・非製造業を別々に保持します。",\n                "基準割引率および基準貸付利率は政策金利と同義ではないため、政策金利変化として扱いません。",
                 "指標ごとの簡易ルールを等ウェイト平均した参考値であり、景気局面判定や将来予測として検証されたモデルではありません。",
             ],
             methodology="最新観測レコードから景気・物価・金融政策・雇用・為替の指標を抽出し、各ルールスコアを等ウェイト平均。BOJ無担保コール翌日物金利は短期金融市場の代理指標として約3か月変化を評価。")
