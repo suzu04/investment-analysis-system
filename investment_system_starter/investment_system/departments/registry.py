@@ -1,4 +1,4 @@
-"""Registry for the 13 specialist workspaces in the investment intelligence platform.
+"""Registry for the 14 department workspaces in the investment intelligence platform.
 
 This registry describes scope and coverage; it does not run a central investment decision.
 """
