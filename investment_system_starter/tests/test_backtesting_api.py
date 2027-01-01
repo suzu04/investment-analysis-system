@@ -82,6 +82,7 @@ def test_backtesting_run_uses_saved_market_data_and_never_places_orders():
                     "initial_capital": 100000,
                     "commission_rate": 0.001,
                     "slippage_rate": 0.0005,
+                    "risk_free_rate": 0.02,
                     "lot_size": 100,
                 },
             )
@@ -98,6 +99,7 @@ def test_backtesting_run_uses_saved_market_data_and_never_places_orders():
             assert body["buy_and_hold"]["shares"] > 0
             assert body["buy_and_hold"]["entry_fee"] > 0
             assert body["buy_and_hold"]["entry_price"] == 100 * 1.0005
+            assert body["strategy"]["risk_free_rate"] == 0.02
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
