@@ -50,7 +50,7 @@ def test_positioning_keeps_provider_participant_labels_and_compares_periods():
         ])
     })
     result = MarketStructureAnalysis().analyze(request)
-    item = result.metrics["positioning_by_participant"]["Leveraged Funds | unspecified | manual_feed"]
+    item = result.metrics["positioning_by_participant"]["Leveraged Funds | unspecified | unspecified"]
     assert item["latest_net_position"] == 60
     assert item["change_net"] == 20
 
