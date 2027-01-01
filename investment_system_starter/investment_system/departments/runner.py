@@ -94,6 +94,8 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
         return None
 
     newest_by_type = {}
+    security_price_departments = {"market", "technical", "quant", "risk", "trade_planning"}
+
     def freshness_key(item):
         # Observation date is primary; import time breaks ties between equal vintages.
         from datetime import timezone
@@ -120,7 +122,7 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
 
         # market価格は分析対象銘柄と一致するデータだけを使う。
         # 他銘柄のスナップショットを新しさだけで代用すると、指数価格で個別株を分析する事故になる。
-        if key == "market" and item.subject not in (None, symbol):
+        if key == "market" and department_id in security_price_departments and item.subject not in (None, symbol):
             continue
 
         previous = newest_by_type.get(key)
@@ -156,7 +158,7 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
             if normalization_warnings and len(normalization_warnings) > len(item.warnings or [])
             else item.status
         )
-        if key == "market":
+        if key == "market" and department_id in security_price_departments:
             row_symbol_keys = ("symbol", "ticker", "instrument", "instrument_id", "code")
             if item.subject is None:
                 # 全体スナップショットは、行ごとに対象銘柄を特定できる場合のみ利用する。
@@ -205,7 +207,7 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
         datasets[key] = DatasetSnapshot(
             dataset=key,
             snapshot_id=getattr(item, "id", None),
-            symbol=item.subject if item.subject is not None else (symbol if key == "market" and records else None),
+            symbol=item.subject if item.subject is not None else (symbol if key == "market" and department_id in security_price_departments and records else None),
             records=records,
             source=item.provider,
             fetched_at=item.fetched_at,
