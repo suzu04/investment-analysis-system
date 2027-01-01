@@ -37,15 +37,27 @@ from investment_system.departments.research_pack import (
 router = APIRouter()
 
 
+DATASET_TYPE_ALIASES = {
+    "market_ohlcv": "market",
+    "indices": "market",
+    "flow": "flows",
+    "flows": "flows",
+    "investor_flows": "flows",
+    "fundamentals": "fundamental",
+}
+
+
 def _canonical_dataset_type(dataset_type: str) -> str:
     """同義のデータセット名を共通の比較キーへ正規化する。"""
-    return {"flow": "flows", "flows": "flows"}.get(dataset_type, dataset_type)
+    return DATASET_TYPE_ALIASES.get(dataset_type, dataset_type)
 
 
 def _dataset_type_variants(dataset_type: str) -> tuple[str, ...]:
-    if _canonical_dataset_type(dataset_type) == "flows":
-        return ("flow", "flows")
-    return (dataset_type,)
+    canonical = _canonical_dataset_type(dataset_type)
+    return tuple(sorted({
+        canonical,
+        *[alias for alias, target in DATASET_TYPE_ALIASES.items() if target == canonical],
+    }))
 
 
 engine = IntegratedDecisionEngine()
