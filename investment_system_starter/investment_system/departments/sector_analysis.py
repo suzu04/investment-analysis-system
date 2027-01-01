@@ -292,17 +292,51 @@ class SectorAnalysis(AnalysisDepartment):
             # 銘柄間の資金フローは、同一観測日である場合だけ横断比較する。
             # 金額系は合計せず中央値を返し、通貨・倍率の異なる値の誤集計を避ける。
             flow_dates = {
-                str(row.get("date") or row.get("period_end") or row.get("as_of") or "")
+                _row_observation_date(row) or ""
                 for row in sector_flows
             }
             flow_metrics = {}
-            flow_period_aligned = len(flow_dates) == 1 and "" not in flow_dates
+            flow_metric_alignment = {}
+            flow_period_aligned = (
+                len(flow_dates) == 1 and "" not in flow_dates
+                and not any(value.startswith("INVALID:") for value in flow_dates)
+            )
+
+            def flow_currency(row):
+                value = row.get("currency")
+                if value is None and isinstance(row.get("currencies"), dict):
+                    value = row["currencies"].get("default")
+                return str(value).strip().upper() if value is not None and str(value).strip() else None
+
+            def flow_unit(row, key):
+                units = row.get("units") if isinstance(row.get("units"), dict) else {}
+                value = row.get(f"{key}_unit", units.get(key))
+                return str(value).strip().lower() if value is not None and str(value).strip() else None
+
             if flow_period_aligned:
                 for key in ("net_flow", "flow_pct", "etf_flow", "institutional_net"):
-                    vals = [_number(row.get(key)) for row in sector_flows]
-                    vals = [x for x in vals if x is not None]
-                    if vals:
-                        flow_metrics[key + "_median"] = median(vals)
+                    present = [row for row in sector_flows if _number(row.get(key)) is not None]
+                    if not present:
+                        continue
+                    currencies = {flow_currency(row) for row in present}
+                    units = {flow_unit(row, key) for row in present}
+                    # 金額系は通貨も照合。全件未設定は旧データ互換として残すが、
+                    # 明示値と未設定値の混在や異なる通貨・単位は集計しない。
+                    currency_required = key in {"net_flow", "etf_flow", "institutional_net"}
+                    currency_aligned = (
+                        len(currencies) == 1 if currency_required else True
+                    )
+                    unit_aligned = len(units) == 1
+                    aligned = currency_aligned and unit_aligned
+                    flow_metric_alignment[key] = {
+                        "aligned": aligned,
+                        "currencies": sorted(str(value) for value in currencies),
+                        "units": sorted(str(value) for value in units),
+                    }
+                    if aligned:
+                        flow_metrics[key + "_median"] = median(
+                            [_number(row.get(key)) for row in present]
+                        )
             sector_results[sector] = {
                 "constituent_count": len(symbols),
                 "market_coverage_count": len(sector_price_stats),
@@ -331,6 +365,7 @@ class SectorAnalysis(AnalysisDepartment):
                 "flow_coverage_count": len(sector_flows),
                 "flow_period_aligned": flow_period_aligned,
                 "flow_as_of_dates": sorted(flow_dates),
+                "flow_metric_alignment": flow_metric_alignment,
                 "flow_medians": flow_metrics,
                 "earnings_coverage_count": len(sector_earnings),
                 "earnings_period_aligned": earnings_period_aligned,
@@ -401,6 +436,14 @@ class SectorAnalysis(AnalysisDepartment):
             risks.append("決算の比較期間が揃わないためサプライズ中央値を算出していない業種: " + ", ".join(unaligned_earnings))
         if unaligned_flows:
             risks.append("資金フローの観測日が揃わないため中央値を算出していない業種: " + ", ".join(unaligned_flows))
+        unaligned_flow_metrics = [
+            f"{sector_name}/{metric_name}"
+            for sector_name, values in sector_results.items()
+            for metric_name, alignment in values["flow_metric_alignment"].items()
+            if not alignment["aligned"]
+        ]
+        if unaligned_flow_metrics:
+            risks.append("資金フローの通貨または単位が混在・一部不明のため該当指標の中央値を算出していない: " + ", ".join(unaligned_flow_metrics))
         if unaligned_market:
             risks.append("価格データの最終観測日が揃わないため相対モメンタム等を算出していない業種: " + ", ".join(unaligned_market))
         if market_diagnostics["invalid_close_rows"] + market_diagnostics["invalid_date_rows"] + market_diagnostics["duplicate_date_rows"]:
@@ -411,7 +454,7 @@ class SectorAnalysis(AnalysisDepartment):
             "regionが登録された銘柄は地域/セクター単位で分離します。region未設定の銘柄は地域不明としてセクター名だけで集計されるため、異なる地域を混在させないよう地域情報を登録してください。",
             "価格モメンタムは構成銘柄の単純中央値であり、時価総額加重セクター指数ではありません。",
             "価格・騰落率・出来高の横断比較は構成銘柄の最終観測日が一致する場合のみ算出します。休日・取引所カレンダー差を含め、日付が一致しない場合は比較値を出しません。",
-            "資金フローは銘柄別最新レコードの観測日が一致する場合のみ中央値を算出します。金額系は合計せず、通貨・倍率の統一は取込側で必要です。",
+            "資金フローは銘柄別最新レコードの観測日が一致する場合のみ中央値を算出します。net_flow/etf_flow/institutional_netは通貨と列単位が一致する場合のみ集計し、明示値と未設定値の混在も抑止します。全件未設定の旧データは互換性のため集計しますが比較可能性は保証しません。flow_pctは列単位を照合します。",
             "財務・決算指標は銘柄間で会計期間キー（period_end/fiscal_period/period/date）が一致する場合のみ横断集計します。不一致または未設定の場合は中央値を出しません。",
             "財務指標は連結/単体などのaccounting_scope/consolidation/statement_scope/financial_scopeが一致する場合のみ集計します。全銘柄で未設定の場合は範囲不明として従来値を表示しますが、比較可能性は保証しません。明示値と未設定値の混在、または異なる範囲の混在時は中央値を抑止します。",
             "財務指標ごとの単位は{指標名}_unitまたはunits辞書で照合します。全件未設定の場合は従来値を表示しますが単位の一致は保証しません。単位ラベルの混在・明示値と未設定値の混在時は該当指標の中央値を抑止します。",
