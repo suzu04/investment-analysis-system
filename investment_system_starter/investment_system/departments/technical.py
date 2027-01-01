@@ -157,7 +157,7 @@ class TechnicalAnalysis(AnalysisDepartment):
             confidence=round(confidence, 4),
             summary=f"{len(components)}種類の指標を用いたテクニカル評価。スコア={score:.3f}。",
             evidence=evidence, risks=risks, metrics={"latest_close": latest, **indicators,
-                "observations": int(len(frame)), **diagnostics},
+                "observations": int(len(frame)), **diagnostics, **input_data_reliability(snapshot, diagnostics), "method_confidence": round(confidence, 4)},
             data_as_of=snapshot.data_as_of, source=snapshot.source,
             data_quality=snapshot.quality,
             data_status=DataStatus.partial if data_issues and snapshot.status == DataStatus.available else snapshot.status,
