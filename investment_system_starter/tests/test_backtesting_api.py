@@ -63,8 +63,8 @@ def test_backtesting_run_uses_saved_market_data_and_never_places_orders():
                     "short_window": 2,
                     "long_window": 3,
                     "initial_capital": 100000,
-                    "commission_rate": 0,
-                    "slippage_rate": 0,
+                    "commission_rate": 0.001,
+                    "slippage_rate": 0.0005,
                     "lot_size": 100,
                 },
             )
@@ -77,6 +77,9 @@ def test_backtesting_run_uses_saved_market_data_and_never_places_orders():
             assert any("不正なOHLCV行1件" in warning for warning in body["data"]["warnings"])
             assert body["automatic_order_execution"] is False
             assert body["execution_authorized"] is False
+            assert body["buy_and_hold"]["shares"] > 0
+            assert body["buy_and_hold"]["entry_fee"] > 0
+            assert body["buy_and_hold"]["entry_price"] == 100 * 1.0005
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
