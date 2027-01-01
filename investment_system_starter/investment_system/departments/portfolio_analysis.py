@@ -217,6 +217,7 @@ class PortfolioAnalysis(AnalysisDepartment):
             risks.append("保有銘柄ごとのdaily_returnsに同一順序のreturn_datesが揃っていないため、相関・ポートフォリオ変動率は未算出です。")
 
         metrics = {
+            **input_data_reliability(snapshot),
             "holding_count": len(holdings),
             "total_market_value": total_value,
             "weight_source": weight_source,
