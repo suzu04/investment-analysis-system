@@ -206,6 +206,44 @@ def test_fundamental_analysis_selects_latest_dated_record_not_last_input():
     assert result.metrics["roe"] == pytest.approx(0.15)
 
 
+def test_fundamental_analysis_compares_calendar_dates_not_lexical_strings():
+    from investment_system.departments.fundamental import FundamentalAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="fundamental", symbol="TEST",
+        records=[
+            {"date": "12/31/2025", "roe": 0.15},
+            {"date": "01/01/2026", "roe": 0.05},
+        ],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FundamentalAnalysis().analyze(
+        AnalysisRequest(symbol="TEST", datasets={"fundamental": snapshot})
+    )
+    assert result.signal == Signal.unavailable
+    assert "日付形式を解釈できない" in result.summary
+
+
+def test_fundamental_analysis_normalizes_iso_dates_and_timestamps():
+    from investment_system.departments.fundamental import FundamentalAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="fundamental", symbol="TEST",
+        records=[
+            {"date": "2026-12-30", "roe": 0.05},
+            {"date": "2026-12-31T12:00:00Z", "roe": 0.15},
+        ],
+        source="test", data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FundamentalAnalysis().analyze(
+        AnalysisRequest(symbol="TEST", datasets={"fundamental": snapshot})
+    )
+    assert result.signal != Signal.unavailable
+    assert result.metrics["observation_date"] == "2026-12-31"
+
+
 def test_fundamental_analysis_rejects_conflicting_records_on_latest_date():
     from investment_system.departments.fundamental import FundamentalAnalysis
 
