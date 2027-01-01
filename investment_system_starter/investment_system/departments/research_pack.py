@@ -456,11 +456,15 @@ def review_research_package(package: dict) -> dict:
         {"type": "missing_input_dataset", "report_id": None, "missing_reference_id": item_id}
         for item_id in package.get("missing_dataset_ids", [])
     )
-    if missing_lineage_references and package.get("include_lineage", True):
-        unverified.extend(missing_lineage_references)
+    relevant_missing_references = [
+        item for item in missing_lineage_references
+        if package.get("include_lineage", True) or item.get("report_id") is None
+    ]
+    if relevant_missing_references:
+        unverified.extend(relevant_missing_references)
         issues.append({
             "type": "missing_lineage_references",
-            "details": missing_lineage_references,
+            "details": relevant_missing_references,
             "message": "レポートが参照する上流レポートまたは入力データセットが資料内に存在しません。参照IDと収集範囲を確認してください。",
         })
     if len(subject_counts) > 1:
