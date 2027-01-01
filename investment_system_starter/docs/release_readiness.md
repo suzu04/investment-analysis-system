@@ -63,3 +63,11 @@ JPXの2026年9月第3週以降の週次株式統計は、株数・売買代金�
 - Branch: feature/analysis-engine-v1
 - Pull Request: https://github.com/suzu04/investment-analysis-system/pull/1
 - PRは未マージ。明示的な承認なしにmainへマージしない。
+
+
+## 追加のデータ品質修正（2027-01-02）
+
+- JPX週次フロー取込APIに `source_unit` を追加し、JPY・千円・百万円・億円の単位を明示して保存できるようにした。
+- 指定単位はデータセットの単位メタデータ、payload、参加者別レコードに一貫して保持し、数値の自動換算は行わない。原本Excelの表示単位を確認して指定する。
+- 単位の引継ぎと不正単位拒否について、サービス層・API層のテストを追加した。
+- この追加コミット群のGitHub Actions実行結果は取得時点で未確認。427件PASSという既存CI結果を今回の追加変更に対する合格根拠として流用しない。
