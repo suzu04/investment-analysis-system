@@ -1188,3 +1188,31 @@ def test_department_readiness_does_not_count_partial_dataset_as_complete(client)
     assert market["readiness_state"] == "partial_data_present"
     assert response.json()["departments_with_complete_data"] == 0
     assert response.json()["departments_with_fresh_data"] == 0
+
+
+def test_workspace_data_does_not_count_unrelated_global_market_prices(client):
+    saved = client.post("/api/v1/datasets", json={
+        "dataset_type": "market",
+        "subject": None,
+        "provider": "ci-workspace-global-market",
+        "data_as_of": "2026-12-31T00:00:00Z",
+        "quality": "high",
+        "status": "available",
+        "coverage": {"records": 1},
+        "payload": {"records": [
+            {"date": "2026-12-31", "close": 100, "symbol": "^N225"},
+        ]},
+        "warnings": [],
+    })
+    assert saved.status_code == 200, saved.text
+
+    response = client.get(
+        "/api/v1/departments/market/workspace-data",
+        params={"subject": "7203.T"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["available_count"] == 0
+    assert body["missing_count"] == 1
+    assert body["available"] == []
+    assert body["missing"] == ["market"]
