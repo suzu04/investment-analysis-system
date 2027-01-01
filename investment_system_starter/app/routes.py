@@ -1670,7 +1670,12 @@ def analyze_department_from_shared_data(
     ]
     report_status = (
         "partial"
-        if missing_types or missing_groups or degraded_inputs or result.signal.value == "unavailable"
+        if (
+            missing_types or missing_groups or degraded_inputs
+            or result.signal.value == "unavailable"
+            or result.data_status != DataStatus.available
+            or result.data_quality in (DataQuality.low, DataQuality.unavailable)
+        )
         else "available"
     )
     report_limitations = list(result.limitations or [])
