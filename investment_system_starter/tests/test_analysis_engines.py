@@ -104,3 +104,37 @@ def test_department_dataset_requirements_match_actual_analyzer_inputs():
         }
         assert normalized_requirements == actual_inputs, department_id
 
+
+
+
+def test_flow_analysis_discloses_expected_input_units():
+    snapshot = DatasetSnapshot(
+        dataset="flows", symbol="TEST",
+        records=[{"net_flow": 2_000_000_000, "flow_pct": 1.2}],
+        source="test", unit="JPY",
+        data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FlowAnalysis().analyze(AnalysisRequest(symbol="TEST", datasets={"flows": snapshot}))
+    assert any("パーセントポイント" in item for item in result.limitations)
+    assert any("通貨・倍率" in item for item in result.limitations)
+
+
+def test_fundamental_analysis_discloses_ratio_and_multiple_units():
+    from investment_system.departments.fundamental import FundamentalAnalysis
+
+    snapshot = DatasetSnapshot(
+        dataset="fundamental", symbol="TEST",
+        records=[{
+            "revenue_growth": 0.12, "earnings_growth": 0.08,
+            "roe": 0.15, "pe": 15, "pb": 1.4, "debt_to_equity": 0.8,
+        }],
+        source="test", unit="mixed",
+        data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = FundamentalAnalysis().analyze(
+        AnalysisRequest(symbol="TEST", datasets={"fundamental": snapshot})
+    )
+    assert any("小数比率" in item for item in result.limitations)
+    assert any("倍率" in item for item in result.limitations)
