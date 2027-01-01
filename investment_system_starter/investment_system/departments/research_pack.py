@@ -161,6 +161,7 @@ def review_research_package(package: dict) -> dict:
     periods_by_type = defaultdict(list)
     metadata_by_type_subject = defaultdict(list)
     dataset_integrity_issues = []
+    subject_mismatches = []
 
     for report in reports:
         department = report.get("department_id") or "unknown"
@@ -185,6 +186,16 @@ def review_research_package(package: dict) -> dict:
             dataset = datasets_by_id.get(dataset_id)
             if not dataset:
                 continue
+            report_subject = report.get("subject")
+            dataset_subject = dataset.get("subject")
+            if report_subject and dataset_subject and report_subject != dataset_subject:
+                subject_mismatches.append({
+                    "report_id": report.get("report_id"),
+                    "department_id": department,
+                    "report_subject": report_subject,
+                    "dataset_id": dataset_id,
+                    "dataset_subject": dataset_subject,
+                })
             period = _dataset_period(dataset)
             if period is None:
                 continue
@@ -314,6 +325,12 @@ def review_research_package(package: dict) -> dict:
             "type": "dataset_integrity",
             "details": dataset_integrity_issues,
             "message": "市場データに同一観測日の重複、または不正なOHLC値が見つかりました。元データを確認してください。",
+        })
+    if subject_mismatches:
+        issues.append({
+            "type": "report_dataset_subject_mismatch",
+            "details": subject_mismatches,
+            "message": "部門レポートの対象銘柄と入力データセットの対象銘柄が一致しません。異なる対象のデータを根拠として混在させないでください。",
         })
     if metadata_conflicts:
         issues.append({
