@@ -19,7 +19,7 @@
 | 自動売買を行わない | PASS | 自動発注なし。リスクゲートはレビュー可否と発注可否を分離 |
 | Colab統合スモークテスト | PASS | 利用者実行結果で COLAB_SMOKE_TEST: PASS。12部門レポート、Research Package、lineage、risk gate等を確認 |
 | Drive未接続時のバックアップ処理 | PASS | 未接続時SKIPPED、ローカルDB存在 True。Driveへの永続バックアップそのものは未実施 |
-| GitHub CI | PASS | commit 9436bd5115f90320e3e6e7e20a4e1cef1e3e5eca で push / pull_request とも成功。pytest 427 passed、1 warning |
+| GitHub CI | PASS | commit fbb0c28e6df7e3d6736025a12a84f229e22dea95（本書更新直前のコード同一状態）で push CI 成功。pytest 427 passed、1 warning。 |
 
 ## 現在のデータ接続範囲
 
