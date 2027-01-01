@@ -903,8 +903,9 @@ def run_analysis_from_database(
         if model is None:
             raise HTTPException(status_code=400, detail=f"Unsupported dataset: {dataset}")
         if model is DatasetSnapshotRecord:
+            stored_dataset_type = "flow" if dataset in ("flow", "flows") else dataset
             query = db.query(DatasetSnapshotRecord).filter(
-                DatasetSnapshotRecord.dataset_type == dataset
+                DatasetSnapshotRecord.dataset_type == stored_dataset_type
             )
             records = query.filter(
                 DatasetSnapshotRecord.subject == request.symbol
