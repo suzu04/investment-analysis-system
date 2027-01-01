@@ -80,7 +80,7 @@ class MarketStructureAnalysis(AnalysisDepartment):
     def analyze(self, request: AnalysisRequest) -> AnalysisResult:
         datasets = request.datasets
         used = {key: snap for key, snap in datasets.items()
-                if key in {"derivatives", "options_surface", "futures", "positioning"}}
+                if key in {"derivatives", "options_surface", "futures", "positioning", "flows"}}
         if not used or not any(s.records for s in used.values()):
             return AnalysisResult(
                 department=self.name, symbol=request.symbol,
@@ -334,6 +334,54 @@ class MarketStructureAnalysis(AnalysisDepartment):
             else:
                 limitations.append("参加者別のnet_positionまたはlong/shortが不足しています。")
 
+        # JPX investor-type flows are market-wide context, not security-specific positioning.
+        # Keep this as a separate evidence block and never use it to calculate a stock signal.
+        flow_snapshot = datasets.get("flows")
+        if flow_snapshot and flow_snapshot.records:
+            flow_rows = [row for row in flow_snapshot.records if isinstance(row, dict)]
+            flow_dates = [(_observation_date(row), row) for row in flow_rows]
+            if any(day is None or day.startswith("INVALID:") for day, _ in flow_dates):
+                limitations.append("JPX投資部門別フローに日付欠損・不正値があるため市場構造側への連携を除外しました。")
+            else:
+                latest_flow_date = max(day for day, _ in flow_dates)
+                latest_flow_rows = [row for day, row in flow_dates if day == latest_flow_date]
+                participants = {}
+                duplicate_or_invalid = False
+                for row in latest_flow_rows:
+                    participant = str(row.get("participant") or row.get("investor_type") or "").strip()
+                    net = _num(row.get("net_flow"))
+                    if not participant or participant in participants or net is None:
+                        duplicate_or_invalid = True
+                        break
+                    participants[participant] = {"net_flow": net}
+                    buy, sell = _num(row.get("buy_value")), _num(row.get("sell_value"))
+                    if buy is not None and sell is not None and buy >= 0 and sell >= 0:
+                        if not math.isclose(net, buy - sell, rel_tol=0.0, abs_tol=0.01):
+                            duplicate_or_invalid = True
+                            break
+                        participants[participant]["buy_value"] = buy
+                        participants[participant]["sell_value"] = sell
+                if duplicate_or_invalid:
+                    limitations.append("JPX投資部門別フローの参加者重複または売買金額不整合により市場構造側への連携を除外しました。")
+                elif participants and flow_snapshot.symbol is None:
+                    metrics["jpx_investor_flows"] = {
+                        "scope": "market_wide",
+                        "observation_date": latest_flow_date,
+                        "market_segment": next((row.get("market_segment") for row in latest_flow_rows
+                                                if row.get("market_segment")), None),
+                        "unit": flow_snapshot.unit or "unspecified",
+                        "currency": flow_snapshot.currency or "unspecified",
+                        "participants": participants,
+                    }
+                    evidence.append(
+                        f"JPX市場全体・投資部門別フローを参照（{latest_flow_date}、{len(participants)}部門）"
+                    )
+                    limitations.append(
+                        "JPX投資部門別売買は市場全体の集計であり、分析対象銘柄の需給・個別銘柄の機関投資家売買を示しません。"
+                    )
+                elif participants:
+                    limitations.append("銘柄指定スナップショットのJPXフローは市場全体データとして扱えないため除外しました。")
+
         # Explicit aggregate derivatives metrics may be passed through, never inferred.
         derivatives = datasets.get("derivatives")
         if derivatives and derivatives.records:
@@ -415,5 +463,5 @@ class MarketStructureAnalysis(AnalysisDepartment):
             source=", ".join(sorted({s.source for s in source_snapshots})),
             data_quality=primary.quality, data_status=primary.status,
             limitations=limitations,
-            methodology="先物限月・ベーシス、オプションIV/put-call比率/同限月デルタ近似スキュー、参加者別ネットポジション、提供元集計値を入力値から集計。",
+            methodology="先物限月・ベーシス、オプションIV/put-call比率/同限月デルタ近似スキュー、参加者別ネットポジション、提供元集計値を入力値から集計。JPX投資部門別フローは市場全体の参考情報として分離して保持。",
         )
