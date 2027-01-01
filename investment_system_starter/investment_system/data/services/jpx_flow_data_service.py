@@ -90,15 +90,15 @@ class JpxFlowDataService:
             return response
         raise ValueError("JPX公式サイトのリダイレクト回数が上限を超えました。")
 
-    def download_latest_workbook(self, *, timeout=30):
+    @classmethod\n    def download_latest_workbook(cls, *, timeout=30):
         """JPX公式ページから最新週のExcelを取得。解析前の原本bytesを返す。"""
-        page_response = self._get_official_response(
+        page_response = cls._get_official_response(
             JPX_WEEKLY_PAGE, timeout=timeout
         )
-        workbook_url = self.find_latest_workbook_url(
+        workbook_url = cls.find_latest_workbook_url(
             page_response.text, page_url=page_response.url or JPX_WEEKLY_PAGE
         )
-        workbook_response = self._get_official_response(
+        workbook_response = cls._get_official_response(
             workbook_url, timeout=timeout
         )
         content = workbook_response.content
