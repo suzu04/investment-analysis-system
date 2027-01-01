@@ -713,3 +713,23 @@ def test_market_integrity_still_flags_duplicate_dates_for_same_symbol():
     result = review_research_package({"reports": [], "datasets": [dataset]})
     issue = next(x for x in result["dataset_integrity_issues"] if x["type"] == "duplicate_observation_dates")
     assert issue["observations"] == [{"symbol": "7203.T", "date": "2026-01-05", "count": 2}]
+
+def test_research_pack_compares_observation_vintages_across_all_dataset_aliases():
+    datasets = [
+        {"dataset_id": "m1", "dataset_type": "market", "subject": "7203.T",
+         "data_as_of": "2026-12-30T00:00:00Z"},
+        {"dataset_id": "m2", "dataset_type": "market_ohlcv", "subject": "7203.T",
+         "data_as_of": "2026-12-31T00:00:00Z"},
+        {"dataset_id": "f1", "dataset_type": "fundamental", "subject": "7203.T",
+         "data_as_of": "2026-09-30T00:00:00Z"},
+        {"dataset_id": "f2", "dataset_type": "fundamentals", "subject": "7203.T",
+         "data_as_of": "2026-12-31T00:00:00Z"},
+    ]
+    result = review_research_package({"reports": [], "datasets": datasets})
+    mismatches = {
+        item["dataset_type"]: item["vintages"]
+        for item in result["inconsistent_observation_dates"]
+    }
+    assert set(mismatches) == {"market", "fundamental"}
+    assert len(mismatches["market"]) == 2
+    assert len(mismatches["fundamental"]) == 2
