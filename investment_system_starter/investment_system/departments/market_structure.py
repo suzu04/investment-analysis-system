@@ -397,6 +397,7 @@ class MarketStructureAnalysis(AnalysisDepartment):
             "ポジショニングの前期比は参加者・商品・出典・通貨・数量単位ごとに分離します。",
         ])
         primary = next(iter(used.values()))
+        metrics.update(input_data_reliability_for_snapshots(used))
         as_of_values = [s.data_as_of for s in source_snapshots if s.data_as_of]
         return AnalysisResult(
             department=self.name, symbol=request.symbol,
