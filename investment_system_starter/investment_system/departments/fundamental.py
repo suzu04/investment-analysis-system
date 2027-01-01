@@ -31,7 +31,7 @@ class FundamentalAnalysis(AnalysisDepartment):
         add("roe", lambda x: (x - 0.08) * 5, "ROE")
         add("pe", lambda x: (18 - x) / 18 if x > 0 else -1, "PER")
         add("pb", lambda x: (2.0 - x) / 2 if x > 0 else -1, "PBR")
-        add("debt_to_equity", lambda x: (1.0 - x) / 2, "D/E")
+        add("debt_to_equity", lambda x: -1.0 if x < 0 else (1.0 - x) / 2, "D/E")
         if not components:
             return AnalysisResult(department=self.name, symbol=request.symbol, signal=Signal.unavailable,
                 score=0, confidence=0, summary="財務データに評価可能な数値項目がありません。",
@@ -49,7 +49,7 @@ class FundamentalAnalysis(AnalysisDepartment):
             data_quality=snapshot.quality, data_status=snapshot.status,
             limitations=[
                 "revenue_growth / earnings_growth / roe は小数比率（例: 0.12 = 12%）を前提とします。12 のようなパーセントポイント入力は 0.12 に変換してください。",
-                "pe / pb は倍率、debt_to_equity は負債÷自己資本の比率（例: 0.8）を前提とします。列ごとの単位・会計期間・連結/単体の定義を揃えてください。",
+                "pe / pb は倍率、debt_to_equity は負債÷自己資本の比率（例: 0.8）を前提とします。負のD/Eは自己資本が負である可能性を示すため、初期スコアでは強いリスク値（-1）として扱います。列ごとの単位・会計期間・連結/単体の定義を揃えてください.",
                 "snapshot.unit はデータセット全体の単位であり、列ごとの単位を検証しません。単位不明の値はスコアを比較可能なものとして扱わないでください。",
             ],
             methodology="成長性・収益性・PER/PBR・財務レバレッジのルールベース評価（単位前提はlimitations参照）")
