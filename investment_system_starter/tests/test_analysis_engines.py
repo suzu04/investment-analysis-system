@@ -207,3 +207,20 @@ def test_risk_analysis_uses_normalized_price_history():
     assert result.metrics["duplicate_date_rows"] == 1
     assert result.metrics["invalid_close_rows"] == 1
     assert result.metrics["price_observations"] == 25
+
+
+def test_market_volume_ratio_is_not_computed_from_compressed_missing_rows():
+    records = [
+        {"date": (datetime(2026, 1, 1) + timedelta(days=i)).strftime("%Y-%m-%d"),
+         "close": 100 + i, "volume": None if i == 12 else 1000 + i}
+        for i in range(21)
+    ]
+    snapshot = DatasetSnapshot(
+        dataset="market", symbol="TEST", records=records, source="test",
+        data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high, status=DataStatus.available,
+    )
+    result = MarketAnalysis().analyze(
+        AnalysisRequest(symbol="TEST", datasets={"market": snapshot})
+    )
+    assert result.metrics["volume_ratio_5d_20d"] is None
