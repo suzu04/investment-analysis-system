@@ -91,3 +91,8 @@ def test_technical_marks_report_partial_when_market_rows_are_removed():
     assert result.metrics["duplicate_date_rows"] == 1
     assert result.metrics["invalid_close_rows"] == 1
     assert result.metrics["observations"] == 20
+
+
+def test_rsi_of_flat_price_series_is_neutral():
+    result = calculate_indicators(pd.Series([100.0] * 30))
+    assert result["rsi14"] == 50.0
