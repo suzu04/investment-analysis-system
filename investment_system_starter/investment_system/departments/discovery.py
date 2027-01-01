@@ -222,6 +222,7 @@ class DiscoveryAnalysis(AnalysisDepartment):
         metrics = {
             "candidate_count": len(candidates), "coverage": coverage, "candidates": candidates,
             "market_series_diagnostics": market_diagnostics,
+            "method_confidence": 0.25,
             **input_data_reliability_for_snapshots({k: datasets[k] for k in ("market", "flows", "derivatives", "news") if k in datasets}),
             "rankings": {
                 "momentum_20": ranking("momentum_20"), "momentum_60": ranking("momentum_60"),
