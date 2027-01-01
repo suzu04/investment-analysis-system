@@ -9,7 +9,7 @@
 - `app/`: FastAPIアプリとAPIルート
 - `investment_system/common/`: 共通スキーマ
 - `investment_system/data/`: SQLAlchemy DB・Repository・Service・外部データプロバイダー
-- `investment_system/departments/`: market / macro / flows / technical / fundamental / quant
+- `investment_system/departments/`: 12 independent analyzers (market / macro / market_structure / flows / sector / discovery / company / technical / quant / risk / portfolio / trade_planning), plus the overall and research-pack management workflows
 - `investment_system/engines/`: 統合判断・リスク評価
 - `investment_system/portfolio/`: 資金配分
 - `investment_system/backtesting/`: リターン・リスク指標
