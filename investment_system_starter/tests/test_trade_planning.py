@@ -101,6 +101,24 @@ def test_trade_planning_rejects_invalid_price_order():
     assert any("longでは" in message for message in result.risks)
 
 
+
+def test_trade_planning_rejects_boolean_numeric_inputs():
+    numeric_fields = (
+        "entry_price", "stop_price", "target_price", "capital",
+        "risk_budget_pct", "max_allocation_pct", "lot_size",
+        "fee_rate", "slippage_rate",
+    )
+    for field in numeric_fields:
+        row = _scenario(**{field: True})
+        result = TradePlanningAnalysis().analyze(
+            AnalysisRequest(
+                symbol="7203.T",
+                datasets={"trade_planning_input": _snapshot("trade_planning_input", [row])},
+            )
+        )
+        assert result.signal == Signal.unavailable, field
+        assert any("入力不足" in message and field in message for message in result.risks), field
+
 def test_trade_planning_missing_input_does_not_invent_values():
     result = TradePlanningAnalysis().analyze(
         AnalysisRequest(symbol="7203.T", datasets={})
