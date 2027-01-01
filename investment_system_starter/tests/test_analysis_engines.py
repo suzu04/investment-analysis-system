@@ -433,3 +433,30 @@ def test_shared_confidence_adjustment_sets_unavailable_evidence_to_zero():
     adjusted = apply_evidence_quality_adjustment(result)
     assert adjusted.confidence == 0
     assert any("データ状態=unavailable" in item for item in adjusted.risks)
+
+
+
+def test_risk_maximum_drawdown_includes_initial_capital_peak():
+    from investment_system.departments.risk_analysis import RiskAnalysis
+
+    dates = [datetime(2026, 1, 1) + timedelta(days=i) for i in range(22)]
+    closes = [100.0, 90.0] + [90.0] * 20
+    snapshot = DatasetSnapshot(
+        dataset="market",
+        symbol="TEST",
+        records=[
+            {"date": date.strftime("%Y-%m-%d"), "close": close}
+            for date, close in zip(dates, closes)
+        ],
+        source="test",
+        data_as_of=datetime.now(timezone.utc),
+        quality=DataQuality.high,
+        status=DataStatus.available,
+    )
+
+    result = RiskAnalysis().analyze(
+        AnalysisRequest(symbol="TEST", datasets={"market": snapshot})
+    )
+
+    assert result.signal != Signal.unavailable
+    assert result.metrics["maximum_drawdown"] == pytest.approx(-0.10)
