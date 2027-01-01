@@ -161,6 +161,8 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
             quality=item.quality,
             status=normalized_status,
             unit=item.unit,
+            currency=getattr(item, "currency", None),
+            timezone_name=getattr(item, "timezone_name", None),
             warnings=normalization_warnings,
         )
 
