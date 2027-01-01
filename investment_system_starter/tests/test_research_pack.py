@@ -247,3 +247,62 @@ def test_recent_import_time_alone_does_not_certify_data_freshness():
     assert result["observation_date_verified"] is False
     assert result["age_days"] == 0.04
 
+
+
+def test_review_flags_report_dataset_subject_mismatch():
+    package = {
+        "reports": [{
+            "report_id": "r1",
+            "department_id": "market",
+            "subject": "7203.T",
+            "status": "available",
+            "input_dataset_ids": ["market-aapl"],
+            "body": {},
+        }],
+        "datasets": [{
+            "dataset_id": "market-aapl",
+            "dataset_type": "market",
+            "subject": "AAPL",
+            "quality": "high",
+            "status": "available",
+            "payload": {"records": [{"date": "2026-12-31"}]},
+        }],
+    }
+    result = review_research_package(package)
+    issue = next(
+        item for item in result["issues"]
+        if item["type"] == "report_dataset_subject_mismatch"
+    )
+    assert issue["details"] == [{
+        "report_id": "r1",
+        "department_id": "market",
+        "report_subject": "7203.T",
+        "dataset_id": "market-aapl",
+        "dataset_subject": "AAPL",
+    }]
+
+
+def test_review_allows_global_dataset_for_subject_specific_report():
+    package = {
+        "reports": [{
+            "report_id": "r1",
+            "department_id": "market",
+            "subject": "7203.T",
+            "status": "available",
+            "input_dataset_ids": ["global-rates"],
+            "body": {},
+        }],
+        "datasets": [{
+            "dataset_id": "global-rates",
+            "dataset_type": "macro",
+            "subject": None,
+            "quality": "high",
+            "status": "available",
+            "payload": {},
+        }],
+    }
+    result = review_research_package(package)
+    assert not any(
+        item["type"] == "report_dataset_subject_mismatch"
+        for item in result["issues"]
+    )
