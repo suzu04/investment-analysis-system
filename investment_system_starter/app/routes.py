@@ -460,12 +460,12 @@ def get_department_workspace_data(
     for dataset_type in required_types:
         record_dataset(dataset_type, missing, dataset_type)
     for group in required_groups:
-        matched = next(
-            ((dataset_type, _select_department_snapshot(db, dataset_type, subject, department_id))
-             for dataset_type in group
-             if _select_department_snapshot(db, dataset_type, subject, department_id) is not None),
-            None,
-        )
+        matched = None
+        for dataset_type in group:
+            item = _select_department_snapshot(db, dataset_type, subject, department_id)
+            if item is not None:
+                matched = (dataset_type, item)
+                break
         if matched:
             dataset_type, item = matched
             available_groups.append({
