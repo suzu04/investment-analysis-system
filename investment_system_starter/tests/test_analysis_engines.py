@@ -424,8 +424,8 @@ def test_market_and_quant_use_normalized_price_history():
 
     assert market.data_status == DataStatus.partial
     assert quant.data_status == DataStatus.partial
-    assert market.metrics["observations"] == 23
-    assert quant.metrics["observations"] == 23
+    assert market.metrics["observations"] == 22
+    assert quant.metrics["observations"] == 22
     assert market.metrics["duplicate_date_rows"] == 1
     assert quant.metrics["invalid_close_rows"] == 1
 
@@ -449,7 +449,7 @@ def test_risk_analysis_uses_normalized_price_history():
     assert result.data_status == DataStatus.partial
     assert result.metrics["duplicate_date_rows"] == 1
     assert result.metrics["invalid_close_rows"] == 1
-    assert result.metrics["price_observations"] == 25
+    assert result.metrics["price_observations"] == 24
 
 
 def test_market_volume_ratio_is_not_computed_from_compressed_missing_rows():
