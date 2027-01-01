@@ -163,12 +163,29 @@ class TradePlanningAnalysis(AnalysisDepartment):
         raw_risk_units = risk_budget / estimated_loss_per_unit
         raw_allocation_units = allocation_limit / entry
         raw_units = min(raw_risk_units, raw_allocation_units)
+        if not all(math.isfinite(value) for value in (
+            estimated_loss_per_unit, estimated_gain_per_unit, risk_budget,
+            allocation_limit, raw_risk_units, raw_allocation_units, raw_units,
+        )):
+            return self._unavailable(
+                request.symbol, "入力値から計算した中間値が数値範囲を超えました。",
+                ["資金・価格・コストの組み合わせが大きすぎるため数量計算を中止しました。"],
+                ["入力値の単位と桁数を確認してください。"], snapshot,
+            )
         quantity = math.floor(raw_units / lot_size) * int(lot_size)
         notional = quantity * entry
         estimated_stop_loss = quantity * estimated_loss_per_unit
         estimated_target_profit = quantity * estimated_gain_per_unit
         gross_rr = target_distance / stop_distance
         net_rr = estimated_gain_per_unit / estimated_loss_per_unit if estimated_gain_per_unit > 0 else None
+        if not all(math.isfinite(value) for value in (
+            notional, estimated_stop_loss, estimated_target_profit, gross_rr,
+        )) or (net_rr is not None and not math.isfinite(net_rr)):
+            return self._unavailable(
+                request.symbol, "数量・損益の計算結果が数値範囲を超えました。",
+                ["計算結果が有限な数値にならないため、シナリオを出力しません。"],
+                ["入力値の単位と桁数を確認してください。"], snapshot,
+            )
 
         market_snapshot = request.datasets.get("market")
         latest_market_price = None
