@@ -74,3 +74,106 @@ def test_saved_market_and_flow_data_can_be_loaded_into_analysis():
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+
+
+def test_department_runner_preserves_market_and_timeframe_metadata():
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from investment_system.departments.runner import run_department_analysis
+
+    now = datetime(2026, 12, 31, tzinfo=timezone.utc)
+    records = [
+        {
+            "date": f"2026-12-{day:02d}",
+            "open": 100 + day,
+            "high": 102 + day,
+            "low": 99 + day,
+            "close": 101 + day,
+            "volume": 1000 + day,
+        }
+        for day in range(1, 31)
+    ]
+    snapshot = SimpleNamespace(
+        id="metadata-runner-test",
+        dataset_type="market",
+        subject="META-TEST",
+        provider="ci-test",
+        payload={"records": records},
+        warnings=[],
+        status="available",
+        quality="high",
+        fetched_at=now,
+        data_as_of=now,
+        unit="shares",
+        currency="JPY",
+        timezone_name="Asia/Tokyo",
+        market="JP",
+        timeframe="1d",
+    )
+
+    result, request = run_department_analysis("market", "META-TEST", [snapshot])
+
+    assert result.symbol == "META-TEST"
+    assert request.market == "JP"
+    assert request.timeframe == "1d"
+    assert request.datasets["market"].market == "JP"
+    assert request.datasets["market"].timeframe == "1d"
+
+
+def test_department_runner_marks_conflicting_market_metadata_as_mixed():
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from investment_system.departments.runner import run_department_analysis
+
+    now = datetime(2026, 12, 31, tzinfo=timezone.utc)
+
+    def snapshot(dataset_type, market, timeframe):
+        return SimpleNamespace(
+            id=f"metadata-{dataset_type}",
+            dataset_type=dataset_type,
+            subject=None,
+            provider="ci-test",
+            payload={"records": [{"date": "2026-12-31", "value": 1.0}]},
+            warnings=[],
+            status="available",
+            quality="high",
+            fetched_at=now,
+            data_as_of=now,
+            unit=None,
+            currency=None,
+            timezone_name="UTC",
+            market=market,
+            timeframe=timeframe,
+        )
+
+    _, request = run_department_analysis(
+        "macro",
+        "META-MIXED",
+        [snapshot("macro", "JP", "1d"), snapshot("news", "US", "1w")],
+    )
+
+    assert request.market == "mixed"
+    assert request.timeframe == "mixed"
+
+
+def test_init_db_adds_market_and_timeframe_to_existing_snapshot_table(monkeypatch):
+    from sqlalchemy import create_engine, inspect, text
+
+    import investment_system.data.database as database
+
+    legacy_engine = create_engine("sqlite://")
+    with legacy_engine.begin() as connection:
+        connection.execute(text(
+            "CREATE TABLE dataset_snapshots (id VARCHAR(36) PRIMARY KEY, dataset_type VARCHAR(64))"
+        ))
+    monkeypatch.setattr(database, "engine", legacy_engine)
+
+    try:
+        database.init_db()
+        columns = {column["name"] for column in inspect(legacy_engine).get_columns("dataset_snapshots")}
+        assert {"market", "timeframe"}.issubset(columns)
+    finally:
+        legacy_engine.dispose()
