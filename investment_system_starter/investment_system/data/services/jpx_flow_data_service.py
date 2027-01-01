@@ -4,7 +4,9 @@ from urllib.parse import urljoin, urlsplit
 import re
 
 import requests
+from sqlalchemy import select
 
+from investment_system.data.models import FlowDataRecord
 from investment_system.data.services.data_service import DataService
 
 
@@ -69,11 +71,13 @@ class JpxFlowDataService:
         """JPX公式ページから最新週のExcelを取得。解析前の原本bytesを返す。"""
         page_response = requests.get(JPX_WEEKLY_PAGE, timeout=timeout)
         page_response.raise_for_status()
+        self._validate_official_url(page_response.url or JPX_WEEKLY_PAGE)
         workbook_url = self.find_latest_workbook_url(
             page_response.text, page_url=page_response.url or JPX_WEEKLY_PAGE
         )
         workbook_response = requests.get(workbook_url, timeout=timeout)
         workbook_response.raise_for_status()
+        self._validate_official_url(workbook_response.url or workbook_url)
         content = workbook_response.content
         if not isinstance(content, bytes) or not content.startswith(b"PK"):
             raise ValueError("JPX週次Excelの形式が不正です（XLSX ZIPヘッダーがありません）。")
@@ -162,6 +166,27 @@ class JpxFlowDataService:
             normalized.append(normalized_row)
         return normalized
 
+    def _find_existing_identical(self, *, observed, payload):
+        """同一週・同一市場区分・同一内容の再取込を重複保存しない。"""
+        if not callable(getattr(self.session, "scalars", None)):
+            return None
+        statement = select(FlowDataRecord).where(
+            FlowDataRecord.source == JPX_SOURCE
+        )
+        for existing in self.session.scalars(statement).all():
+            data_as_of = existing.data_as_of
+            if data_as_of is None or data_as_of.date() != observed:
+                continue
+            old_payload = existing.payload or {}
+            # 出典URLや取得時刻だけが変わった再取得は同一データとして扱う。
+            stable_keys = (
+                "records", "market_segment", "period_start", "period_end",
+                "scope", "source_unit", "source_currency", "source_definition",
+            )
+            if all(old_payload.get(key) == payload.get(key) for key in stable_keys):
+                return existing
+        return None
+
     def save_normalized(
         self, *, records, observation_date, market_segment,
         period_start=None, source_url=None, warnings=None,
@@ -224,6 +249,12 @@ class JpxFlowDataService:
             "source_currency": "JPY",
             "source_definition": "buy_value_minus_sell_value",
         }
+        existing = self._find_existing_identical(
+            observed=observed, payload=payload
+        )
+        if existing is not None:
+            return existing
+
         return self.data_service.save_dataset(
             dataset="flows",
             record={
