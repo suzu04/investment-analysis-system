@@ -448,15 +448,14 @@ def review_research_package(package: dict) -> dict:
     issues = []
     # The package builder also records explicitly requested IDs that were not
     # found in storage; they are not attached to a report's own reference list.
-    if package.get("include_lineage", True):
-        missing_lineage_references.extend(
-            {"type": "missing_upstream_report", "report_id": None, "missing_reference_id": item_id}
-            for item_id in package.get("missing_report_ids", [])
-        )
-        missing_lineage_references.extend(
-            {"type": "missing_input_dataset", "report_id": None, "missing_reference_id": item_id}
-            for item_id in package.get("missing_dataset_ids", [])
-        )
+    missing_lineage_references.extend(
+        {"type": "missing_upstream_report", "report_id": None, "missing_reference_id": item_id}
+        for item_id in package.get("missing_report_ids", [])
+    )
+    missing_lineage_references.extend(
+        {"type": "missing_input_dataset", "report_id": None, "missing_reference_id": item_id}
+        for item_id in package.get("missing_dataset_ids", [])
+    )
     if missing_lineage_references and package.get("include_lineage", True):
         unverified.extend(missing_lineage_references)
         issues.append({
