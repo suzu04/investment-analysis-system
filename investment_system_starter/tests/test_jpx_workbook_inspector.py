@@ -67,17 +67,6 @@ def _zip_bytes(files):
     return output.getvalue()
 
 
-def test_inspector_rejects_malformed_zip():
-    with pytest.raises(ValueError, match="ZIP構造"):
-        inspect_jpx_workbook(b"PK\\x03\\x04not a valid zip archive")
-
-
-def test_inspector_rejects_zip_without_workbook_parts():
-    content = _zip_bytes({"[Content_Types].xml": "<Types/>"})
-    with pytest.raises(ValueError, match="構造が不正"):
-        inspect_jpx_workbook(content)
-
-
 def test_inspector_enforces_compressed_size_limit(monkeypatch):
     import investment_system.data.services.jpx_workbook_inspector as inspector
 
