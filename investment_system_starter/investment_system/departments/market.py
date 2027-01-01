@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 
 from investment_system.common.schemas import AnalysisRequest, AnalysisResult, Signal
+from investment_system.common.data_reliability import input_data_reliability
 from investment_system.departments.base import AnalysisDepartment
 from investment_system.common.schemas import DataStatus
 from investment_system.departments.market_series import normalize_market_frame
@@ -51,7 +52,7 @@ class MarketAnalysis(AnalysisDepartment):
             score=round(score, 4), confidence=.55 if len(close) >= 20 else .35,
             summary=f"直近20営業日相当の価格モメンタムは{momentum20:.1%}。",
             evidence=[f"終値観測数={len(close)}", f"年率換算変動率={volatility:.1%}"],
-            metrics={"momentum_20": momentum20, "annualized_volatility": volatility, "volume_ratio_5d_20d": volume_ratio, **diagnostics},
+            metrics={"momentum_20": momentum20, "annualized_volatility": volatility, "volume_ratio_5d_20d": volume_ratio, **diagnostics, **input_data_reliability(snapshot, diagnostics), "method_confidence": .55 if len(close) >= 20 else .35},
             data_as_of=snapshot.data_as_of, source=snapshot.source,
             data_quality=snapshot.quality,
             data_status=DataStatus.partial if diagnostics["invalid_close_rows"] + diagnostics["invalid_date_rows"] + diagnostics["duplicate_date_rows"] else snapshot.status,
