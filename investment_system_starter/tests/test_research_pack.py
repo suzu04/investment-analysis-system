@@ -152,6 +152,20 @@ def test_review_does_not_flag_identical_observation_vintages():
     )
 
 
+def test_review_treats_equivalent_timezone_observation_timestamps_as_equal():
+    datasets = [
+        {"dataset_id": "market-utc", "dataset_type": "market", "subject": "7203.T",
+         "data_as_of": "2026-12-31T06:00:00Z", "quality": "high", "status": "available"},
+        {"dataset_id": "market-jst", "dataset_type": "market", "subject": "7203.T",
+         "data_as_of": "2026-12-31T15:00:00+09:00", "quality": "high", "status": "available"},
+    ]
+    result = review_research_package({"reports": [], "datasets": datasets})
+    assert not any(
+        item["type"] == "inconsistent_dataset_observation_dates"
+        for item in result["issues"]
+    )
+
+
 
 def test_review_detects_duplicate_market_dates_and_invalid_ohlc():
     dataset = {
