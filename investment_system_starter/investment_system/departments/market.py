@@ -48,7 +48,6 @@ class MarketAnalysis(AnalysisDepartment):
             score=round(score, 4), confidence=.55 if len(close) >= 20 else .35,
             summary=f"直近20営業日相当の価格モメンタムは{momentum20:.1%}。",
             evidence=[f"終値観測数={len(close)}", f"年率換算変動率={volatility:.1%}"],
-            risks=["単一銘柄データのみでは市場全体の騰落銘柄数・市場幅を評価できません。"],
             metrics={"momentum_20": momentum20, "annualized_volatility": volatility, "volume_ratio_5d_20d": volume_ratio, **diagnostics},
             data_as_of=snapshot.data_as_of, source=snapshot.source,
             data_quality=snapshot.quality,
