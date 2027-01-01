@@ -108,6 +108,7 @@ class FlowAnalysis(AnalysisDepartment):
                     summary="最新観測日に複数の資金フローレコードがあります。対象・参加者・商品別の定義を確認できないため、単一レコードとして扱いません。",
                     evidence=[f"最新観測日={latest_date}", f"同日レコード数={len(latest_rows)}"],
                     risks=["同日複数レコードを単純に合算・平均せず、参加者・商品・市場などの区分を確認してください。"],
+                    metrics={**input_data_reliability(snapshot), "method_confidence": 0.0},
                     data_as_of=snapshot.data_as_of, source=snapshot.source,
                     data_quality=snapshot.quality, data_status=snapshot.status,
                     limitations=["現行の簡易フロー分析は単一の最新レコードを前提とします。複数系列は区分ごとにデータセットを分けてください。"],
@@ -143,6 +144,7 @@ class FlowAnalysis(AnalysisDepartment):
                 department=self.name, symbol=request.symbol, signal=Signal.unavailable,
                 score=0, confidence=0, summary="最新レコードに評価可能な資金フロー項目がありません。",
                 risks=["対応項目: net_flow, flow_pct, positioning_change, institutional_net, etf_flow"],
+                metrics={**input_data_reliability(snapshot), "method_confidence": 0.0},
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
                 data_quality=snapshot.quality, data_status=snapshot.status,
             )
