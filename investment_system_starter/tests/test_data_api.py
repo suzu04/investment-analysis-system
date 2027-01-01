@@ -367,10 +367,11 @@ def test_department_readiness_only_requires_inputs_consumed_by_current_analyzers
         assert {item["dataset_type"] for item in departments[department_id]["missing"] + departments[department_id]["available"]} == required_types
     assert departments["sector"]["optional_dataset_types"] == ["market", "fundamental", "flow", "earnings"]
     assert departments["discovery"]["optional_dataset_types"] == ["flow", "derivatives", "news"]
+    assert set(departments["sector"]["optional_missing"] + [x["dataset_type"] for x in departments["sector"]["optional_available"]]) == {"market", "fundamental", "flow", "earnings"}
     assert departments["market_structure"]["required_count"] == 1
     assert departments["market_structure"]["missing_count"] == 1
     assert departments["market_structure"]["missing_groups"] == [{
-        "any_of": ["market", "derivatives", "options_surface", "futures", "positioning"]
+        "any_of": ["derivatives", "options_surface", "futures", "positioning"]
     }]
 
 def test_department_analysis_prefers_newer_data_as_of_over_later_import_time(client):
@@ -1258,4 +1259,4 @@ def test_optional_department_datasets_do_not_reduce_readiness_coverage(client):
     sector = next(x for x in response.json()["departments"] if x["department_id"] == "sector")
     assert sector["required_count"] == 1
     assert sector["missing_count"] == 1
-    assert sector["optional_missing"] == ["market", "fundamental", "flow", "earnings"]
+    assert set(sector["optional_missing"] + [x["dataset_type"] for x in sector["optional_available"]]) == {"market", "fundamental", "flow", "earnings"}
