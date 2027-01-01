@@ -94,10 +94,12 @@ class DataService:
                 unit=data.get("unit"),
                 currency=data.get("currency"),
                 timezone_name=data.get("timezone_name") or "UTC",
+                market=data.get("market") or "unknown",
+                timeframe=data.get("timeframe"),
                 coverage=coverage,
                 payload=payload,
                 warnings=data["warnings"],
-                schema_version="1.0",
+                schema_version="1.1",
             )
             self.session.add(shared)
             self.session.flush()
