@@ -174,6 +174,8 @@ def serialize_dataset(item):
             "unit": item.unit,
             "currency": item.currency,
             "timezone_name": item.timezone_name,
+            "market": item.market,
+            "timeframe": item.timeframe,
             "coverage": item.coverage,
             "payload": item.payload,
             "warnings": item.warnings,
@@ -1039,10 +1041,12 @@ class DatasetSnapshotWriteRequest(BaseModel):
     unit: str | None = None
     currency: str | None = None
     timezone_name: str | None = None
+    market: str = "unknown"
+    timeframe: str | None = None
     coverage: dict[str, Any] = Field(default_factory=dict)
     payload: dict[str, Any]
     warnings: list[str] = Field(default_factory=list)
-    schema_version: str = "1.0"
+    schema_version: str = "1.1"
 
     @field_validator("dataset_type", "provider")
     @classmethod
@@ -1139,6 +1143,8 @@ def serialize_snapshot(item):
         "unit": item.unit,
         "currency": item.currency,
         "timezone": item.timezone_name,
+        "market": item.market,
+        "timeframe": item.timeframe,
         "coverage": item.coverage or {},
         "payload": item.payload,
         "warnings": item.warnings or [],
