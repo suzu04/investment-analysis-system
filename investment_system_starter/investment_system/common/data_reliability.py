@@ -37,7 +37,7 @@ def input_data_reliability(
         for key in (
             "invalid_close_rows",
             "invalid_date_rows",
-            "duplicate_date_rows",
+            "conflicting_duplicate_date_rows",
         )
     )
     excluded_ratio = min(1.0, excluded / raw_records) if raw_records else 0.0
