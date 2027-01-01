@@ -892,24 +892,34 @@ def run_analysis_from_database(
         "macro": MacroDataRecord,
         "flow": FlowDataRecord,
         "flows": FlowDataRecord,
-        "derivatives": DerivativesDataRecord,
-        "futures": FuturesDataRecord,
-        "options_surface": OptionsSurfaceDataRecord,
-        "positioning": PositioningDataRecord,
+        "derivatives": DatasetSnapshotRecord,
+        "futures": DatasetSnapshotRecord,
+        "options_surface": DatasetSnapshotRecord,
+        "positioning": DatasetSnapshotRecord,
     }
     snapshots = {}
     for dataset in request.datasets:
         model = model_by_dataset.get(dataset)
         if model is None:
             raise HTTPException(status_code=400, detail=f"Unsupported dataset: {dataset}")
-        records = service.search_dataset(
-            dataset=dataset,
-            # マクロは共通系列。フローはまず対象銘柄を探し、なければ市場全体データも参照する。
-            symbol=None if dataset == "macro" else request.symbol,
-            limit=1,
-        )
-        if not records and dataset in ("flow", "flows"):
-            records = service.search_dataset(dataset=dataset, symbol=None, limit=1)
+        if model is DatasetSnapshotRecord:
+            query = db.query(DatasetSnapshotRecord).filter(
+                DatasetSnapshotRecord.dataset_type == dataset
+            )
+            records = query.filter(
+                DatasetSnapshotRecord.subject == request.symbol
+            ).order_by(DatasetSnapshotRecord.fetched_at.desc()).limit(1).all()
+            if not records:
+                records = query.filter(
+                    DatasetSnapshotRecord.subject.is_(None)
+                ).order_by(DatasetSnapshotRecord.fetched_at.desc()).limit(1).all()
+        else:
+            records = service.search_dataset(
+                dataset=dataset,
+                # マクロは共通系列。銘柄別データがない場合は市場全体データも参照する。
+                symbol=None if dataset == "macro" else request.symbol,
+                limit=1,
+            )
         if not records:
             continue
         item = records[0]
@@ -927,10 +937,16 @@ def run_analysis_from_database(
         except (ValueError, TypeError):
             status = DataStatus.unavailable
         snapshots[canonical_name] = DatasetSnapshot(
-            dataset=canonical_name, symbol=item.symbol, market=item.market,
-            timeframe=item.timeframe, records=rows, source=item.source,
+            dataset=canonical_name,
+            symbol=getattr(item, "symbol", getattr(item, "subject", None)),
+            market=item.market,
+            timeframe=getattr(item, "timeframe", None),
+            records=rows,
+            source=getattr(item, "source", getattr(item, "provider", "unknown")),
             fetched_at=item.fetched_at, data_as_of=item.data_as_of,
             quality=quality, status=status, warnings=item.warnings or [],
+            unit=getattr(item, "unit", None),
+            currency=getattr(item, "currency", None),
         )
 
     analysis_request = AnalysisRequest(
