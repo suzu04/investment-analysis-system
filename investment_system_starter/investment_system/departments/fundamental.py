@@ -47,6 +47,24 @@ class FundamentalAnalysis(AnalysisDepartment):
                     data_quality=snapshot.quality, data_status=snapshot.status,
                     limitations=["銘柄識別子がある共通スナップショットは、要求銘柄と完全一致する行だけを使用します。"],
                 )
+        if (
+            records and not tagged_records
+            and snapshot.symbol is not None
+            and str(snapshot.symbol).strip() != request.symbol
+        ):
+            return AnalysisResult(
+                department=self.name, symbol=request.symbol, signal=Signal.unavailable,
+                score=0, confidence=0,
+                summary="銘柄共通スナップショットですが、財務レコードに銘柄識別子がありません。",
+                risks=[
+                    f"スナップショット対象={snapshot.symbol}、分析対象={request.symbol}。"
+                    "銘柄を特定できない財務レコードを流用していません。"
+                ],
+                metrics={"symbol_filter_applied": False, "symbol_scope_rejected": True},
+                data_as_of=snapshot.data_as_of, source=snapshot.source,
+                data_quality=snapshot.quality, data_status=snapshot.status,
+                limitations=["共通スナップショットでは各財務レコードにsymbol/ticker等を付与してください。"],
+            )
         if not records:
             return AnalysisResult(department=self.name, symbol=request.symbol, signal=Signal.unavailable,
                 score=0, confidence=0, summary="財務データに有効なレコードがありません。",
