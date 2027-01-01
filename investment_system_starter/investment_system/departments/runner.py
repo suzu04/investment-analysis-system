@@ -51,7 +51,7 @@ def supported_analysis_departments():
     return sorted(DEPARTMENT_ANALYZERS)
 
 
-def apply_evidence_quality_adjustment(result, request=None):
+def apply_input_evidence_metadata(result, request=None):
     """Preserve method confidence while attaching the weakest input evidence metadata.
 
     The historical function name is retained for compatibility. Dataset quality and
@@ -106,6 +106,12 @@ def apply_evidence_quality_adjustment(result, request=None):
         "data_quality": effective_quality,
         "risks": risks,
     })
+
+
+
+def apply_evidence_quality_adjustment(result, request=None):
+    """Backward-compatible alias; input evidence never adjusts method confidence."""
+    return apply_input_evidence_metadata(result, request)
 
 
 def run_department_analysis(department_id: str, symbol: str, snapshots: list):
@@ -266,5 +272,5 @@ def run_department_analysis(department_id: str, symbol: str, snapshots: list):
     result = analyzer_class().analyze(request)
     if result.department != department_id:
         result = result.model_copy(update={"department": department_id})
-    result = apply_evidence_quality_adjustment(result, request)
+    result = apply_input_evidence_metadata(result, request)
     return result, request
