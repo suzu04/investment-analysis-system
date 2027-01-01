@@ -138,12 +138,20 @@ class SectorAnalysis(AnalysisDepartment):
                 vals = [x for x in vals if x is not None]
                 return median(vals) if vals else None
 
+            # 銘柄間の資金フローは、同一観測日である場合だけ横断比較する。
+            # 金額系は合計せず中央値を返し、通貨・倍率の異なる値の誤集計を避ける。
+            flow_dates = {
+                str(row.get("date") or row.get("period_end") or row.get("as_of") or "")
+                for row in sector_flows
+            }
             flow_metrics = {}
-            for key in ("net_flow", "flow_pct", "etf_flow", "institutional_net"):
-                vals = [_number(row.get(key)) for row in sector_flows]
-                vals = [x for x in vals if x is not None]
-                if vals:
-                    flow_metrics[key] = sum(vals)
+            flow_period_aligned = len(flow_dates) == 1 and "" not in flow_dates
+            if flow_period_aligned:
+                for key in ("net_flow", "flow_pct", "etf_flow", "institutional_net"):
+                    vals = [_number(row.get(key)) for row in sector_flows]
+                    vals = [x for x in vals if x is not None]
+                    if vals:
+                        flow_metrics[key + "_median"] = median(vals)
             sector_results[sector] = {
                 "constituent_count": len(symbols),
                 "market_coverage_count": len(price_stats.keys() & set(symbols)),
@@ -159,7 +167,9 @@ class SectorAnalysis(AnalysisDepartment):
                 "roe_median": median_field(sector_fundamentals, "roe"),
                 "pe_median": median_field(sector_fundamentals, "pe"),
                 "flow_coverage_count": len(sector_flows),
-                "flow_totals": flow_metrics,
+                "flow_period_aligned": flow_period_aligned,
+                "flow_as_of_dates": sorted(flow_dates),
+                "flow_medians": flow_metrics,
                 "earnings_coverage_count": len(sector_earnings),
                 "earnings_surprise_pct_median": (
                     median([v for row in sector_earnings
@@ -197,7 +207,7 @@ class SectorAnalysis(AnalysisDepartment):
         limitations = [
             "セクター集計は登録された構成銘柄に依存し、未登録銘柄や指数構成変更を自動補正しません。",
             "価格モメンタムは構成銘柄の単純中央値であり、時価総額加重セクター指数ではありません。",
-            "資金フローは入力値の単純合計です。通貨・単位・対象期間を統一してください。",
+            "資金フローは銘柄別最新レコードの観測日が一致する場合のみ中央値を算出します。金額系は合計せず、通貨・倍率の統一は取込側で必要です。",
             "財務・決算指標は各銘柄の最新登録値を横断集計します。会計期間・発表日の揃いを確認してください。",
             "相対順位は登録対象内の順位であり、市場全体に対する順位ではありません。",
         ]
