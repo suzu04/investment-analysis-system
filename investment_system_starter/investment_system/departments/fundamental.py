@@ -150,11 +150,37 @@ class FundamentalAnalysis(AnalysisDepartment):
             for group, values in group_components.items() if values
         }
         if not group_scores:
-            return AnalysisResult(department=self.name, symbol=request.symbol, signal=Signal.unavailable,
-                score=0, confidence=0, summary="財務データに評価可能な数値項目がありません。",
-                risks=["必要項目: revenue_growth, earnings_growth, roe, pe, pb, debt_to_equity"],
+            missing_metrics = [
+                key for key in (
+                    "revenue_growth", "earnings_growth", "roe", "pe", "pb", "debt_to_equity"
+                ) if key not in metrics
+            ]
+            unavailable_metrics = {
+                "accounting_scope": metrics["accounting_scope"],
+                "observation_date": latest_date,
+                "invalid_metric_units": invalid_units,
+                "available_metric_count": 0,
+                "available_group_count": 0,
+                "metric_coverage": 0.0,
+                "missing_metrics": missing_metrics,
+            }
+            return AnalysisResult(
+                department=self.name, symbol=request.symbol, signal=Signal.unavailable,
+                score=0, confidence=0,
+                summary="財務データに評価可能な数値項目がありません。",
+                evidence=evidence,
+                risks=[
+                    "必要項目: revenue_growth, earnings_growth, roe, pe, pb, debt_to_equity",
+                    *([f"単位不適合で除外した項目: {', '.join(sorted(invalid_units))}"] if invalid_units else []),
+                ],
+                metrics=unavailable_metrics,
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
-                data_quality=snapshot.quality, data_status=snapshot.status)
+                data_quality=snapshot.quality, data_status=snapshot.status,
+                limitations=[
+                    "単位不適合の項目は評価せず、invalid_metric_unitsに記録します。",
+                    "単位未設定の値は既定単位を前提とするため、入力元で単位を確認してください。",
+                ],
+            )
         metrics["invalid_metric_units"] = invalid_units
         metrics["available_metric_count"] = metric_count
         metrics["available_group_count"] = len(group_scores)
@@ -176,9 +202,9 @@ class FundamentalAnalysis(AnalysisDepartment):
             data_quality=snapshot.quality, data_status=snapshot.status,
             limitations=[
                 "revenue_growth / earnings_growth / roe / debt_to_equity は小数比率（例: 0.12 = 12%）を前提とします。12 のようなパーセントポイント入力は 0.12 に変換してください。列単位を指定する場合は ratio / decimal_ratio / fraction / decimal を使用し、percent等の別単位は評価対象外にします。",
-            "pe / pb は倍率（multiple / x / times）を前提とします。単位が明示され、倍率以外の場合は評価対象外にします。",
-            "accounting_scope / consolidation / statement_scope / financial_scope があれば分析結果に記録します。未設定の場合は連結/単体不明として表示し、比較時に定義を確認してください。",
-                "pe / pb は倍率、debt_to_equity は負債÷自己資本の比率（例: 0.8）を前提とします。負のD/Eは自己資本が負である可能性を示すため、初期スコアでは強いリスク値（-1）として扱います。列ごとの単位・会計期間・連結/単体の定義を揃えてください.",
+                "pe / pb は倍率（multiple / x / times）を前提とします。単位が明示され、倍率以外の場合は評価対象外にします。",
+                "accounting_scope / consolidation / statement_scope / financial_scope があれば分析結果に記録します。未設定の場合は連結/単体不明として表示し、比較時に定義を確認してください。",
+                "pe / pb は倍率、debt_to_equity は負債÷自己資本の比率（例: 0.8）を前提とします。負のD/Eは自己資本が負である可能性を示すため、初期スコアでは強いリスク値（-1）として扱います。列ごとの単位・会計期間・連結/単体の定義を揃えてください。",
                 "snapshot.unit はデータセット全体の単位であり、列ごとの単位を検証しません。単位不明の値はスコアを比較可能なものとして扱わないでください。",
             ],
             methodology="成長性・収益性・PER/PBR・財務レバレッジのルールベース評価（単位前提はlimitations参照）")
