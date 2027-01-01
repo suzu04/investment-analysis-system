@@ -108,3 +108,21 @@ def test_conflicting_duplicate_rows_reduce_integrity_score():
 
     assert result["input_data_integrity_score"] == 0.8
     assert result["input_data_excluded_record_ratio"] == 0.2
+
+
+
+def test_empty_snapshot_has_zero_input_reliability_even_if_metadata_says_available():
+    snapshot = DatasetSnapshot(
+        dataset="macro",
+        source="test",
+        records=[],
+        quality=DataQuality.high,
+        status=DataStatus.available,
+    )
+
+    result = input_data_reliability(snapshot)
+
+    assert result["input_data_reliability"] == 0.0
+    assert result["input_data_status_score"] == 0.0
+    assert result["input_data_observation_count"] == 0
+    assert result["input_data_no_observations"] is True
