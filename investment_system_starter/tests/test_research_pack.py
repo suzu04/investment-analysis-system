@@ -376,3 +376,43 @@ def test_review_allows_global_upstream_report_for_subject_specific_report():
         item["type"] == "upstream_report_subject_mismatch"
         for item in result["issues"]
     )
+
+
+
+def test_review_exposes_each_report_when_same_department_has_multiple_versions():
+    reports = [
+        {
+            "report_id": "market-old",
+            "department_id": "market",
+            "subject": "7203.T",
+            "period_start": "2026-01-01",
+            "period_end": "2026-03-31",
+            "generated_at": "2026-04-01T00:00:00Z",
+            "status": "available",
+            "body": {},
+        },
+        {
+            "report_id": "market-new",
+            "department_id": "market",
+            "subject": "7203.T",
+            "period_start": "2026-04-01",
+            "period_end": "2026-06-30",
+            "generated_at": "2026-07-01T00:00:00Z",
+            "status": "partial",
+            "body": {},
+        },
+    ]
+    result = review_research_package({"reports": reports, "datasets": []})
+    issue = next(
+        item for item in result["issues"]
+        if item["type"] == "multiple_reports_same_department"
+    )
+    details = issue["details"][0]
+    assert details["department_id"] == "market"
+    assert [item["report_id"] for item in details["reports"]] == [
+        "market-old", "market-new"
+    ]
+    assert details["reports"][0]["period_end"] == "2026-03-31"
+    assert details["reports"][1]["generated_at"] == "2026-07-01T00:00:00Z"
+    assert details["reports"][1]["status"] == "partial"
+    assert "自動選択せず" in issue["message"]
