@@ -202,3 +202,21 @@ def test_trade_planning_does_not_choose_conflicting_latest_market_close():
 
     assert result.metrics["latest_market_close"] is None
     assert any("異なる終値が複数" in message for message in result.risks)
+
+
+def test_trade_planning_rejects_overflowing_intermediate_cost_calculation():
+    row = _scenario(
+        entry_price=1e308,
+        stop_price=9e307,
+        target_price=1.7e308,
+        capital=1e308,
+    )
+    result = TradePlanningAnalysis().analyze(
+        AnalysisRequest(
+            symbol="7203.T",
+            datasets={"trade_planning_input": _snapshot("trade_planning_input", [row])},
+        )
+    )
+
+    assert result.signal == Signal.unavailable
+    assert "数値範囲を超えました" in result.summary
