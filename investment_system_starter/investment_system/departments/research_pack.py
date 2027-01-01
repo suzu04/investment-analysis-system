@@ -317,8 +317,30 @@ def review_research_package(package: dict) -> dict:
                        "message": "強気と弱気のシグナルが併存しています。自動で一方に統合せず、根拠と時間軸を確認してください。"})
     duplicates = sorted(name for name, count in department_counts.items() if count > 1)
     if duplicates:
-        issues.append({"type": "multiple_reports_same_department", "departments": duplicates,
-                       "message": "同一部門の複数レポートが含まれています。対象期間・更新時刻を確認してください。"})
+        duplicate_report_details = []
+        for department_id in duplicates:
+            department_reports = [
+                {
+                    "report_id": report.get("report_id"),
+                    "subject": report.get("subject"),
+                    "period_start": report.get("period_start"),
+                    "period_end": report.get("period_end"),
+                    "generated_at": report.get("generated_at"),
+                    "status": report.get("status") or "unknown",
+                }
+                for report in reports
+                if (report.get("department_id") or "unknown") == department_id
+            ]
+            duplicate_report_details.append({
+                "department_id": department_id,
+                "reports": department_reports,
+            })
+        issues.append({
+            "type": "multiple_reports_same_department",
+            "departments": duplicates,
+            "details": duplicate_report_details,
+            "message": "同一部門の複数レポートが含まれています。各レポートの対象・期間・生成時刻・状態を確認してください。最新レポートだけを自動選択せず、必要な履歴を保持しています。",
+        })
     inconsistent_periods = []
     for dataset_type, items in periods_by_type.items():
         ranges = {(item["start"], item["end"]) for item in items}
