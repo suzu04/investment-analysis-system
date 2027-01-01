@@ -74,7 +74,7 @@ class SectorAnalysis(AnalysisDepartment):
             for row in market.records:
                 symbol = str(row.get("symbol") or row.get("ticker") or "").strip()
                 close = _number(row.get("close"))
-                if symbol in members and close is not None and close > 0:
+                if symbol in members:
                     market_by_symbol[symbol].append({
                         "date": str(row.get("date") or ""),
                         "close": close,
