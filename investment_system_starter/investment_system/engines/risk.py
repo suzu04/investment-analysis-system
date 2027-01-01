@@ -13,10 +13,10 @@ class RiskManagementEngine:
     """発注前の初期リスク検査。実注文の承認・発注は行わない。"""
 
     def __init__(self, max_single_weight: float = .10, max_portfolio_volatility: float = .20):
-        if not math.isfinite(max_single_weight) or not 0 < max_single_weight <= 1:
-            raise ValueError("max_single_weight must be in (0, 1]")
-        if not math.isfinite(max_portfolio_volatility) or max_portfolio_volatility <= 0:
-            raise ValueError("max_portfolio_volatility must be positive and finite")
+        if isinstance(max_single_weight, bool) or not isinstance(max_single_weight, (int, float)) or not math.isfinite(max_single_weight) or not 0 < max_single_weight <= 1:
+            raise ValueError("max_single_weight must be a finite number in (0, 1]")
+        if isinstance(max_portfolio_volatility, bool) or not isinstance(max_portfolio_volatility, (int, float)) or not math.isfinite(max_portfolio_volatility) or max_portfolio_volatility <= 0:
+            raise ValueError("max_portfolio_volatility must be a positive finite number")
         self.max_single_weight = float(max_single_weight)
         self.max_portfolio_volatility = float(max_portfolio_volatility)
 
