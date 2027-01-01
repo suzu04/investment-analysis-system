@@ -1149,3 +1149,17 @@ def test_risk_engine_rejects_non_numeric_or_boolean_inputs_without_raising(kwarg
     )
     assert result.approved_for_review is False
     assert result.flags
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"max_single_weight": True},
+    {"max_portfolio_volatility": False},
+])
+def test_risk_engine_rejects_boolean_configuration(kwargs):
+    with pytest.raises(ValueError):
+        RiskManagementEngine(**kwargs)
+
+
+def test_allocator_rejects_boolean_weight_cap():
+    with pytest.raises(ValueError):
+        capped_equal_weight(["AAA", "BBB"], max_weight=True)
