@@ -440,3 +440,30 @@ def test_review_flags_duplicate_report_and_dataset_references():
     }
     assert duplicates["duplicate_upstream_report_reference"]["report_ids"] == ["r0"]
     assert duplicates["duplicate_input_dataset_reference"]["dataset_ids"] == ["d1"]
+
+
+
+def test_review_flags_missing_dataset_and_report_references():
+    report = {
+        "report_id": "r1",
+        "department_id": "market",
+        "status": "available",
+        "input_dataset_ids": ["missing-dataset"],
+        "upstream_report_ids": ["missing-report"],
+        "body": {},
+    }
+    result = review_research_package({
+        "reports": [report],
+        "datasets": [],
+        "missing_dataset_ids": ["missing-dataset"],
+        "missing_report_ids": ["missing-report"],
+    })
+    missing = {
+        (item["type"], item["id"])
+        for item in result["unverified_items"]
+        if item["type"] in {"missing_dataset_reference", "missing_report_reference"}
+    }
+    assert missing == {
+        ("missing_dataset_reference", "missing-dataset"),
+        ("missing_report_reference", "missing-report"),
+    }
