@@ -1109,6 +1109,8 @@ def test_analysis_report_manifest_preserves_currency_and_timezone(client):
         "unit": "shares",
         "currency": "JPY",
         "timezone_name": "Asia/Tokyo",
+        "market": "JP",
+        "timeframe": "1d",
         "coverage": {"records": 6, "start": "2026-12-20", "end": "2026-12-25"},
         "schema_version": "2.1",
         "payload": {"records": [
@@ -1127,6 +1129,8 @@ def test_analysis_report_manifest_preserves_currency_and_timezone(client):
     manifest = response.json()["report"]["body"]["input_dataset_manifest"][0]
     assert manifest["currency"] == "JPY"
     assert manifest["timezone"] == "Asia/Tokyo"
+    assert manifest["market"] == "JP"
+    assert manifest["timeframe"] == "1d"
     assert manifest["unit"] == "shares"
     assert manifest["coverage"] == {"records": 6, "start": "2026-12-20", "end": "2026-12-25"}
     assert manifest["schema_version"] == "2.1"
