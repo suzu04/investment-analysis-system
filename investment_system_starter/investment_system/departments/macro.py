@@ -53,12 +53,13 @@ class MacroAnalysis(AnalysisDepartment):
         else:
             record = next((row for row in reversed(snapshot.records) if isinstance(row, dict)), {})
             observation_date = None
+        # 為替変化は通貨ペア・輸出入構造で影響方向が変わるため、
+        # 汎用的な景気スコアには混ぜない。インフレ率も国・地域ごとの
+        # 目標値が入力されている場合に限り、その目標との差で評価する。
         rules = {
             "gdp_growth": (lambda x: x * 2, "GDP成長率"),
-            "inflation": (lambda x: (2.0 - x) / 4, "インフレ率"),
             "policy_rate_change": (lambda x: -x * 2, "政策金利変化"),
             "unemployment_change": (lambda x: -x * 3, "失業率変化"),
-            "fx_change_pct": (lambda x: x * .5, "為替変化率"),
         }
         scores, evidence, metrics = [], [], {}
         for key, (fn, label) in rules.items():
@@ -70,12 +71,39 @@ class MacroAnalysis(AnalysisDepartment):
             metrics[key] = value
             scores.append(float(np.clip(fn(value), -1, 1)))
             evidence.append(f"{label}={value:.3g}")
+
+        for key in ("inflation", "fx_change_pct"):
+            try:
+                value = float(record[key])
+                if not np.isfinite(value): continue
+            except (KeyError, TypeError, ValueError):
+                continue
+            metrics[key] = value
+            if key == "inflation":
+                try:
+                    target = float(record["inflation_target"])
+                    if not np.isfinite(target):
+                        raise ValueError
+                except (KeyError, TypeError, ValueError):
+                    evidence.append(f"インフレ率={value:.3g}（目標値未設定・参考情報）")
+                    continue
+                metrics["inflation_target"] = target
+                scores.append(float(np.clip((target - value) / 4, -1, 1)))
+                evidence.append(f"インフレ率={value:.3g}, 目標={target:.3g}")
+            else:
+                evidence.append(f"為替変化率={value:.3g}（参考情報・総合スコア対象外）")
+
         if not scores:
             return AnalysisResult(department=self.name, symbol=request.symbol, signal=Signal.unavailable,
-                score=0, confidence=0, summary="評価可能なマクロ指標がありません。",
-                risks=["対応項目: gdp_growth, inflation, policy_rate_change, unemployment_change, fx_change_pct"],
+                score=0, confidence=0, summary="総合スコアに使用できるマクロ指標がありません。参考観測値は指標として保持しました。",
+                evidence=evidence, metrics={**metrics, "observation_date": observation_date},
+                risks=["GDP成長率・政策金利変化・失業率変化、または目標値付きインフレ率が必要です。"],
                 data_as_of=snapshot.data_as_of, source=snapshot.source,
-                data_quality=snapshot.quality, data_status=snapshot.status)
+                data_quality=snapshot.quality, data_status=snapshot.status,
+                limitations=[
+                    "為替変化は通貨ペア・輸出入構造により影響方向が異なるため、汎用スコアには含めません。",
+                    "インフレ率は inflation_target が同じ地域・期間・単位で指定された場合のみ評価します。",
+                ])
         score = float(np.mean(scores))
         return AnalysisResult(department=self.name, symbol=request.symbol,
             signal=Signal.bullish if score >= .2 else Signal.bearish if score <= -.2 else Signal.neutral,
@@ -89,9 +117,10 @@ class MacroAnalysis(AnalysisDepartment):
             data_as_of=snapshot.data_as_of, source=snapshot.source,
             data_quality=snapshot.quality, data_status=snapshot.status,
             limitations=[
-                "gdp_growth・inflation・policy_rate_change・unemployment_change・fx_change_pct はパーセントポイント単位を前提とします（例: 1.5 = 1.5%）。",
+                "gdp_growth・inflation・inflation_target・policy_rate_change・unemployment_change・fx_change_pct はパーセントポイント単位を前提とします（例: 1.5 = 1.5%）。",
                 "policy_rate_change と unemployment_change は水準ではなく変化幅を入力してください。",
-                "為替変化の影響方向は通貨ペア・輸出入構造・投資対象によって異なり、この簡易スコアは銘柄別の影響を推定しません。",
+                "為替変化率は参考観測値として保持しますが、通貨ペア・輸出入構造・投資対象によって影響方向が異なるため総合スコアには含めません。",
+                "インフレ率は inflation_target が入力されている場合のみ目標との差をスコア化します。目標値は同じ地域・期間・単位で揃えてください。",
                 "国・地域・観測頻度・季節調整・改定値の区別は入力側で揃えてください。異なる地域の値を同じレコードに混在させないでください。",
                 "指標ごとの簡易ルールを等ウェイト平均した参考値であり、景気局面判定や将来予測として検証されたモデルではありません。",
             ],
