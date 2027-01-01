@@ -80,48 +80,77 @@ class MarketStructureAnalysis(AnalysisDepartment):
                     evidence.append("先物ベーシスを入力先物価格とmarket終値の組合せで算出")
                 else:
                     limitations.append("現物・指数の比較価格がないためベーシスは未算出です。")
-            if any(x["open_interest"] is not None for x in contracts):
-                metrics["futures_open_interest_total"] = sum(
-                    x["open_interest"] or 0 for x in contracts)
-            if any(x["volume"] is not None for x in contracts):
-                metrics["futures_volume_total"] = sum(x["volume"] or 0 for x in contracts)
             expiries = sorted({_expiry_key(x["expiry"]) for x in contracts if x["expiry"]})
+            by_expiry = defaultdict(lambda: {"open_interest": 0.0, "volume": 0.0,
+                                             "open_interest_count": 0, "volume_count": 0})
+            for item in contracts:
+                expiry_key = _expiry_key(item["expiry"]) or "unspecified"
+                for field in ("open_interest", "volume"):
+                    value = item[field]
+                    if value is not None and value >= 0:
+                        by_expiry[expiry_key][field] += value
+                        by_expiry[expiry_key][field + "_count"] += 1
+            if any(v["open_interest_count"] for v in by_expiry.values()):
+                metrics["futures_open_interest_by_expiry"] = {
+                    expiry: {"total": values["open_interest"],
+                             "contract_count": values["open_interest_count"]}
+                    for expiry, values in by_expiry.items() if values["open_interest_count"]
+                }
+            if any(v["volume_count"] for v in by_expiry.values()):
+                metrics["futures_volume_by_expiry"] = {
+                    expiry: {"total": values["volume"],
+                             "contract_count": values["volume_count"]}
+                    for expiry, values in by_expiry.items() if values["volume_count"]
+                }
             if len(expiries) > 1:
                 metrics["futures_expiries"] = expiries
-                risks.append("複数限月が含まれます。限月交代・ロール方法を確認してください。")
+                risks.append("複数限月の建玉・出来高は限月別に分離しました。限月間の単純合算は行いません。")
 
         # Options: ratios are computed only with both call and put observations.
         options = datasets.get("options_surface")
         if options and options.records:
             rows = [r for r in options.records if isinstance(r, dict)]
-            ivs = [_num(r.get("iv")) for r in rows]
-            valid_ivs = [x for x in ivs if x is not None and x >= 0]
+            iv_by_expiry = defaultdict(list)
+            for row in rows:
+                expiry = _expiry_key(row.get("expiry")) or "unspecified"
+                iv = _num(row.get("iv"))
+                if iv is not None and iv >= 0:
+                    iv_by_expiry[expiry].append(iv)
+            valid_ivs = [x for values in iv_by_expiry.values() for x in values]
             if valid_ivs:
-                metrics["options_iv"] = {
-                    "min": min(valid_ivs), "mean": sum(valid_ivs) / len(valid_ivs),
-                    "max": max(valid_ivs), "observations": len(valid_ivs),
+                metrics["options_iv_by_expiry"] = {
+                    expiry: {"min": min(values), "mean": sum(values) / len(values),
+                             "max": max(values), "observations": len(values)}
+                    for expiry, values in iv_by_expiry.items()
                 }
-                evidence.append(f"オプションIV観測数={len(valid_ivs)}")
+                evidence.append(f"オプションIV観測数={len(valid_ivs)}（満期別）")
             totals = {}
-            for field in ("open_interest", "volume"):
-                call = put = 0.0
-                has_call = has_put = False
-                for row in rows:
-                    cp = str(row.get("call_put", row.get("type", ""))).lower()
-                    value = _num(row.get(field))
-                    if value is None or value < 0:
-                        continue
-                    if cp in {"call", "c"}:
-                        call += value
-                        has_call = True
-                    elif cp in {"put", "p"}:
-                        put += value
-                        has_put = True
-                if has_call and has_put and call > 0:
-                    totals[field] = {"call": call, "put": put, "put_call_ratio": put / call}
+            for expiry in sorted({_expiry_key(r.get("expiry")) or "unspecified" for r in rows}):
+                expiry_rows = [r for r in rows
+                               if (_expiry_key(r.get("expiry")) or "unspecified") == expiry]
+                expiry_totals = {}
+                for field in ("open_interest", "volume"):
+                    call = put = 0.0
+                    has_call = has_put = False
+                    for row in expiry_rows:
+                        cp = str(row.get("call_put", row.get("type", ""))).lower()
+                        value = _num(row.get(field))
+                        if value is None or value < 0:
+                            continue
+                        if cp in {"call", "c"}:
+                            call += value
+                            has_call = True
+                        elif cp in {"put", "p"}:
+                            put += value
+                            has_put = True
+                    if has_call and has_put and call > 0:
+                        expiry_totals[field] = {
+                            "call": call, "put": put, "put_call_ratio": put / call}
+                if expiry_totals:
+                    totals[expiry] = expiry_totals
             if totals:
-                metrics["options_totals"] = totals
-                evidence.append("コール・プット別の建玉/出来高比率を入力値から集計")
+                metrics["options_totals_by_expiry"] = totals
+                evidence.append("満期別にコール・プットの建玉/出来高比率を集計")
             # Compare IV skew only for same expiry and comparable absolute delta.
             skew_groups = defaultdict(lambda: {"put": [], "call": []})
             for row in rows:
@@ -156,26 +185,40 @@ class MarketStructureAnalysis(AnalysisDepartment):
                 if not isinstance(row, dict):
                     continue
                 participant = str(row.get("participant", row.get("category", "unspecified")))
+                instrument = str(row.get("instrument", row.get("contract", row.get("symbol", "unspecified"))))
+                source = str(row.get("source") or "unspecified")
+                group_key = (participant, instrument, source)
                 net = _num(row.get("net_position"))
                 if net is None:
                     long_pos, short_pos = _num(row.get("long")), _num(row.get("short"))
                     if long_pos is not None and short_pos is not None:
                         net = long_pos - short_pos
                 if net is not None:
-                    grouped[participant].append({
+                    grouped[group_key].append({
                         "date": str(row.get("date", row.get("report_date", ""))),
                         "net_position": net,
                         "change_net": _num(row.get("change_net")),
                         "source": row.get("source"),
                     })
             summary = {}
-            for participant, observations in grouped.items():
-                observations.sort(key=lambda x: x["date"])
-                latest = observations[-1]
+            for (participant, instrument, source), observations in grouped.items():
+                dated = [x for x in observations if x["date"]]
+                if dated:
+                    latest_date = max(x["date"] for x in dated)
+                    latest_rows = [x for x in dated if x["date"] == latest_date]
+                    latest = latest_rows[-1]
+                    prior_dates = sorted({x["date"] for x in dated if x["date"] < latest_date})
+                    prior = ([x for x in dated if x["date"] == prior_dates[-1]][-1]
+                             if prior_dates else None)
+                else:
+                    latest = observations[-1]
+                    prior = observations[-2] if len(observations) >= 2 else None
                 change = latest["change_net"]
-                if change is None and len(observations) >= 2:
-                    change = latest["net_position"] - observations[-2]["net_position"]
-                summary[participant] = {
+                if change is None and prior is not None:
+                    change = latest["net_position"] - prior["net_position"]
+                label = " | ".join((participant, instrument, source))
+                summary[label] = {
+                    "participant": participant, "instrument": instrument, "source": source,
                     "latest_net_position": latest["net_position"],
                     "change_net": change,
                     "observation_count": len(observations),
