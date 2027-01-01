@@ -308,12 +308,11 @@ def review_research_package(package: dict) -> dict:
             for key in ("unit", "currency", "timezone")
             if dataset.get(key) not in (None, "")
         }
-        if metadata:
-            metadata_by_type_subject[(dataset_type, dataset.get("subject"))].append({
-                "dataset_id": dataset.get("dataset_id"),
-                "subject": dataset.get("subject"),
-                "metadata": metadata,
-            })
+        metadata_by_type_subject[(dataset_type, dataset.get("subject"))].append({
+            "dataset_id": dataset.get("dataset_id"),
+            "subject": dataset.get("subject"),
+            "metadata": metadata,
+        })
         # Macro scoring assumes percentage-point inputs. Without a declared
         # unit, the numeric values cannot be safely interpreted or reproduced.
         if dataset_type == "macro" and not dataset.get("unit"):
@@ -327,17 +326,29 @@ def review_research_package(package: dict) -> dict:
             })
 
     metadata_conflicts = []
+    incomplete_metadata = []
     for (dataset_type, subject), items in metadata_by_type_subject.items():
         for field in ("unit", "currency", "timezone"):
             values = sorted({item["metadata"].get(field) for item in items if item["metadata"].get(field)})
+            populated_items = [item for item in items if item["metadata"].get(field)]
             if len(values) > 1:
                 metadata_conflicts.append({
                     "dataset_type": dataset_type,
                     "subject": subject,
                     "field": field,
                     "values": values,
-                    "dataset_ids": sorted(item["dataset_id"] for item in items
-                                          if item["metadata"].get(field)),
+                    "dataset_ids": sorted(str(item["dataset_id"]) for item in populated_items),
+                })
+            if len(items) > 1 and populated_items and len(populated_items) != len(items):
+                incomplete_metadata.append({
+                    "dataset_type": dataset_type,
+                    "subject": subject,
+                    "field": field,
+                    "known_values": values,
+                    "known_dataset_ids": sorted(str(item["dataset_id"]) for item in populated_items),
+                    "missing_dataset_ids": sorted(
+                        str(item["dataset_id"]) for item in items if not item["metadata"].get(field)
+                    ),
                 })
 
     # Distinct observation vintages may be legitimate, but cross-department
@@ -521,6 +532,12 @@ def review_research_package(package: dict) -> dict:
             "type": "inconsistent_data_metadata",
             "details": metadata_conflicts,
             "message": "同じ種類・同じ対象のデータで単位、通貨、タイムゾーンのメタデータが異なります。換算・統一が確認できるまで数値を直接比較しないでください。",
+        })
+    if incomplete_metadata:
+        issues.append({
+            "type": "incomplete_data_metadata",
+            "details": incomplete_metadata,
+            "message": "同じ種類・同じ対象の複数データセットで単位、通貨、タイムゾーンの情報が一部欠けています。欠損を同一条件とみなさず、比較前に元データを確認してください。",
         })
     if inconsistent_observation_dates:
         issues.append({
