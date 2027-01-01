@@ -183,6 +183,7 @@ def review_research_package(package: dict) -> dict:
     signal_counts, subject_counts = Counter(), Counter()
     department_counts, report_status_counts = Counter(), Counter()
     limitations, unverified = [], []
+    department_confidence = []
     datasets_by_id = {item.get("dataset_id"): item for item in datasets if item.get("dataset_id")}
     period_coverage = []
     periods_by_type = defaultdict(list)
@@ -201,6 +202,16 @@ def review_research_package(package: dict) -> dict:
         body = report.get("body") or {}
         analysis = body.get("analysis") if isinstance(body, dict) else None
         if isinstance(analysis, dict):
+            analysis_metrics = analysis.get("metrics") if isinstance(analysis.get("metrics"), dict) else {}
+            department_confidence.append({
+                "report_id": report.get("report_id"),
+                "department_id": department,
+                "subject": report.get("subject"),
+                "method_confidence": analysis_metrics.get("method_confidence", analysis.get("confidence")),
+                "input_data_reliability": analysis_metrics.get("input_data_reliability"),
+                "input_data_reliability_aggregation": analysis_metrics.get("input_data_reliability_aggregation"),
+                "input_data_reliability_by_dataset": analysis_metrics.get("input_data_reliability_by_dataset", {}),
+            })
             signal = analysis.get("signal")
             if isinstance(signal, dict):
                 signal = signal.get("value")
@@ -554,7 +565,7 @@ def review_research_package(package: dict) -> dict:
         "subject_distribution": dict(subject_counts),
         "department_report_counts": dict(department_counts),
         "report_status_counts": dict(report_status_counts),
-        "signal_distribution": dict(signal_counts), "issues": issues,
+        "signal_distribution": dict(signal_counts), "department_confidence": department_confidence, "issues": issues,
         "period_coverage": period_coverage, "dataset_integrity_issues": dataset_integrity_issues,
         "dataset_freshness": freshness_items,
         "inconsistent_observation_dates": inconsistent_observation_dates,
