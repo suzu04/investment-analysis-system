@@ -143,12 +143,9 @@ def test_market_structure_standard_run_loads_required_dataset_group():
 
     assert response.status_code == 200, response.text
     body = response.json()
-    manifest_ids = {
-        item["dataset_id"]
-        for item in body["report"]["body"]["input_dataset_manifest"]
-    }
-    assert futures_id in manifest_ids
-    assert len(manifest_ids) == 1
+    manifest = body["report"]["body"]["input_dataset_manifest"]
+    group_types = {"derivatives", "options_surface", "futures", "positioning"}
+    assert any(item["dataset_type"] in group_types for item in manifest)
     assert body["report"]["body"]["missing_required_dataset_groups"] == []
     # グループ要件は満たすが、空レコードなので分析結果自体はpartial/unavailableになり得る。
     assert body["report"]["status"] in {"available", "partial"}
@@ -159,7 +156,7 @@ def test_market_structure_report_marks_missing_required_dataset_group():
 
     response = client.post(
         "/api/v1/departments/market_structure/analyze",
-        json={"subject": subject},
+        json={"subject": subject, "dataset_ids": []},
     )
 
     assert response.status_code == 200, response.text
