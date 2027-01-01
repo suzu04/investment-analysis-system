@@ -2308,6 +2308,7 @@ class BacktestingRunRequest(BaseModel):
     initial_capital: float = Field(default=1_000_000, gt=0)
     commission_rate: float = Field(default=0.001, ge=0, lt=1)
     slippage_rate: float = Field(default=0.0005, ge=0, lt=1)
+    risk_free_rate: float = Field(default=0.0, gt=-1)
     lot_size: StrictInt = Field(default=100, gt=0)
     periods_per_year: StrictInt = Field(default=252, gt=0)
 
@@ -2319,7 +2320,7 @@ class BacktestingRunRequest(BaseModel):
             raise ValueError("symbolは空欄にできません。")
         return value
 
-    @field_validator("initial_capital", "commission_rate", "slippage_rate", mode="before")
+    @field_validator("initial_capital", "commission_rate", "slippage_rate", "risk_free_rate", mode="before")
     @classmethod
     def validate_backtest_numeric(cls, value):
         import math
@@ -2374,7 +2375,7 @@ def run_database_backtest(request: BacktestingRunRequest, db: Session = Depends(
             "total_return": simulation["total_return"],
             "annualized_return": annualized_return(period_returns, request.periods_per_year),
             "annualized_volatility": annualized_volatility(period_returns, request.periods_per_year),
-            "sharpe_ratio": sharpe_ratio(period_returns, periods_per_year=request.periods_per_year),
+            "sharpe_ratio": sharpe_ratio(period_returns, risk_free_rate=request.risk_free_rate, periods_per_year=request.periods_per_year),
             "max_drawdown": max_drawdown(period_returns),
             "observations": len(period_returns),
             "completed_round_trips": simulation["completed_round_trips"],
@@ -2405,6 +2406,7 @@ def run_database_backtest(request: BacktestingRunRequest, db: Session = Depends(
                 "execution": "signal_on_close_next_session_open",
                 "commission_rate": request.commission_rate,
                 "slippage_rate": request.slippage_rate,
+                "risk_free_rate": request.risk_free_rate,
                 "lot_size": request.lot_size,
             },
             "data": {
