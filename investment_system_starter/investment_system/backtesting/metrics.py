@@ -60,8 +60,7 @@ def annualized_volatility(returns, periods_per_year=252):
 
 def sharpe_ratio(returns, risk_free_rate=0.0, periods_per_year=252):
     values = _returns(returns)
-    if periods_per_year <= 0:
-        raise ValueError("periods_per_year must be positive")
+    periods_per_year = _periods_per_year(periods_per_year)
     if isinstance(risk_free_rate, (bool, np.bool_)) or not isinstance(risk_free_rate, (int, float, np.integer, np.floating)) or not np.isfinite(risk_free_rate) or risk_free_rate <= -1:
         raise ValueError("risk_free_rate must be a finite number greater than -1")
     periodic_rf = (1 + risk_free_rate) ** (1 / periods_per_year) - 1
