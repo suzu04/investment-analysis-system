@@ -102,9 +102,9 @@ class BacktestDataLoader:
                         if isinstance(volume, bool):
                             raise ValueError("volume is boolean")
                         volume = float(volume)
-                        if not math.isfinite(volume) or volume < 0:
-                            raise ValueError("volume must be non-negative and finite")
-                        normalized["volume"] = volume
+                        if not math.isfinite(volume) or volume < 0 or not volume.is_integer():
+                            raise ValueError("volume must be a non-negative whole number")
+                        normalized["volume"] = int(volume)
                     high = normalized.get("high")
                     low = normalized.get("low")
                     if high is not None and high < max(normalized["open"], normalized["close"]):
