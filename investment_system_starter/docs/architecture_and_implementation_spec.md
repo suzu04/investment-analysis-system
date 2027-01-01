@@ -131,7 +131,7 @@ Japanese investor flows, derivatives, and detailed positioning are data-access r
 ## 8. External specialist tools
 
 Use external tools where they are materially better or reduce maintenance:
-- Backtesting: an external engine or dedicated package; this platform stores inputs, assumptions, results, and report links.
+- Backtesting: a basic daily long-only moving-average engine is included for baseline research. More advanced engines may be integrated as specialist tools; this platform stores inputs, assumptions, results, and report links.
 - Portfolio optimization: specialist library/tool; this platform stores portfolio inputs and outputs with assumptions.
 - Chart rendering: chart library, not bespoke chart engine.
 - AI synthesis: user-directed external AI, optional export package.
@@ -187,7 +187,7 @@ Reusable foundation identified:
 - Provider registry and yfinance market data adapter.
 - Market data validation and ingestion service.
 - Common data schemas and initial market, flow, fundamental, technical, and quant analysis modules.
-- Existing backtesting metrics and portfolio allocation utilities may be retained as optional helpers, not treated as the core product.
+- Existing backtesting metrics and portfolio allocation utilities are retained as supporting modules; the current baseline also includes a DB-backed daily moving-average simulator, without order execution.
 
 Needs redesign or extension:
 - Existing /analysis/run and IntegratedDecisionEngine coupling should not define the new product workflow.
@@ -199,7 +199,7 @@ Needs redesign or extension:
 This document is the baseline implementation contract. Any deviation should be recorded here before it creates cross-module inconsistency.
 
 
-## 13. Current implementation snapshot (2027-01-01)
+## 13. Current implementation snapshot (2027-01-02)
 
 The repository currently implements the initial usable workflow in code. This is not a claim that every data source or advanced institutional analysis is available.
 
@@ -226,6 +226,8 @@ The repository currently implements the initial usable workflow in code. This is
 - Reports retain input dataset IDs and upstream report IDs; research packages can recursively include upstream evidence.
 - Dataset freshness, status, quality, warnings and provider coverage are exposed through API and dashboard.
 - Manual JSON dataset registration and batch registration are available; market-data retrieval currently uses the Yahoo Finance daily adapter.
+- A baseline backtesting API reads daily OHLCV snapshots, merges history with latest-overlap precedence, rejects inconsistent OHLCV rows, and simulates close-signal / next-session-open execution with fees, slippage, and board-lot sizing. It reports performance/risk metrics and a cost-aware buy-and-hold reference; dividends, taxes, financing, market impact, independent corporate-action adjustment, and automated orders are out of scope.
+- The consolidated Colab smoke test exercises data ingestion, backtesting, all 12 independent analyzers, research-package assembly, report lineage, and the 14-department overview in one run.
 - A saved `overall` report inventories all 14 departments and their report/data readiness.
 - A saved `research_pack` report preserves differences and unknowns rather than forcing a central conclusion.
 - Research-package review derives date coverage from dated input records and flags different coverage ranges for the same dataset type across reports; undated records remain unclassified rather than being assigned guessed periods.
@@ -236,7 +238,7 @@ The repository currently implements the initial usable workflow in code. This is
 
 1. **Provider coverage:** only Yahoo Finance daily market data is connected as an automatic provider. It is unofficial, best-effort data. Macro, fundamentals beyond supplied data, earnings, guidance, sector membership, news, futures, options, institutional positioning and fund flows need separately connected official/paid sources or user imports.
 2. **Refresh automation:** the current workflow supports on-demand market fetch and manual imports. A production scheduler, retry policy, alert delivery and provider-specific refresh calendar are not yet implemented.
-3. **Advanced analysis:** current department analyzers are initial calculations, not institutional-grade research. Backtesting/optimization may remain specialist tools; this platform can store their results as linked reports rather than duplicating every engine.
+3. **Advanced analysis:** current department analyzers are initial calculations, not institutional-grade research. The included backtest is a simple long-only moving-average baseline, not a general-purpose portfolio simulator or validated strategy-selection system. More advanced backtesting/optimization may remain specialist tools; this platform can store their results as linked reports rather than duplicating every engine.
 4. **Data governance:** units, currencies, periods, subject scope and provider licensing must be checked at import. A snapshot's existence does not prove its correctness or suitability.
 5. **Deployment:** the current UI is a single FastAPI-served research workspace. Production authentication, multi-user authorization, secret management, backups, monitoring and deployment hardening remain separate release work.
 6. **Validation:** GitHub Actions checks code behavior, not the truth or completeness of external market data. Live-provider validation requires credentials/network access and should be performed separately.
