@@ -55,3 +55,56 @@ def test_inspector_rejects_zip_that_is_not_an_xlsx_workbook():
 def test_inspector_rejects_corrupt_zip_payload():
     with pytest.raises(ValueError, match="ZIP構造"):
         inspect_jpx_workbook(b"PK\\x03\\x04broken-payload")
+
+
+def _zip_bytes(files):
+    from zipfile import ZIP_DEFLATED, ZipFile
+
+    output = BytesIO()
+    with ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:
+        for name, value in files.items():
+            archive.writestr(name, value)
+    return output.getvalue()
+
+
+def test_inspector_rejects_malformed_zip():
+    with pytest.raises(ValueError, match="ZIP構造"):
+        inspect_jpx_workbook(b"PK\\x03\\x04not a valid zip archive")
+
+
+def test_inspector_rejects_zip_without_workbook_parts():
+    content = _zip_bytes({"[Content_Types].xml": "<Types/>"})
+    with pytest.raises(ValueError, match="構造が不正"):
+        inspect_jpx_workbook(content)
+
+
+def test_inspector_enforces_compressed_size_limit(monkeypatch):
+    import investment_system.data.services.jpx_workbook_inspector as inspector
+
+    monkeypatch.setattr(inspector, "MAX_WORKBOOK_BYTES", 4)
+    with pytest.raises(ValueError, match="許容サイズ"):
+        inspect_jpx_workbook(_xlsx_bytes())
+
+
+def test_inspector_enforces_zip_member_limit(monkeypatch):
+    import investment_system.data.services.jpx_workbook_inspector as inspector
+
+    monkeypatch.setattr(inspector, "MAX_ZIP_MEMBERS", 1)
+    content = _zip_bytes({
+        "[Content_Types].xml": "<Types/>",
+        "xl/workbook.xml": "<workbook/>",
+    })
+    with pytest.raises(ValueError, match="ファイル数"):
+        inspect_jpx_workbook(content)
+
+
+def test_inspector_enforces_uncompressed_size_limit(monkeypatch):
+    import investment_system.data.services.jpx_workbook_inspector as inspector
+
+    monkeypatch.setattr(inspector, "MAX_UNCOMPRESSED_BYTES", 5)
+    content = _zip_bytes({
+        "[Content_Types].xml": "<Types/>",
+        "xl/workbook.xml": "<workbook/>",
+    })
+    with pytest.raises(ValueError, match="展開後サイズ"):
+        inspect_jpx_workbook(content)
