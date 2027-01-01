@@ -7,6 +7,7 @@ from investment_system.departments.flows import FlowAnalysis
 from investment_system.departments.technical import TechnicalAnalysis
 from investment_system.departments.fundamental import FundamentalAnalysis
 from investment_system.departments.quant import QuantAnalysis
+from investment_system.departments.market_structure import MarketStructureAnalysis
 
 
 class IntegratedDecisionEngine:
@@ -14,7 +15,8 @@ class IntegratedDecisionEngine:
     def __init__(self):
         self.departments = [
             MarketAnalysis(), MacroAnalysis(), FlowAnalysis(),
-            TechnicalAnalysis(), FundamentalAnalysis(), QuantAnalysis()
+            TechnicalAnalysis(), FundamentalAnalysis(), QuantAnalysis(),
+            MarketStructureAnalysis(),
         ]
 
     @staticmethod
@@ -27,7 +29,10 @@ class IntegratedDecisionEngine:
 
     def analyze(self, request: AnalysisRequest) -> IntegratedDecision:
         results = [department.analyze(request) for department in self.departments]
-        usable = [r for r in results if r.confidence > 0 and r.signal != Signal.unavailable]
+        # Market structure is carried into the integrated report as context only.
+        # It does not contribute a directional score because its metrics are descriptive.
+        scoring_results = [r for r in results if r.department != "market_structure"]
+        usable = [r for r in scoring_results if r.confidence > 0 and r.signal != Signal.unavailable]
         weighted = [(r, r.confidence * self._quality_factor(r)) for r in usable]
         weighted = [(r, w) for r, w in weighted if w > 0]
         if not weighted:
@@ -36,7 +41,7 @@ class IntegratedDecisionEngine:
         else:
             total = sum(w for _, w in weighted)
             score = sum(r.score * w for r, w in weighted) / total
-            confidence = min(1.0, total / len(self.departments))
+            confidence = min(1.0, total / max(1, len(scoring_results)))
             signal = Signal.bullish if score >= .2 else Signal.bearish if score <= -.2 else Signal.neutral
         risks = [f"{r.department}: {risk}" for r in results for risk in r.risks]
         if len(usable) < 3:
