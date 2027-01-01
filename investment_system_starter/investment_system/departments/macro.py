@@ -21,6 +21,63 @@ def _macro_observation_date(row: dict) -> str | None:
             return "INVALID:" + raw
 
 
+def _normalize_boj_records(records: list[dict]) -> list[dict]:
+    """BOJの複数系列レコードを日付単位にまとめ、金利変化を計算する。
+
+    無担保コールO/N物レートは政策金利そのものではなく、
+    短期金融市場における政策波及の代理指標として扱う。
+    """
+    if not records or not any(row.get("series_code") for row in records):
+        return records
+
+    recognized = {"STRDCLUCON", "STRDCLUCONH", "STRDCLUCONL", "STRDCLUCV"}
+    if any(row.get("series_code") not in recognized for row in records):
+        return records
+
+    by_date = {}
+    for row in records:
+        day = _macro_observation_date(row)
+        if not day or day.startswith("INVALID:"):
+            return records
+        try:
+            value = float(row.get("value"))
+        except (TypeError, ValueError):
+            continue
+        if not np.isfinite(value):
+            continue
+        by_date.setdefault(day, {})[row["series_code"]] = value
+
+    normalized = []
+    for day in sorted(by_date):
+        values = by_date[day]
+        item = {"date": day, "region": "Japan", "source_series": "BOJ_FM01"}
+        if "STRDCLUCON" in values:
+            item["overnight_call_rate_pct"] = values["STRDCLUCON"]
+        if "STRDCLUCONH" in values:
+            item["overnight_call_rate_high_pct"] = values["STRDCLUCONH"]
+        if "STRDCLUCONL" in values:
+            item["overnight_call_rate_low_pct"] = values["STRDCLUCONL"]
+        if "STRDCLUCV" in values:
+            item["overnight_call_volume_oku_yen"] = values["STRDCLUCV"]
+        normalized.append(item)
+
+    rate_history = [
+        (index, row["overnight_call_rate_pct"])
+        for index, row in enumerate(normalized)
+        if "overnight_call_rate_pct" in row
+    ]
+    if len(rate_history) >= 64:
+        latest_index, latest_rate = rate_history[-1]
+        previous_index, previous_rate = rate_history[-64]
+        if latest_index == len(normalized) - 1:
+            normalized[-1]["money_market_rate_change_3m"] = round(
+                latest_rate - previous_rate, 6
+            )
+            normalized[-1]["money_market_rate_level_pct"] = latest_rate
+            normalized[-1]["money_market_rate_comparison_observations"] = 64
+    return normalized
+
+
 class MacroAnalysis(AnalysisDepartment):
     name = "macro"
 
@@ -31,6 +88,8 @@ class MacroAnalysis(AnalysisDepartment):
                 score=0, confidence=0, summary="金利・物価・景気・為替データが未登録です。",
                 risks=["マクロ経済データ未接続"])
         records = [row for row in snapshot.records if isinstance(row, dict)]
+        if snapshot.source == "bank_of_japan:timeseries_api":
+            records = _normalize_boj_records(records)
         dated_records = [(_macro_observation_date(row), index, row)
                          for index, row in enumerate(records)]
         dated = [item for item in dated_records if item[0] is not None]
@@ -110,6 +169,10 @@ class MacroAnalysis(AnalysisDepartment):
             "gdp_growth": (lambda x: x * 2, "GDP成長率"),
             "policy_rate_change": (lambda x: -x * 2, "政策金利変化"),
             "unemployment_change": (lambda x: -x * 3, "失業率変化"),
+            "money_market_rate_change_3m": (
+                lambda x: -x * 2,
+                "無担保コール翌日物金利の約3か月変化（短期金融市場の代理指標）",
+            ),
         }
         scores, evidence, metrics = [], [], {}
         for key, (fn, label) in rules.items():
@@ -172,6 +235,7 @@ class MacroAnalysis(AnalysisDepartment):
                 "為替変化率は参考観測値として保持しますが、通貨ペア・輸出入構造・投資対象によって影響方向が異なるため総合スコアには含めません。",
                 "インフレ率は inflation_target が入力されている場合のみ目標との差をスコア化します。目標値は同じ地域・期間・単位で揃えてください。",
                 "国・地域・観測頻度・季節調整・改定値の区別は入力側で揃えてください。異なる地域の値を同じレコードに混在させないでください。",
+                "BOJ無担保コール翌日物金利は政策金利そのものではなく短期金融市場の代理指標です。約3か月の変化幅は64観測点で算出し、政策決定そのものと同一視しません。",
                 "指標ごとの簡易ルールを等ウェイト平均した参考値であり、景気局面判定や将来予測として検証されたモデルではありません。",
             ],
-            methodology="最新観測レコードから景気・物価・金融政策・雇用・為替の指標を抽出し、各ルールスコアを等ウェイト平均。")
+            methodology="最新観測レコードから景気・物価・金融政策・雇用・為替の指標を抽出し、各ルールスコアを等ウェイト平均。BOJ無担保コール翌日物金利は短期金融市場の代理指標として約3か月変化を評価。")
