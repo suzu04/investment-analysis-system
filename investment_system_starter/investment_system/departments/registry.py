@@ -22,6 +22,14 @@ DEPARTMENTS = [
         "implementation_status": "partial",
     },
     {
+        "department_id": "macro",
+        "name": "マクロ経済分析",
+        "description": "金利・物価・景気・雇用・為替などのマクロ指標を整理する。国・通貨・資産クラスごとの影響差を考慮し、銘柄別の売買判断へ短絡しない。",
+        "inputs": ["macro_series", "rates", "inflation", "employment", "fx"],
+        "outputs": ["macro_environment_report"],
+        "implementation_status": "partial",
+    },
+    {
         "department_id": "market_structure",
         "name": "市場構造分析",
         "description": "先物・オプション、建玉、IV、需給、ポジショニングを分析する。",
@@ -129,6 +137,7 @@ def get_department(department_id: str):
 DEPARTMENT_DATASET_REQUIREMENTS = {
     "overall": [],
     "market": ["market"],
+    "macro": ["macro"],
     "market_structure": ["market", "derivatives", "options_surface", "futures", "positioning"],
     "flows": ["flow"],
     "sector": ["sector_membership", "market", "fundamental", "flow", "earnings"],
