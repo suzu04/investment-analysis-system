@@ -20,6 +20,7 @@ class FlowAnalysis(AnalysisDepartment):
             )
 
         records = [row for row in snapshot.records if isinstance(row, dict)]
+        original_record_count = len(records)
         symbol_keys = ("symbol", "ticker", "instrument", "instrument_id", "code")
         tagged_records = [
             row for row in records
@@ -149,7 +150,7 @@ class FlowAnalysis(AnalysisDepartment):
             "observation_date": observation_date,
             "symbol_filter_applied": symbol_filter_applied,
             "excluded_untagged_or_other_symbol_records": (
-                len(tagged_records) - len(records) if symbol_filter_applied else 0
+                original_record_count - len(records) if symbol_filter_applied else 0
             ),
         })
         return AnalysisResult(
