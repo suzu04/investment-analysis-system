@@ -13,7 +13,16 @@ class MacroAnalysis(AnalysisDepartment):
             return AnalysisResult(department=self.name, symbol=request.symbol, signal=Signal.unavailable,
                 score=0, confidence=0, summary="金利・物価・景気・為替データが未登録です。",
                 risks=["マクロ経済データ未接続"])
-        record = snapshot.records[-1]
+        dated_records = [
+            (str(row.get("date") or row.get("as_of") or row.get("observed_at") or "")[:10], index, row)
+            for index, row in enumerate(snapshot.records) if isinstance(row, dict)
+        ]
+        dated_records = [item for item in dated_records if item[0]]
+        if dated_records:
+            observation_date, _, record = max(dated_records, key=lambda item: (item[0], item[1]))
+        else:
+            record = next((row for row in reversed(snapshot.records) if isinstance(row, dict)), {})
+            observation_date = None
         rules = {
             "gdp_growth": (lambda x: x * 2, "GDP成長率"),
             "inflation": (lambda x: (2.0 - x) / 4, "インフレ率"),
@@ -42,8 +51,18 @@ class MacroAnalysis(AnalysisDepartment):
             signal=Signal.bullish if score >= .2 else Signal.bearish if score <= -.2 else Signal.neutral,
             score=round(score, 4), confidence=min(.7, .2 + .1 * len(scores)),
             summary=f"{len(scores)}種類のマクロ指標から環境を評価しました。",
-            evidence=evidence, metrics=metrics,
-            risks=["国・通貨・資産クラスによって指標の影響方向は異なります。"],
+            evidence=evidence, metrics={**metrics, "observation_date": observation_date},
+            risks=["国・通貨・資産クラスによって指標の影響方向は異なります。"] + (
+                [f"入力データ状態: {snapshot.status.value}"]
+                if snapshot.status.value in {"stale", "partial", "unavailable"} else []
+            ),
             data_as_of=snapshot.data_as_of, source=snapshot.source,
             data_quality=snapshot.quality, data_status=snapshot.status,
-            methodology="景気・物価・金融政策・雇用・為替の簡易ルールベース評価")
+            limitations=[
+                "gdp_growth・inflation・policy_rate_change・unemployment_change・fx_change_pct はパーセントポイント単位を前提とします（例: 1.5 = 1.5%）。",
+                "policy_rate_change と unemployment_change は水準ではなく変化幅を入力してください。",
+                "為替変化の影響方向は通貨ペア・輸出入構造・投資対象によって異なり、この簡易スコアは銘柄別の影響を推定しません。",
+                "国・地域・観測頻度・季節調整・改定値の区別は入力側で揃えてください。異なる地域の値を同じレコードに混在させないでください。",
+                "指標ごとの簡易ルールを等ウェイト平均した参考値であり、景気局面判定や将来予測として検証されたモデルではありません。",
+            ],
+            methodology="最新観測レコードから景気・物価・金融政策・雇用・為替の指標を抽出し、各ルールスコアを等ウェイト平均。")
