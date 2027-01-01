@@ -45,11 +45,19 @@ def list_providers():
                 + (["fundamental"] if name in FUNDAMENTAL_PROVIDERS else [])
                 + (["macro"] if name in MACRO_PROVIDERS else [])
             ),
-            "limitations": [
-                "非公式の公開APIを利用" if name == "yahoo_finance" else "日本銀行が提供する公式時系列統計API",
-                "財務項目は銘柄により欠損し、更新時点・定義が異なる場合がある",
-                "データの完全性・継続性・遅延を保証しない",
-            ],
+            "limitations": (
+                [
+                    "日本銀行の公式時系列統計APIを利用",
+                    "系列コードは利用者指定。単位・頻度・定義を確認する必要がある",
+                    "高頻度アクセスを避けること",
+                ]
+                if name == "bank_of_japan"
+                else [
+                    "非公式の公開APIを利用",
+                    "財務項目は銘柄により欠損し、更新時点・定義が異なる場合がある",
+                    "データの完全性・継続性・遅延を保証しない",
+                ]
+            ),
         }
         for name in names
     ]
