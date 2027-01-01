@@ -330,3 +330,53 @@ def test_sector_rejects_consistently_tagged_but_unsupported_percent_units():
     sector = result.metrics["sectors"]["Industrials"]
     assert sector["fundamental_metric_unit_alignment"]["revenue_growth"]["aligned"] is False
     assert sector["revenue_growth_median"] is None
+
+
+
+def test_sector_latest_records_normalize_timestamps_and_reject_same_calendar_day_conflicts():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials"},
+            {"symbol": "BBB", "sector": "Industrials"},
+        ]),
+        "fundamental": snap("fundamental", [
+            {"symbol": "AAA", "date": "2026-12-31T09:00:00Z", "roe": 0.1},
+            {"symbol": "AAA", "date": "2026-12-31T18:00:00+09:00", "roe": 0.3},
+            {"symbol": "BBB", "date": "2026-12-31T09:00:00Z", "roe": 0.2},
+        ]),
+    })
+    result = SectorAnalysis().analyze(request)
+    sector = result.metrics["sectors"]["Industrials"]
+    assert sector["fundamental_coverage_count"] == 1
+    assert sector["roe_median"] is None
+    assert result.metrics["ambiguous_latest_record_symbols"]["fundamental"] == ["AAA"]
+
+
+def test_sector_latest_records_reject_mixed_dated_and_undated_rows():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials"},
+            {"symbol": "BBB", "sector": "Industrials"},
+        ]),
+        "fundamental": snap("fundamental", [
+            {"symbol": "AAA", "date": "2026-12-31", "roe": 0.1},
+            {"symbol": "AAA", "roe": 0.3},
+            {"symbol": "BBB", "date": "2026-12-31", "roe": 0.2},
+        ]),
+    })
+    result = SectorAnalysis().analyze(request)
+    assert result.metrics["ambiguous_latest_record_symbols"]["fundamental"] == ["AAA"]
+    assert result.metrics["sectors"]["Industrials"]["fundamental_coverage_count"] == 1
+
+
+def test_sector_membership_rejects_mixed_dated_and_undated_rows():
+    request = AnalysisRequest(symbol="JP_SECTORS", datasets={
+        "sector_membership": snap("sector_membership", [
+            {"symbol": "AAA", "sector": "Industrials", "effective_date": "2026-12-31"},
+            {"symbol": "AAA", "sector": "Technology"},
+            {"symbol": "BBB", "sector": "Industrials", "effective_date": "2026-12-31"},
+        ]),
+    })
+    result = SectorAnalysis().analyze(request)
+    assert result.metrics["ambiguous_membership_symbols"] == ["AAA"]
+    assert result.metrics["constituent_count"] == 1
