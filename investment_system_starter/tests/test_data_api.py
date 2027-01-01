@@ -1069,3 +1069,34 @@ def test_analysis_prefers_subject_snapshot_over_newer_global_snapshot(client):
     )
     assert excluded["reasons"] == ["superseded_by_newer_snapshot_or_alias"]
 
+def test_analysis_report_manifest_preserves_currency_and_timezone(client):
+    subject = "MARKET-METADATA-LINEAGE-TEST"
+    saved = client.post("/api/v1/datasets", json={
+        "dataset_type": "market",
+        "subject": subject,
+        "provider": "ci-market-metadata",
+        "data_as_of": "2026-12-31T00:00:00Z",
+        "quality": "high",
+        "status": "available",
+        "unit": "shares",
+        "currency": "JPY",
+        "timezone_name": "Asia/Tokyo",
+        "coverage": {"records": 6},
+        "payload": {"records": [
+            {"date": f"2026-12-{day:02d}", "open": 100 + day, "high": 102 + day,
+             "low": 99 + day, "close": 101 + day, "volume": 1000 + day * 10}
+            for day in range(20, 26)
+        ]},
+        "warnings": [],
+    })
+    assert saved.status_code == 200, saved.text
+    response = client.post("/api/v1/departments/market/analyze", json={
+        "subject": subject,
+        "dataset_ids": [saved.json()["dataset_id"]],
+    })
+    assert response.status_code == 200, response.text
+    manifest = response.json()["report"]["body"]["input_dataset_manifest"][0]
+    assert manifest["currency"] == "JPY"
+    assert manifest["timezone"] == "Asia/Tokyo"
+    assert manifest["unit"] == "shares"
+
