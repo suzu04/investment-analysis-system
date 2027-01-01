@@ -1568,3 +1568,23 @@ def test_jpx_weekly_import_endpoint_rejects_mixed_market_segments(client):
         "records": [{"participant": "海外投資家", "net_flow": 10}],
     })
     assert response.status_code == 400
+
+
+def test_research_package_build_reports_missing_explicit_ids_even_without_lineage(client):
+    response = client.post("/api/v1/research-packages/build", json={
+        "report_ids": ["missing-explicit-report"],
+        "dataset_ids": ["missing-explicit-dataset"],
+        "include_lineage": False,
+    })
+
+    assert response.status_code == 200, response.text
+    package = response.json()
+    assert package["missing_report_ids"] == ["missing-explicit-report"]
+    assert package["missing_dataset_ids"] == ["missing-explicit-dataset"]
+    issue = next(
+        item for item in package["review"]["issues"]
+        if item["type"] == "missing_lineage_references"
+    )
+    assert {item["missing_reference_id"] for item in issue["details"]} == {
+        "missing-explicit-report", "missing-explicit-dataset",
+    }
