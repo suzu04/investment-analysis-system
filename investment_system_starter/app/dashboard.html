@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Investment Research Workspace</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d30;--panel2:#18263c;--line:#293951;--text:#e8eef7;--muted:#9aabc1;--accent:#76a9fa;--green:#58c99a;--yellow:#e9bd68;--red:#ef8585}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:22px 28px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+h1{font-size:21px;margin:0}h2{font-size:16px;margin:0 0 14px}h3{font-size:14px;margin:0 0 6px}
+p{margin:4px 0;color:var(--muted)}button,input,select{font:inherit}button{border:1px solid #3b5d88;background:#23436c;color:#fff;border-radius:8px;padding:9px 13px;cursor:pointer}button.secondary{background:var(--panel2);border-color:var(--line)}button:disabled{opacity:.5;cursor:not-allowed}
+main{max-width:1400px;margin:auto;padding:22px;display:grid;gap:18px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.layout{display:grid;grid-template-columns:1.2fr .8fr;gap:18px}
+.panel,.metric{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}.metric span{display:block;color:var(--muted);font-size:12px}.metric strong{font-size:24px;display:block;margin-top:5px}
+.list{display:grid;gap:8px}.item{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:11px;display:flex;justify-content:space-between;align-items:center;gap:12px}.item small{display:block;color:var(--muted)}.tag{font-size:11px;padding:3px 7px;border-radius:20px;background:#253b55;color:#c8d8ec;white-space:nowrap}.fresh{color:var(--green)}.stale{color:var(--yellow)}.bad{color:var(--red)}
+label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}input,select{width:100%;background:#0d1727;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:9px}
+form .fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:12px 0}
+.report-select{display:flex;align-items:flex-start;gap:9px}.report-select input{width:auto;margin-top:4px}
+#exportContent{width:100%;min-height:250px;margin-top:12px;background:#0b1422;color:#dce8f7;border:1px solid var(--line);border-radius:8px;padding:12px;font:12px/1.5 ui-monospace,monospace}
+.muted{color:var(--muted)}.statusline{color:var(--muted);font-size:12px}.actions{display:flex;gap:8px;flex-wrap:wrap}.empty{padding:18px;text-align:center;color:var(--muted)}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.layout{grid-template-columns:1fr}}
+@media(max-width:560px){header{padding:16px}main{padding:12px}.grid{grid-template-columns:1fr 1fr}.metric strong{font-size:19px}form .fields{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header><div><h1>Investment Research Workspace</h1><p>共通データ・専門部門レポート・AI向け研究資料</p></div><div class="actions"><span id="apiStatus" class="statusline">接続確認中</span><button class="secondary" onclick="saveOverallReport()">システム状況レポートを保存</button><button class="secondary" onclick="refreshAll()">更新</button></div></header>
+<main>
+<section class="grid">
+<div class="metric"><span>共有データセット</span><strong id="datasetCount">—</strong></div>
+<div class="metric"><span>保存レポート</span><strong id="reportCount">—</strong></div>
+<div class="metric"><span>レポート保有部門</span><strong id="departmentCount">—</strong></div>
+<div class="metric"><span>独立分析実行部門</span><strong id="analyzerCount">—</strong></div>
+</section>
+<section class="layout">
+<div class="panel"><h2>14部門のワークスペース</h2><p>部門ごとの実装状態、レポート蓄積数、最新レポートを確認します。</p><div id="departments" class="list" style="margin-top:12px"><div class="empty">読み込み中</div></div></div>
+<div class="panel"><h2>データの鮮度・品質</h2><p>取得済みデータの最新状態です。未取得データは自動補完しません。</p><div id="datasets" class="list" style="margin-top:12px"><div class="empty">読み込み中</div></div></div>
+</section>
+<section class="panel"><h2>14部門のデータ充足状況</h2><p>各部門が必要とするデータのうち、現在DBにあるものと不足しているものを横断確認します。分析実行の可否と、外部データ提供元の接続状況も分けて表示します。</p><div class="fields"><div><label>対象（任意）</label><input id="readinessSubject" value="7203.T"></div><div style="align-self:end"><button type="button" onclick="loadReadiness()">充足状況を更新</button></div></div><div id="readinessSummary" class="statusline"></div><div id="readinessList" class="list"><div class="empty">読み込み中</div></div></section>
+<section class="layout">
+<div class="panel"><h2>市場データ取得（日足）</h2><p>現時点の公開プロバイダーはYahoo Financeの日足データです。リアルタイム・先物・オプションデータではありません。</p>
+<form id="fetchForm"><div class="fields">
+<div><label>銘柄コード</label><input name="symbol" value="7203.T" required></div>
+<div><label>市場</label><select name="market"><option value="JP">日本</option><option value="US">米国</option></select></div>
+<div><label>開始日</label><input type="date" name="start" required></div>
+<div><label>終了日</label><input type="date" name="end" required></div>
+</div><button type="submit">データを取得・保存</button></form><div id="fetchResult" class="statusline" style="margin-top:10px"></div><div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><h3>複数銘柄をまとめて取得</h3><p>最大50銘柄。カンマ・改行・空白区切りで入力できます。</p><div class="fields"><div style="grid-column:span 3"><label>銘柄コード</label><input id="batchSymbols" value="7203.T, 6758.T, 9432.T, ^N225" placeholder="7203.T, 6758.T, AAPL"></div><div style="align-self:end"><button type="button" onclick="fetchMarketBatch()">一括取得</button></div></div><div id="batchFetchResult" class="statusline"></div></div><div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><h3>企業財務データ取得</h3><p>Yahoo Financeから取得できる財務・バリュエーション項目を共通データ基盤へ保存します。取得できない項目は推測で補いません。</p><div class="fields"><div><label>銘柄コード</label><input id="fundamentalSymbol" value="7203.T"></div><div style="align-self:end"><button type="button" onclick="fetchFundamental()">財務データを取得・保存</button></div></div><div id="fundamentalFetchResult" class="statusline"></div></div>
+</div>
+<div class="panel"><h2>データ提供範囲</h2><div id="coverage" class="list"><div class="empty">読み込み中</div></div></div>
+</section>
+<section class="panel"><h2>部門別分析を実行</h2><p>対応済みの専門分析を1部門ずつ、または12部門まとめて実行できます。一括実行では各部門の個別レポートを保存し、相違点を点検したAI向けMarkdown資料まで作成します。不足データは推測で補わず、部分分析として保存します。</p>
+<div class="fields"><div><label>分析部門</label><select id="analysisDepartment"></select></div><div><label>対象（銘柄コードなど）</label><input id="analysisSubject" value="7203.T"></div><div style="align-self:end"><button type="button" onclick="inspectWorkspace()">必要データを確認</button></div><div style="align-self:end"><button type="button" onclick="runDepartmentAnalysis()">この部門を分析</button><button type="button" class="secondary" onclick="runAllDepartmentAnalyses()">12部門を一括分析・AI資料作成</button></div></div>
+<div id="workspaceResult" class="list"><div class="empty">部門と対象を選び「必要データを確認」を押してください。</div></div><pre id="analysisResult" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1422;border:1px solid var(--line);border-radius:8px;padding:12px;max-height:360px;overflow:auto"></pre></section><section class="panel"><h2>外部データ・手動データを一括登録</h2><p>契約データ、公式統計、CSV等を共通形式に整えてJSONで登録します。CSVの自動解釈や単位変換は行わず、元データの意味を保ったまま保存します（最大500件）。</p><label>データセットJSON（datasets配列）</label><textarea id="datasetImportContent" rows="11" style="width:100%;background:#0b1422;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:12px;font:12px/1.5 ui-monospace,monospace">{
+  "datasets": [
+    {
+      "dataset_type": "flows",
+      "subject": "7203.T",
+      "provider": "manual_official_source",
+      "data_as_of": "2026-12-31T00:00:00Z",
+      "quality": "medium",
+      "status": "available",
+      "unit": "JPY",
+      "currency": "JPY",
+      "timezone_name": "Asia/Tokyo",
+      "coverage": {"records": 1},
+      "payload": {"records": [{"date": "2026-12-31", "net_flow": 250000000, "flow_pct": 0.8, "institutional_net": 100000000, "etf_flow": 50000000, "positioning_change": 1.5}]},
+      "warnings": ["7203.T向けの例。実際の観測値・単位・符号・対象期間・出典URLを確認して置き換えてください。"]
+    }
+  ]
+}</textarea><div class="actions" style="margin-top:10px"><button type="button" onclick="importDatasets()">データセットを登録</button><span id="datasetImportResult" class="statusline"></span></div></section><section class="panel"><h2>外部分析・手動レポートを登録</h2><p>外部ツール、独自分析、AIの分析結果を共通形式で保存します。入力データID・上流レポートIDを指定すると参照関係も保持します。</p>
+<form id="manualReportForm"><div class="fields">
+<div><label>部門</label><select name="department_id" id="manualDepartment" required></select></div>
+<div><label>対象</label><input name="subject" placeholder="例: 7203.T"></div>
+<div><label>レポート名</label><input name="title" placeholder="分析タイトル" required></div>
+<div><label>状態</label><select name="status"><option value="available">利用可能</option><option value="partial">部分的</option><option value="unavailable">利用不可</option></select></div>
+</div><div class="fields"><div><label>分析手法</label><input name="methodology" placeholder="利用した手法・ツール"></div>
+<div><label>入力データID（カンマ区切り）</label><input name="input_dataset_ids" placeholder="dataset UUID"></div>
+<div><label>上流レポートID（カンマ区切り）</label><input name="upstream_report_ids" placeholder="report UUID"></div>
+<div><label>制約・注意事項（;区切り）</label><input name="limitations" placeholder="未確認事項など"></div></div>
+<label>分析結果（JSON形式）</label><textarea name="body" rows="7" required style="width:100%;background:#0b1422;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:12px;font:12px/1.5 ui-monospace,monospace">{
+  "summary": "",
+  "findings": [],
+  "metrics": {},
+  "risks": [],
+  "sources": []
+}</textarea>
+<div class="actions" style="margin-top:10px"><button type="submit">レポートを登録</button><span id="manualReportResult" class="statusline"></span></div></form></section><section class="panel"><h2>分析の根拠・部門間の接続</h2><p>レポートが参照する入力データと上流レポートを一覧化します。参照先が存在しない場合も明示します。</p><div class="fields"><div><label>対象で絞り込み（任意）</label><input id="lineageSubject" placeholder="例: 7203.T"></div><div style="align-self:end"><button type="button" onclick="loadLineage()">接続関係を更新</button></div></div><div id="lineageSummary" class="statusline"></div><div id="lineageGraph" class="list"><div class="empty">接続関係を読み込んでください。</div></div></section><section class="panel"><h2>部門レポートを選択</h2><p>複数部門のレポートを選び、上流参照と入力データをまとめてAI向け資料にできます。</p><div id="reports" class="list" style="margin-top:12px"><div class="empty">読み込み中</div></div><div class="actions" style="margin-top:12px"><button id="saveResearchPackButton" onclick="saveResearchPack()" disabled>統合分析資料として保存</button><button id="exportButton" onclick="exportPackage()" disabled>選択レポートをMarkdown化</button><button class="secondary" onclick="selectLatest()">各部門の最新レポートを選択</button><span id="selectionCount" class="statusline"></span></div><textarea id="exportContent" placeholder="出力した研究資料がここに表示されます。"></textarea><div class="actions" style="margin-top:8px"><button class="secondary" onclick="copyExport()">Markdownをコピー</button><button class="secondary" onclick="downloadExport()">Markdownを保存</button></div></section>
+<section class="panel">
+<h2>バックテスト（保存済み日足データ）</h2>
+<p>共通DBの日足OHLCVを使い、終値でシグナルを判定して翌営業日始値で約定します。手数料・スリッページ・売買単位を反映します。実注文・自動発注は行いません。</p>
+<form id="backtestForm">
+<div class="fields">
+<div><label>銘柄コード</label><input name="symbol" value="7203.T" maxlength="32" required></div>
+<div><label>開始日</label><input type="date" name="start" required></div>
+<div><label>終了日</label><input type="date" name="end" required></div>
+<div><label>短期移動平均（日）</label><input type="number" name="short_window" min="1" step="1" value="20" required></div>
+<div><label>長期移動平均（日）</label><input type="number" name="long_window" min="2" step="1" value="60" required></div>
+<div><label>初期資金（円）</label><input type="number" name="initial_capital" min="1" step="any" value="1000000" required></div>
+<div><label>片道手数料率</label><input type="number" name="commission_rate" min="0" max="0.999999" step="any" value="0.001" required></div>
+<div><label>片道スリッページ率</label><input type="number" name="slippage_rate" min="0" max="0.999999" step="any" value="0.0005" required></div>
+<div><label>年率リスクフリー金利</label><input type="number" name="risk_free_rate" min="-0.999999" step="any" value="0" required></div>
+<div><label>売買単位</label><input type="number" name="lot_size" min="1" step="1" value="100" required></div>
+</div>
+<div class="actions" style="margin-top:10px"><button type="submit" id="backtestButton">バックテストを実行</button><span id="backtestStatus" class="statusline"></span></div>
+</form>
+<pre id="backtestResult" style="white-space:pre-wrap;max-height:520px;overflow:auto;margin-top:12px">対象銘柄の日足データを登録してから実行してください。</pre>
+</section>
+<footer class="statusline">分析資料の整理・確認を目的とした画面です。自動投資判断・自動発注は行いません。データの利用条件と品質は各提供元で確認してください。</footer>
+</main>
+<script>
+const API="/api/v1";let reports=[];
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function get(path){const r=await fetch(API+path);if(!r.ok)throw new Error(path+" : "+r.status);return r.json()}
+async function refreshAll(){document.getElementById("apiStatus").textContent="更新中";try{
+ const [overview,dept,summary,data,providers,rep]=await Promise.all([get("/dashboard/overview"),get("/departments"),get("/reports/summary"),get("/datasets/status"),get("/data/providers"),get("/reports?limit=200")]);
+ document.getElementById("apiStatus").textContent="API接続中";
+ document.getElementById("datasetCount").textContent=overview.shared_dataset_snapshot_count??0;
+ document.getElementById("reportCount").textContent=summary.total_reports??0;
+ document.getElementById("departmentCount").textContent=summary.departments_with_reports??0;
+ document.getElementById("analyzerCount").textContent=dept.independent_analyzer_count??0;
+ renderDepartments(summary.departments||[]);populateManualDepartments(dept.departments||[]);renderDatasets(data.results||[]);renderCoverage(providers.coverage||[]);
+ reports=rep.results||[];renderReports();await loadReadiness();await loadLineage();
+ }catch(e){document.getElementById("apiStatus").textContent="API接続エラー";console.error(e)}}
+function renderDepartments(items){document.getElementById("departments").innerHTML=items.map(d=>{const latest=d.latest_report;return '<div class="item"><div><b>'+esc(d.name)+'</b><small>'+esc(d.department_id)+' · '+(d.analysis_endpoint_available?"独立分析対応":"データ・レポート管理")+'</small><small>レポート '+d.report_count+'件'+(latest?" · 最新 "+esc(latest.title):" · 未作成")+'</small></div><span class="tag">'+esc(d.implementation_status)+'</span></div>'}).join("")||'<div class="empty">部門情報なし</div>';const select=document.getElementById("analysisDepartment");const current=select.value;select.innerHTML=items.filter(d=>d.analysis_endpoint_available).map(d=>'<option value="'+esc(d.department_id)+'">'+esc(d.name)+'</option>').join("");if(items.some(d=>d.department_id===current&&d.analysis_endpoint_available))select.value=current}
+async function inspectWorkspace(){const id=document.getElementById("analysisDepartment").value,subject=document.getElementById("analysisSubject").value.trim(),out=document.getElementById("workspaceResult");if(!subject){out.textContent="対象を入力してください。";return}out.innerHTML='<div class="empty">必要データを確認中…</div>';try{const d=await get("/departments/"+encodeURIComponent(id)+"/workspace-data?subject="+encodeURIComponent(subject));const requiredCount=d.required_dataset_types.length+(d.required_dataset_groups||[]).length;const missing=d.missing.concat((d.missing_groups||[]).map(g=>"いずれか必要: "+g.any_of.join(" / ")));out.innerHTML='<div class="item"><div><b>必須データ充足率</b><small>'+d.available_count+'/'+requiredCount+' 条件 · 不足 '+d.missing_count+' 条件</small></div><span class="tag">'+Math.round(d.coverage*100)+'%</span></div><div class="item"><div><b>必須データ利用可能</b><small>'+esc(d.available.map(x=>x.required_type+" ("+x.dataset.provider+", "+x.dataset.quality+", "+(x.dataset.subject||"全体データ")+")").concat((d.available_groups||[]).map(x=>x.matched_type+" (選択条件を充足)")).join(" / ")||"なし")+'</small></div></div><div class="item"><div><b>必須データ不足</b><small>'+esc(missing.join(" / ")||"なし")+'</small></div></div><div class="item"><div><b>任意データ</b><small>利用可能: '+esc((d.optional_available||[]).map(x=>x.dataset_type).join(" / ")||"なし")+' · 未取得: '+esc((d.optional_missing||[]).join(" / ")||"なし")+'</small></div></div>'}catch(e){out.textContent="確認失敗: "+e.message}}
+async function runDepartmentAnalysis(){const id=document.getElementById("analysisDepartment").value,subject=document.getElementById("analysisSubject").value.trim(),out=document.getElementById("analysisResult");if(!subject){out.textContent="対象を入力してください。";return}out.textContent="分析中…";try{const r=await fetch(API+"/departments/"+encodeURIComponent(id)+"/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({subject})});const data=await r.json();if(!r.ok)throw new Error(typeof data.detail==="string"?data.detail:JSON.stringify(data.detail||data));out.textContent="保存状態: "+data.status+"\n不足データ: "+(data.missing_required_dataset_types||[]).join(", ")+"\n利用対象外（unavailable/failed）: "+(data.excluded_unusable_dataset_ids||[]).join(", ")+"\n\n"+JSON.stringify(data.analysis,null,2);await refreshAll()}catch(e){out.textContent="分析失敗: "+e.message}}
+async function fetchMarketBatch(){const symbols=[...new Set(document.getElementById("batchSymbols").value.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean))],out=document.getElementById("batchFetchResult");if(!symbols.length){out.textContent="銘柄コードを入力してください。";return}if(symbols.length>50){out.textContent="一度に取得できるのは50銘柄までです。";return}const start=document.querySelector('#fetchForm [name="start"]').value,end=document.querySelector('#fetchForm [name="end"]').value,market=document.querySelector('#fetchForm [name="market"]').value;out.textContent=symbols.length+"銘柄を取得中…";try{const r=await fetch(API+"/data/fetch/market/batch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbols,market,start,end})});const d=await r.json();if(!r.ok)throw new Error(typeof d.detail==="string"?d.detail:JSON.stringify(d.detail||d));out.textContent="成功 "+d.succeeded+"件 / 失敗 "+d.failed+"件 / 保存 "+d.saved_records+"行"+(d.results.filter(x=>x.status==="failed").length?" · 失敗: "+d.results.filter(x=>x.status==="failed").map(x=>x.symbol+": "+x.error).join(" / "):"");await refreshAll()}catch(e){out.textContent="一括取得失敗: "+e.message}}
+async function fetchFundamental(){const symbol=document.getElementById("fundamentalSymbol").value.trim(),market=document.querySelector('[name="market"]').value,out=document.getElementById("fundamentalFetchResult");if(!symbol){out.textContent="銘柄コードを入力してください。";return}out.textContent="財務データを取得中…";try{const r=await fetch(API+"/data/fetch/fundamental",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol,market})});const d=await r.json();if(!r.ok)throw new Error(typeof d.detail==="string"?d.detail:JSON.stringify(d.detail||d));const status=d.dataset.status||"保存済み";out.textContent="保存しました: "+symbol+" / 状態: "+status+" / "+(d.warnings||[]).length+"件の注意事項"+((d.warnings||[]).length?"\n"+d.warnings.join("\n"):"");await refreshAll();await loadReadiness()}catch(e){out.textContent="財務データ取得失敗: "+e.message}}
+async function importDatasets(){const out=document.getElementById("datasetImportResult");out.textContent="登録中…";try{const payload=JSON.parse(document.getElementById("datasetImportContent").value);if(!payload||!Array.isArray(payload.datasets)||payload.datasets.length===0)throw new Error("datasets配列を1件以上指定してください。");if(payload.datasets.length>500)throw new Error("一度に登録できるのは500件までです。");const r=await fetch(API+"/datasets/batch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok)throw new Error(typeof data.detail==="string"?data.detail:JSON.stringify(data.detail||data));out.textContent=data.saved_count+"件を登録しました。";await refreshAll();await loadLineage()}catch(e){out.textContent="登録失敗: "+e.message}}
+function populateManualDepartments(items){const s=document.getElementById("manualDepartment");const v=s.value;s.innerHTML=items.map(d=>'<option value="'+esc(d.department_id)+'">'+esc(d.name)+'</option>').join("");if(items.some(d=>d.department_id===v))s.value=v}
+document.getElementById("manualReportForm").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.target),out=document.getElementById("manualReportResult");out.textContent="登録中…";try{let body;try{body=JSON.parse(f.get("body"))}catch(err){throw new Error("分析結果のJSON形式を確認してください。")}const split=v=>String(v||"").split(",").map(x=>x.trim()).filter(Boolean);const limitations=String(f.get("limitations")||"").split(";").map(x=>x.trim()).filter(Boolean);const payload={department_id:f.get("department_id"),title:f.get("title"),subject:f.get("subject")||null,status:f.get("status"),methodology:f.get("methodology")||null,input_dataset_ids:split(f.get("input_dataset_ids")),upstream_report_ids:split(f.get("upstream_report_ids")),limitations,body};const r=await fetch(API+"/reports",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok)throw new Error(typeof data.detail==="string"?data.detail:JSON.stringify(data.detail||data));out.textContent="登録完了: "+data.report_id;e.target.reset();await refreshAll()}catch(err){out.textContent="登録失敗: "+err.message}})
+function renderDatasets(items){document.getElementById("datasets").innerHTML=items.map(d=>'<div class="item"><div><b>'+esc(d.dataset_type)+' · '+esc(d.subject||"全体")+'</b><small>'+esc(d.provider)+' · 観測日 '+esc(d.data_as_of||"不明")+' · 取得 '+esc(d.fetched_at||"不明")+'</small><small>品質 '+esc(d.quality)+' · 状態 '+esc(d.status)+' · 経過 '+(d.age_days===null?"不明":esc(d.age_days+"日"))+' / 目安 '+(d.freshness_threshold_days===null?"未設定":esc(d.freshness_threshold_days+"日"))+'</small></div><span class="tag '+(d.freshness==="fresh"?"fresh":d.freshness==="stale"?"stale":"bad")+'">'+esc(d.freshness)+'</span></div>').join("")||'<div class="empty">データはまだありません</div>'}
+function renderCoverage(items){document.getElementById("coverage").innerHTML=items.slice(0,12).map(d=>'<div class="item"><div><b>'+esc(d.label||d.dataset_type)+'</b><small>'+esc(d.provider||"提供元未設定")+'</small></div><span class="tag">'+esc(d.status)+'</span></div>').join("")||'<div class="empty">提供範囲情報なし</div>'}
+async function loadReadiness(){const subject=document.getElementById("readinessSubject").value.trim(),out=document.getElementById("readinessList"),summary=document.getElementById("readinessSummary");out.innerHTML='<div class="empty">部門別の必要データを確認中…</div>';try{const q=subject?"?subject="+encodeURIComponent(subject):"";const d=await get("/departments/readiness"+q);summary.textContent="14部門 · 必須データ充足 "+d.departments_with_complete_data+"部門 · 鮮度要確認 "+d.departments_with_stale_data+"部門 · 判定不能 "+d.departments_with_unknown_freshness+"部門 · 独立分析ランナー "+d.departments_with_analysis_runner+"部門";out.innerHTML=d.departments.map(x=>'<div class="item"><div style="min-width:0"><b>'+esc(x.name)+'</b><small>'+esc(x.department_id)+' · '+(x.required_count?x.available_count+'/'+x.required_count+'必須条件':"固定必須データなし")+' · レポート '+x.report_count+'件</small><small>不足: '+esc(x.missing.map(m=>m.dataset_type+"（提供状況: "+m.provider_status+"）").concat((x.missing_groups||[]).map(g=>"いずれか必要: "+g.any_of.join(" / "))).join(" / ")||"なし")+'</small><small>任意データ未取得: '+esc((x.optional_missing||[]).join(" / ")||"なし")+'</small><small>鮮度: 古い '+x.stale_count+' · 判定不能 '+x.unknown_freshness_count+'</small></div><span class="tag">'+(x.analysis_supported?"独立分析対応":x.workflow_supported?"管理ワークフロー対応":"外部・手動レポート")+(x.coverage===null?"":" · "+Math.round(x.coverage*100)+"%")+' · '+esc(x.readiness_state)+'</span></div>').join("")||'<div class="empty">部門情報がありません。</div>'}catch(e){out.textContent="取得失敗: "+e.message}}
+async function loadLineage(){const subject=document.getElementById("lineageSubject").value.trim(),out=document.getElementById("lineageGraph"),summary=document.getElementById("lineageSummary");out.innerHTML='<div class="empty">接続関係を確認中…</div>';try{const q=subject?"?subject="+encodeURIComponent(subject):"";const d=await get("/reports/lineage"+q);summary.textContent="レポート "+d.report_count+"件 · データ "+d.dataset_count+"件 · 接続 "+d.edge_count+"件"+(d.truncated?" · 表示上限に到達":"");const reports=d.nodes.filter(n=>n.node_type==="report");const datasets=d.nodes.filter(n=>n.node_type==="dataset");const byId=new Map(d.nodes.map(n=>[n.id,n]));const edgeText=id=>d.edges.filter(e=>e.source===id).map(e=>{const n=byId.get(e.target);return (e.relation==="uses_dataset"?"データ: ":"上流レポート: ")+(n?(n.title||n.dataset_type||n.id):"参照先なし")+" ["+e.target+"]"});out.innerHTML=reports.map(r=>'<div class="item"><div><b>'+esc(r.title)+'</b><small>'+esc(r.department_id)+' · '+esc(r.subject||"対象未指定")+' · '+esc(r.status)+'</small><small>'+esc(edgeText(r.id).join(" / ")||"参照先なし")+'</small></div><span class="tag">レポート</span></div>').join("")+datasets.filter(d=>!reports.length).map(d=>'<div class="item"><div><b>'+esc(d.dataset_type)+'</b><small>'+esc(d.provider)+' · '+esc(d.subject||"全体")+'</small></div><span class="tag">データ</span></div>').join("")+(d.missing_references.length?'<div class="item"><div><b>未解決の参照</b><small>'+esc(d.missing_references.join(" / "))+'</small></div><span class="tag">要確認</span></div>':"")||'<div class="empty">参照関係はまだありません。</div>'}catch(e){out.textContent="取得失敗: "+e.message}}
+function renderReports(){document.getElementById("reports").innerHTML=reports.map(r=>'<label class="item report-select"><input type="checkbox" class="reportCheck" value="'+esc(r.report_id)+'" onchange="updateSelection()"><span><b>'+esc(r.title)+'</b><small>'+esc(r.department_id)+' · '+esc(r.subject||"対象未指定")+' · '+esc(r.status)+' · '+esc(r.generated_at)+'</small></span></label>').join("")||'<div class="empty">保存済みレポートはありません</div>';updateSelection()}
+function selectedIds(){return [...document.querySelectorAll(".reportCheck:checked")].map(x=>x.value)}
+function updateSelection(){const n=selectedIds().length;document.getElementById("exportButton").disabled=!n;document.getElementById("saveResearchPackButton").disabled=!n;document.getElementById("selectionCount").textContent=n+"件選択中"}
+function selectLatest(){const latest=new Set();const seen=new Set();for(const r of reports){if(["overall","research_pack"].includes(r.department_id))continue;if(!seen.has(r.department_id)){latest.add(r.report_id);seen.add(r.department_id)}}document.querySelectorAll(".reportCheck").forEach(x=>x.checked=latest.has(x.value));updateSelection()}
+async function runAllDepartmentAnalyses(){const subject=document.getElementById("analysisSubject").value.trim(),out=document.getElementById("analysisResult");if(!subject){out.textContent="対象を入力してください。";return}const b=[...document.querySelectorAll("button")].find(x=>x.textContent==="12部門を一括分析・AI資料作成");if(b){b.disabled=true;b.textContent="全部門を分析中…"}out.textContent="12部門の独立分析を実行しています…";try{const r=await fetch(API+"/departments/analyze-all",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({subject})});const data=await r.json();if(!r.ok)throw new Error(JSON.stringify(data.detail||data));out.textContent="一括分析完了\n対象: "+data.subject+"\n成功: "+data.succeeded_count+"部門\n失敗: "+data.failed_count+"部門\n\n"+JSON.stringify({results:data.results.map(x=>({department_id:x.report.department_id,report_id:x.report.report_id,status:x.status,missing:x.missing_required_dataset_types})),failures:data.failures,notice:data.notice},null,2);await refreshAll();selectLatest();if(data.succeeded_count>0){const packageReportId=await saveResearchPack();if(packageReportId){document.querySelectorAll(".reportCheck").forEach(x=>x.checked=x.value===packageReportId);updateSelection();if(await exportPackage())out.textContent+="\n\nAI向けMarkdown資料を出力欄に作成しました。"}}}catch(e){out.textContent="一括分析に失敗しました: "+e.message}finally{if(b){b.disabled=false;b.textContent="12部門を一括分析・AI資料作成"}}}
+async function saveOverallReport(){const b=[...document.querySelectorAll("header button")].find(x=>x.textContent.includes("システム状況"));if(b){b.disabled=true;b.textContent="集計・保存中"}try{const r=await fetch(API+"/system/overview-report",{method:"POST"});const data=await r.json();if(!r.ok)throw new Error(JSON.stringify(data.detail||data));const o=data.overview;document.getElementById("exportContent").value="システム状況レポートを保存しました。\nレポートID: "+data.report.report_id+"\n状態: "+data.status+"\nデータセット: "+o.database.dataset_snapshot_count+"件\n部門レポート: "+o.database.department_report_count+"件\n鮮度: "+JSON.stringify(o.datasets.freshness_counts)+"\n不足データ要件のある部門: "+o.missing_department_inputs.length+"\n警告: "+o.recent_warnings.length+"件\n\n"+JSON.stringify(o,null,2);await refreshAll()}catch(e){alert("システム状況レポートの保存に失敗しました: "+e.message)}finally{if(b){b.disabled=false;b.textContent="システム状況レポートを保存"}}}
+async function saveResearchPack(){const ids=selectedIds();if(!ids.length)return;const b=document.getElementById("saveResearchPackButton");b.disabled=true;b.textContent="点検・保存中";try{const r=await fetch(API+"/research-packages/analyze-and-save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({report_ids:ids,include_lineage:true})});const data=await r.json();if(!r.ok)throw new Error(typeof data.detail==="string"?data.detail:JSON.stringify(data.detail||data));const review=data.package.review||{};document.getElementById("exportContent").value="統合分析資料を保存しました。\nレポートID: "+data.report.report_id+"\n状態: "+data.status+"\n対象: "+(data.report.subject||"複数対象/未指定")+"\n部門間の相違: "+(review.issues||[]).length+"件\n未確認事項: "+(review.unverified_items||[]).length+"件\n\n"+JSON.stringify(review,null,2);await refreshAll();return data.report.report_id}catch(e){alert("統合分析資料の保存に失敗しました: "+e.message);return null}finally{b.disabled=!selectedIds().length;b.textContent="統合分析資料として保存"}}
+async function exportPackage(){const ids=selectedIds();if(!ids.length)return;const b=document.getElementById("exportButton");b.disabled=true;b.textContent="作成中";try{const r=await fetch(API+"/research-packages/export-markdown",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({report_ids:ids,include_lineage:true})});const data=await r.json();if(!r.ok)throw new Error(JSON.stringify(data));document.getElementById("exportContent").value=data.content||"";return true}catch(e){alert("資料の作成に失敗しました: "+e.message);return false}finally{b.disabled=false;b.textContent="選択レポートをMarkdown化"}}
+async function copyExport(){const v=document.getElementById("exportContent").value;if(!v)return;try{await navigator.clipboard.writeText(v)}catch(e){document.getElementById("exportContent").select();document.execCommand("copy")} }
+function downloadExport(){const v=document.getElementById("exportContent").value;if(!v)return;const url=URL.createObjectURL(new Blob([v],{type:"text/markdown;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="investment_research_package.md";a.click();URL.revokeObjectURL(url)}
+document.getElementById("fetchForm").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.target),out=document.getElementById("fetchResult");out.textContent="取得中…";try{const r=await fetch(API+"/data/fetch/market",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol:f.get("symbol"),market:f.get("market"),start:f.get("start"),end:f.get("end")})});const data=await r.json();if(!r.ok)throw new Error(data.detail||r.status);out.textContent="保存完了: "+data.saved_records+"件"+((data.warnings||[]).length?" / 警告: "+data.warnings.join("、"):"");refreshAll()}catch(err){out.textContent="取得失敗: "+err.message}});
+document.getElementById("backtestForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const form=e.target,values=new FormData(form),button=document.getElementById("backtestButton");
+  const status=document.getElementById("backtestStatus"),output=document.getElementById("backtestResult");
+  const payload={
+    symbol:String(values.get("symbol")).trim(),
+    start:values.get("start"),end:values.get("end"),
+    short_window:Number(values.get("short_window")),
+    long_window:Number(values.get("long_window")),
+    initial_capital:Number(values.get("initial_capital")),
+    commission_rate:Number(values.get("commission_rate")),
+    slippage_rate:Number(values.get("slippage_rate")),
+    risk_free_rate:Number(values.get("risk_free_rate")),
+    lot_size:Number(values.get("lot_size"))
+  };
+  if(!payload.symbol||payload.start>payload.end||payload.short_window>=payload.long_window){
+    status.textContent="入力値を確認してください。開始日は終了日以前、短期MAは長期MAより小さく指定します。";return;
+  }
+  button.disabled=true;status.textContent="バックテスト実行中…";output.textContent="";
+  try{
+    const response=await fetch(API+"/backtesting/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    const data=await response.json();
+    if(!response.ok)throw new Error(typeof data.detail==="string"?data.detail:JSON.stringify(data.detail||data));
+    const yen=value=>Number(value).toLocaleString("ja-JP",{style:"currency",currency:"JPY",maximumFractionDigits:0});
+    const pct=value=>(Number(value)*100).toFixed(2)+"%";
+    const metrics=data.metrics||{},buyHold=data.buy_and_hold||{};
+    const trades=(data.trades||[]).map(t=>t.date+" "+(t.action==="buy"?"買い":"売り")+" "+t.shares+"株 @ "+yen(t.price)+" / 手数料 "+yen(t.fee));
+    output.textContent=[
+      "バックテスト結果: "+data.symbol,
+      "期間: "+data.period.start+" ～ "+data.period.end+" / データ "+data.data.records+"件",
+      "データ品質: "+data.data.quality+" / 状態: "+data.data.status+" / 出典: "+data.data.source,
+      "",
+      "【移動平均戦略】",
+      "最終評価額: "+yen(metrics.final_equity),
+      "累積リターン: "+pct(metrics.total_return),
+      "年率リターン: "+pct(metrics.annualized_return),
+      "年率換算基準: "+data.strategy.periods_per_year+"期間/年",
+      "年率ボラティリティ: "+pct(metrics.annualized_volatility),
+      "Sharpe比: "+Number(metrics.sharpe_ratio).toFixed(3),
+      "最大ドローダウン: "+pct(metrics.max_drawdown),
+      "完了売買回数: "+metrics.completed_round_trips+" / 最終保有株数: "+metrics.open_position_shares,
+      "",
+      "【買い持ち比較】",
+      "最終評価額: "+yen(buyHold.final_equity),
+      "累積リターン: "+pct(buyHold.total_return),
+      "買付株数: "+buyHold.shares+" / 現金残高: "+yen(buyHold.cash),
+      "",
+      "【売買履歴】",
+      trades.length?trades.join("\n"):"売買なし",
+      "",
+      "【データ警告・制約】",
+      ...(data.data.warnings||[]),
+      ...(data.limitations||[]),
+      data.notice||""
+    ].join("\n");
+    status.textContent="完了";
+  }catch(error){status.textContent="失敗";output.textContent="バックテストに失敗しました: "+error.message}
+  finally{button.disabled=false}
+});
+const pad=value=>String(value).padStart(2,"0");
+const localDate=value=>value.getFullYear()+"-"+pad(value.getMonth()+1)+"-"+pad(value.getDate());
+const today=new Date(),end=localDate(today),startDate=new Date(today);
+startDate.setDate(startDate.getDate()-365);
+const start=localDate(startDate);
+document.querySelector('#fetchForm [name="start"]').value=start;
+document.querySelector('#fetchForm [name="end"]').value=end;
+document.querySelector('#backtestForm [name="start"]').value=start;
+document.querySelector('#backtestForm [name="end"]').value=end;
+refreshAll();
+</script>
+</body></html>

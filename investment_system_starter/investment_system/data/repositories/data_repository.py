@@ -18,6 +18,7 @@ DATASET_MODELS = {
     "fundamental": FundamentalDataRecord,
     "macro": MacroDataRecord,
     "flow": FlowDataRecord,
+    "flows": FlowDataRecord,
 }
 
 
@@ -79,9 +80,15 @@ class DataRepository:
         if end:
             stmt = stmt.where(model.data_as_of <= end)
 
+        # 同じ data_as_of のスナップショットが複数ある場合は、
+        # 取得日時が新しいものを優先する。id は同時刻の順序を安定させる。
         stmt = (
             stmt
-            .order_by(model.data_as_of.desc())
+            .order_by(
+                model.data_as_of.desc(),
+                model.fetched_at.desc(),
+                model.id.desc(),
+            )
             .limit(max(1, min(limit, 1000)))
         )
 
