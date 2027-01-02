@@ -1359,15 +1359,21 @@ def test_workspace_data_does_not_count_unrelated_global_market_prices(client):
 
 
 def test_market_structure_readiness_accepts_any_one_supported_input_dataset(client):
+    from datetime import datetime, timezone
+
+    # Keep the fixture fresh regardless of when CI runs. A fixed historical
+    # timestamp made this readiness test fail once the dataset crossed the
+    # configured freshness threshold.
+    observed_at = datetime.now(timezone.utc).replace(microsecond=0)
     saved = client.post("/api/v1/datasets", json={
         "dataset_type": "options_surface",
         "subject": None,
         "provider": "ci-market-structure-options",
-        "data_as_of": "2027-01-01T00:00:00Z",
+        "data_as_of": observed_at.isoformat(),
         "quality": "high",
         "status": "available",
         "coverage": {"records": 1},
-        "payload": {"records": [{"date": "2027-01-01", "iv": 0.2}]},
+        "payload": {"records": [{"date": observed_at.date().isoformat(), "iv": 0.2}]},
         "warnings": [],
     })
     assert saved.status_code == 200, saved.text
