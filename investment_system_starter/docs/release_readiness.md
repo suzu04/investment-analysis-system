@@ -19,7 +19,7 @@
 | 自動売買を行わない | PASS | 自動発注なし。リスクゲートはレビュー可否と発注可否を分離 |
 | Colab統合スモークテスト | PASS | 利用者実行結果で COLAB_SMOKE_TEST: PASS。12部門レポート、Research Package、lineage、risk gate等を確認 |
 | Drive未接続時のバックアップ処理 | PASS | 未接続時SKIPPED、ローカルDB存在 True。Driveへの永続バックアップそのものは未実施 |
-| GitHub CI | PASS | commit fbb0c28e6df7e3d6736025a12a84f229e22dea95（本書更新直前のコード同一状態）で push CI 成功。pytest 427 passed、1 warning。 |
+| GitHub CI | PASS | commit 0c4e97244229e13bb4482291c4b5201497b0888a で push / pull_request の両CIが成功。両ジョブの test step 完了を確認。 |
 
 ## 現在のデータ接続範囲
 
@@ -70,4 +70,4 @@ JPXの2026年9月第3週以降の週次株式統計は、株数・売買代金�
 - JPX週次フロー取込APIに `source_unit` を追加し、JPY・千円・百万円・億円の単位を明示して保存できるようにした。
 - 指定単位はデータセットの単位メタデータ、payload、参加者別レコードに一貫して保持し、数値の自動換算は行わない。原本Excelの表示単位を確認して指定する。
 - 単位の引継ぎと不正単位拒否について、サービス層・API層のテストを追加した。
-- この追加コミット群のGitHub Actions実行結果は取得時点で未確認。427件PASSという既存CI結果を今回の追加変更に対する合格根拠として流用しない。
+- commit `0c4e97244229e13bb4482291c4b5201497b0888a` を対象とするGitHub Actionsは、push / pull_request の両方で完了・success。各runの `test` jobと `Run tests` stepもsuccessを確認済み。
